@@ -987,6 +987,7 @@ Type TCompilerIrExternalFunction Extends TCompilerIrNode
 	' prototype while retaining the declaration's call-site casts.
 	Field nativeDeclarationSuppressesPrototype:Int
 	Field suppressNativePrototype:Int
+	Field isImportedModuleRoutine:Int
 	Field originModule:String
 	Field returnType:String
 	Field nativeStringReturnEncoding:Int

@@ -88,7 +88,9 @@ Type TCompilerOptions
 		result.conditionalSymbols = conditionalSymbols[..]
 		result.parseConfiguredConditionals = True
 		result.noAutoSuperStrict = noAutoSuperStrict
-		If CompilerEmbeddedTarget(targetPlatform) And Not sourceModuleName.length Then
+		If targetPlatform.ToLower() = "esp32ulp" Then
+			result.implicitImports = New String[0]
+		Else If CompilerEmbeddedTarget(targetPlatform) And Not sourceModuleName.length Then
 			result.implicitImports = ["brl.blitz"]
 			If frameworkModule.length And frameworkModule.ToLower() <> "brl.blitz" Then result.implicitImports :+ [frameworkModule.ToLower()]
 		Else If applicationBuild Then
@@ -110,6 +112,12 @@ Type TCompilerOptions
 	bbdoc: Rebuilds the conditional-compilation symbol set from the current target options.
 	End Rem
 	Method RefreshConditionalSymbols()
+		If targetPlatform.ToLower() = "esp32ulp" Then
+			implicitRuntime = False
+			threaded = False
+			debugInstrumentation = False
+			coverageInstrumentation = False
+		End If
 		conditionalSymbols = CompilerDefaultConditionalSymbols(targetPlatform, targetArchitecture, buildMode, applicationType, threaded, coverageInstrumentation, gdbDebug, musl, userDefinitions)
 	End Method
 End Type
@@ -142,6 +150,8 @@ Function CompilerTargetSupported:Int(platform:String, architecture:String)
 			Return architectureName = "arm"
 		Case "esp32"
 			Return architectureName = "xtensa" Or architectureName = "riscv32"
+		Case "esp32ulp"
+			Return architectureName = "riscv32"
 		Case "esp8266"
 			Return architectureName = "xtensa"
 		Case "emscripten"
@@ -224,6 +234,11 @@ Function CompilerDefaultConditionalSymbols:String[](platform:String, architectur
 		AddCompilerConditional(result, "nrf52840")
 	End If
 	If platformName = "esp32" And (architectureName = "xtensa" Or architectureName = "riscv32") Then AddCompilerConditional(result, "esp32" + architectureName)
+	If platformName = "esp32ulp" Then
+		AddCompilerConditional(result, "esp32")
+		AddCompilerConditional(result, "esp32lp")
+		AddCompilerConditional(result, "embedded")
+	End If
 	If platformName = "esp8266" And architectureName = "xtensa" Then AddCompilerConditional(result, "esp8266xtensa")
 	If platformName = "haiku" And (architectureName = "x86" Or architectureName = "x64" Or architectureName = "arm64") Then AddCompilerConditional(result, "haiku" + architectureName)
 	If platformName = "emscripten" And architectureName = "js" Then AddCompilerConditional(result, "emscriptenjs")
@@ -235,7 +250,7 @@ Function CompilerDefaultConditionalSymbols:String[](platform:String, architectur
 	If pointer64 Then AddCompilerConditional(result, "ptr64") Else AddCompilerConditional(result, "ptr32")
 	' LongInt follows the selected native C long ABI: Windows, Pico's ILP32 Arm
 	' ABI, and the legacy 32-bit x86/PPC targets use four bytes.
-	Local longInt8:Int = platformName <> "win32" And platformName <> "win64" And Not CompilerEmbeddedTarget(platformName) And architectureName <> "x86" And architectureName <> "ppc"
+	Local longInt8:Int = platformName <> "win32" And platformName <> "win64" And platformName <> "esp32ulp" And Not CompilerEmbeddedTarget(platformName) And architectureName <> "x86" And architectureName <> "ppc"
 	If longInt8 Then
 		AddCompilerConditional(result, "longint8")
 		AddCompilerConditional(result, "ulongint8")
