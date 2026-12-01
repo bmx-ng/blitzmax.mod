@@ -9811,6 +9811,7 @@ Type TCompilerIrLowerer
 		externalFunction.nativeDeclarationSuppressesPrototype = symbol.externalName.Trim().EndsWith("!")
 		externalFunction.suppressNativePrototype = externalFunction.nativeDeclarationSuppressesPrototype Or IsStandardNativeFunction(linkerName)
 		externalFunction.originModule = symbol.originModule
+		externalFunction.isImportedModuleRoutine = symbol.isImported And symbol.originModule.length > 0
 		externalFunction.isPublished = Not symbol.isImported And symbol.visibility = VISIBILITY_PUBLIC And analysis And analysis.model And analysis.model.moduleName.length > 0
 		externalFunction.returnType = TypeName(symbol.declaredType)
 		externalFunction.nativeStringReturnEncoding = symbol.nativeStringReturnEncoding
@@ -9920,6 +9921,7 @@ Type TCompilerIrLowerer
 			externalFunction.implementationAbiName = "_" + externalFunction.implementationAbiName
 		End If
 		externalFunction.originModule = symbol.originModule
+		externalFunction.isImportedModuleRoutine = symbol.isImported And symbol.originModule.length > 0
 		externalFunction.returnType = TypeName(symbol.declaredType)
 		externalFunction.isDirectMethod = True
 		externalFunction.source = SourceForSymbol(symbol)

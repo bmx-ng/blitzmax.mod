@@ -65,6 +65,7 @@ Type TBlitzMaxCompiler
 		analysisOptions.typeResolution.noStrictUpgrade = options.noStrictUpgrade
 		result.analysis = TBlitzMaxLanguage.BuildAndAnalyze(path, text, resolver, options.SnapshotOptions(), analysisOptions)
 		result.analysisMilliseconds = MilliSecs() - started
+		If options.targetPlatform.ToLower() = "esp32ulp" Then result.diagnostics :+ LpSyntaxDiagnostics(result.analysis)
 		If result.analysis.Succeeded() Then
 			result.diagnostics :+ ConfiguredSyntaxDiagnostics(result.analysis)
 			result.diagnostics :+ ModuleDeclarationDiagnostics(result.analysis, options)
@@ -81,6 +82,102 @@ Type TBlitzMaxCompiler
 			result.diagnostics :+ loweringDiagnostics
 		End If
 		Return result
+	End Function
+
+	Function LpSyntaxDiagnostics:TCompilerDiagnostic[](analysis:TLanguageAnalysis)
+		Local diagnostics:TCompilerDiagnostic[] = New TCompilerDiagnostic[0]
+		If Not analysis Or Not analysis.snapshot Then Return diagnostics
+		For Local document:TSourceDocumentModel = EachIn analysis.snapshot.documents
+			If Not document Or Not document.tree Then Continue
+			For Local member:TSyntaxNode = EachIn document.tree.root.members
+				Local imported:TImportDirectiveSyntax = TImportDirectiveSyntax(member)
+				If imported Then
+					Local resolved:Int
+					For Local edge:TImportEdge = EachIn document.imports
+						If edge.syntax = imported And edge.target Then resolved = True
+					Next
+					If imported.isFramework Or imported.isFileImport Or imported.isNativeImport Or imported.targetText.ToLower().StartsWith("brl.") Or Not resolved Then
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC2110", "LP Core import requires a freestanding module interface: " + imported.targetText, document.path, member.span)]
+					End If
+				End If
+				Local declaration:TTypeDeclarationSyntax = TTypeDeclarationSyntax(member)
+				If declaration And declaration.declarationToken.text.ToLower() <> "struct" Then
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC2110", "LP Core managed Type and Interface declarations are unsupported", document.path, member.span)]
+				End If
+				Local raw:TRawStatementSyntax = TRawStatementSyntax(member)
+				If raw And raw.tokens.length And raw.tokens[0].text.ToLower() = "incbin" Then
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC2110", "LP Core Incbin resources are unsupported", document.path, member.span)]
+				End If
+				diagnostics :+ LpRuntimeStatementDiagnostics(member, document.path)
+			Next
+		Next
+		Return diagnostics
+	End Function
+
+	Function LpRuntimeStatementDiagnostics:TCompilerDiagnostic[](node:TSyntaxNode, path:String)
+		Local diagnostics:TCompilerDiagnostic[] = New TCompilerDiagnostic[0]
+		If Not node Then Return diagnostics
+		Select node.kind
+			Case SYNTAX_ASSERT_STATEMENT, SYNTAX_DEFDATA_STATEMENT, SYNTAX_READDATA_STATEMENT, SYNTAX_RESTOREDATA_STATEMENT
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC2110", "LP Core runtime-dependent statement is unsupported: " + node.KindName(), path, node.span)]
+				Return diagnostics
+		End Select
+		Local block:TBlockSyntax = TBlockSyntax(node)
+		If block Then
+			For Local statement:TSyntaxNode = EachIn block.statements
+				diagnostics :+ LpRuntimeStatementDiagnostics(statement, path)
+			Next
+			Return diagnostics
+		End If
+		Local routine:TRoutineDeclarationSyntax = TRoutineDeclarationSyntax(node)
+		If routine Then Return LpRuntimeStatementDiagnostics(routine.body, path)
+		Local declaration:TTypeDeclarationSyntax = TTypeDeclarationSyntax(node)
+		If declaration Then Return LpRuntimeStatementDiagnostics(declaration.body, path)
+		Local external:TExternBlockSyntax = TExternBlockSyntax(node)
+		If external Then Return LpRuntimeStatementDiagnostics(external.body, path)
+		Local conditionalIf:TIfStatementSyntax = TIfStatementSyntax(node)
+		If conditionalIf Then
+			diagnostics :+ LpRuntimeStatementDiagnostics(conditionalIf.thenBlock, path)
+			For Local clause:TElseIfClauseSyntax = EachIn conditionalIf.elseIfClauses
+				diagnostics :+ LpRuntimeStatementDiagnostics(clause.block, path)
+			Next
+			If conditionalIf.elseClause Then diagnostics :+ LpRuntimeStatementDiagnostics(conditionalIf.elseClause.block, path)
+		End If
+		Local whileStatement:TWhileStatementSyntax = TWhileStatementSyntax(node)
+		If whileStatement Then diagnostics :+ LpRuntimeStatementDiagnostics(whileStatement.body, path)
+		Local repeatStatement:TRepeatStatementSyntax = TRepeatStatementSyntax(node)
+		If repeatStatement Then diagnostics :+ LpRuntimeStatementDiagnostics(repeatStatement.body, path)
+		Local forStatement:TForStatementSyntax = TForStatementSyntax(node)
+		If forStatement Then diagnostics :+ LpRuntimeStatementDiagnostics(forStatement.body, path)
+		Local selectStatement:TSelectStatementSyntax = TSelectStatementSyntax(node)
+		If selectStatement Then
+			For Local clause:TCaseClauseSyntax = EachIn selectStatement.cases
+				diagnostics :+ LpRuntimeStatementDiagnostics(clause.body, path)
+			Next
+			For Local clause:TDefaultClauseSyntax = EachIn selectStatement.defaultClauses
+				diagnostics :+ LpRuntimeStatementDiagnostics(clause.body, path)
+			Next
+		End If
+		Local tryStatement:TTryStatementSyntax = TTryStatementSyntax(node)
+		If tryStatement Then
+			diagnostics :+ LpRuntimeStatementDiagnostics(tryStatement.body, path)
+			For Local clause:TCatchClauseSyntax = EachIn tryStatement.catches
+				diagnostics :+ LpRuntimeStatementDiagnostics(clause.body, path)
+			Next
+			If tryStatement.finallyClause Then diagnostics :+ LpRuntimeStatementDiagnostics(tryStatement.finallyClause.body, path)
+		End If
+		Local usingStatement:TUsingStatementSyntax = TUsingStatementSyntax(node)
+		If usingStatement Then diagnostics :+ LpRuntimeStatementDiagnostics(usingStatement.body, path)
+		Local region:TConditionalRegionSyntax = TConditionalRegionSyntax(node)
+		If region Then
+			For Local branch:TConditionalBranchSyntax = EachIn region.branches
+				diagnostics :+ LpRuntimeStatementDiagnostics(branch.body, path)
+				diagnostics :+ LpRuntimeStatementDiagnostics(branch.trailingBody, path)
+			Next
+			diagnostics :+ LpRuntimeStatementDiagnostics(region.sharedRoutineBody, path)
+			diagnostics :+ LpRuntimeStatementDiagnostics(region.trailingRegion, path)
+		End If
+		Return diagnostics
 	End Function
 
 	Function ModuleDeclarationDiagnostics:TCompilerDiagnostic[](analysis:TLanguageAnalysis, options:TCompilerOptions)
