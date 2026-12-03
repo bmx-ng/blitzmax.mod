@@ -801,13 +801,16 @@ Type TCompilerIrLowerer
 				If implementedInterface Then importedClass.implementedInterfaceIds :+ [implementedInterface.interfaceId]
 			Next
 			For Local fieldIndex:Int = 0 Until unit.ir.fields.length
-				Local owner:TCompilerIrImportedClass = TCompilerIrImportedClass(importedBySpecialization.ValueForKey(unit.ir.fields[fieldIndex].declaringSpecialization))
+				Local declaringNode:TGenericSpecializationNode = unit.ir.fields[fieldIndex].declaringSpecialization
+				If Not declaringNode Then Continue
+				Local owner:TCompilerIrImportedClass = TCompilerIrImportedClass(importedBySpecialization.ValueForKey(declaringNode))
 				If owner Then importedClass.fields[fieldIndex].declaringImportedClassId = owner.importedClassId
 			Next
 			Local functionSlotIndex:Int
 			For Local methodIndex:Int = 0 Until unit.ir.methods.length
 				Local genericMethod:TCompilerGenericMethodIr = unit.ir.methods[methodIndex]
-				Local owner:TCompilerIrImportedClass = TCompilerIrImportedClass(importedBySpecialization.ValueForKey(genericMethod.declaringSpecialization))
+				Local owner:TCompilerIrImportedClass
+				If genericMethod.declaringSpecialization Then owner = TCompilerIrImportedClass(importedBySpecialization.ValueForKey(genericMethod.declaringSpecialization))
 				If owner Then
 					importedClass.methods[methodIndex].declaringImportedClassId = owner.importedClassId
 					If Not genericMethod.isDestructor Then
