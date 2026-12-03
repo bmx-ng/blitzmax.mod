@@ -3601,7 +3601,9 @@ Type TCompilerCBackend
 				If irClass.visibility = VISIBILITY_PRIVATE Then typeDebugFlags :+ "P"
 				If irClass.visibility = VISIBILITY_PROTECTED Then typeDebugFlags :+ "Q"
 				If irClass.isAbstract Then typeDebugFlags :+ "A"
+				If irClass.isFinal Then typeDebugFlags :+ "F"
 				If typeDebugFlags.length Then typeDebugName :+ "'" + typeDebugFlags
+				typeDebugName = ReflectedMemberType(typeDebugName, VISIBILITY_PUBLIC, irClass.metadata)
 				For Local routine:TCompilerIrFunction = EachIn currentModule.functions
 					If ReflectedClassRoutine(irClass, routine) And CanEmitReflectionWrapper(routine) Then
 						result.Append(EmitReflectionWrapper(irClass, routine))
@@ -3942,7 +3944,9 @@ Type TCompilerCBackend
 			typeTag :+ "{"
 			For Local index:Int = 0 Until metadata.length
 				If index Then typeTag :+ " "
-				typeTag :+ metadata[index].key + "=" + metadata[index].value
+				Local value:String = metadata[index].value
+				If value.Contains(" ") Then value = "~q" + value + "~q"
+				typeTag :+ metadata[index].key + "=" + value
 			Next
 			typeTag :+ "}"
 		End If
