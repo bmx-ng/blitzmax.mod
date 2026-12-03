@@ -144,6 +144,7 @@ Type TCompilerGenericApplicationPlanner
 	Field expansionLimitExceeded:Int
 	Field discoveredScopes:TMap = New TMap
 	Field sourceSyntaxNodes:TMap = New TMap
+	Field ordinaryClassesByAbi:TStringMap = New TStringMap
 
 	Function Build:TCompilerGenericApplicationPlan(analysis:TLanguageAnalysis, options:TCompilerOptions, diagnostics:TCompilerDiagnostic[] Var, backendUnitCache:TCompilerGenericBackendUnitCache = Null)
 		Local planner:TCompilerGenericApplicationPlanner = New TCompilerGenericApplicationPlanner
@@ -176,6 +177,7 @@ Type TCompilerGenericApplicationPlanner
 			planner.plan.registry.ValidateCycles()
 			planner.plan.cycleValidationMilliseconds = MilliSecs() - started
 			planner.AssignApplicationSourceUnitOwnership()
+			planner.AssignOrdinaryGenericBases()
 			planner.plan.registry.FinalizeCacheKeys()
 			planner.TranslateRegistryDiagnostics()
 			started = MilliSecs()
@@ -288,6 +290,11 @@ Type TCompilerGenericApplicationPlanner
 	Method IndexTemplateArtifacts(scope:TScope)
 		If Not scope Then Return
 		For Local symbol:TSymbol = EachIn scope.declaredSymbols
+			If symbol And symbol.kind = SYMBOL_TYPE And Not GenericTypeArity(symbol) Then
+				Local abiName:String = symbol.externalName
+				If Not symbol.isImported Then abiName = TCompilerDirectMethodAbi.OwnerAbiName(analysis.model, symbol)
+				If abiName.length Then ordinaryClassesByAbi.Insert(abiName, symbol)
+			End If
 			If Not IsTemplateSymbol(symbol) Then Continue
 			' Legacy SDK snapshots may expose unrelated open generic
 			' declarations without canonical companions. Index only supplied
@@ -312,6 +319,22 @@ Type TCompilerGenericApplicationPlanner
 		Next
 		For Local child:TScope = EachIn scope.children
 			IndexTemplateArtifacts(child)
+		Next
+	End Method
+
+	Method AssignOrdinaryGenericBases()
+		For Local node:TGenericSpecializationNode = EachIn plan.registry.nodes
+			If Not node.artifact.baseType Or node.artifact.typeDeclarationKind <> GENERIC_TYPE_DECLARATION_CLASS Then Continue
+			Local baseType:TTemplateTypeReference = node.artifact.baseType.semanticType
+			If Not baseType Or baseType.runtimeKind <> TEMPLATE_RUNTIME_CLASS Or Not baseType.runtimeAbiName.length Or baseType.arguments.length Then Continue
+			Local symbol:TSymbol = TSymbol(ordinaryClassesByAbi.ValueForKey(baseType.runtimeAbiName))
+			If Not symbol Then Continue
+			Local messages:String[]
+			Local layout:TCompilerGenericOrdinaryBase = TCompilerGenericTemplateBuilder.OrdinaryBaseLayout(symbol, analysis.model, messages, plan.runtimeArgumentSymbols)
+			If Not messages.length Then node.ordinaryBase = layout
+			For Local message:String = EachIn messages
+				AddMessageDiagnostic(message, node.artifact.identity)
+			Next
 		Next
 	End Method
 

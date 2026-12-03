@@ -236,6 +236,8 @@ End Type
 
 Type TGenericSpecializationNode
 	Field artifact:TGenericTemplateArtifact
+	' Ordinary bases have a runtime ABI, but no canonical specialization node.
+	Field ordinaryBase:TCompilerGenericOrdinaryBase
 	Field configuration:TCompilerGenericConfiguration
 	Field key:TCanonicalSpecializationKey
 	Field identityDigest:String
@@ -690,6 +692,7 @@ Type TGenericSpecializationRegistry
 			Local value:TStringBuilder = New TStringBuilder(512)
 			value.Append("cache-format=2|template=").Append(node.artifact.EffectiveContentRevision())
 			value.Append("|specialization=").Append(node.key.CanonicalName())
+			If node.ordinaryBase Then value.Append("|ordinary-base=").Append(node.ordinaryBase.LayoutIdentity())
 			If node.applicationSourceOwned Then value.Append("|application-source-owned=1")
 			If node.definingSourceUnitPath.length Then value.Append("|defining-source-unit=").Append(node.definingSourceUnitPath.ToLower())
 			For Local sourceUnit:String = EachIn RuntimeStructSourceUnitIdentities(node)
@@ -749,7 +752,9 @@ Type TGenericSpecializationRegistry
 	End Method
 
 	Function DependencyIdentity:String(node:TGenericSpecializationNode)
-		Return node.key.CanonicalName() + "@" + node.artifact.EffectiveContentRevision()
+		Local identity:String = node.key.CanonicalName() + "@" + node.artifact.EffectiveContentRevision()
+		If node.ordinaryBase Then identity :+ "@" + node.ordinaryBase.LayoutIdentity()
+		Return identity
 	End Function
 
 	Function SortDependencyIdentities(values:String[])
@@ -838,6 +843,7 @@ Type TCompilerGenericFieldIr
 	Field initializer:TGenericTemplateNode
 	Field source:TTemplateSourceLocation
 	Field declaringSpecialization:TGenericSpecializationNode
+	Field ordinaryOwner:String
 End Type
 
 Type TCompilerGenericClosureCaptureIr
@@ -891,6 +897,8 @@ Type TCompilerGenericMethodIr
 	Field body:TGenericTemplateNode
 	Field source:TTemplateSourceLocation
 	Field declaringSpecialization:TGenericSpecializationNode
+	Field ordinaryOwner:String
+	Field ordinarySlotIndex:Int = -1
 	Field delegatedConstructor:TCompilerGenericMethodIr
 	Field delegatedConstructorSpecialization:TGenericSpecializationNode
 	Field delegationArguments:TGenericTemplateNode[] = New TGenericTemplateNode[0]
@@ -916,6 +924,25 @@ Type TCompilerGenericMethodIr
 	Field iteratorSelfExpression:String
 End Type
 
+Type TCompilerGenericOrdinaryBase
+	Field abiName:String
+	Field fields:TCompilerGenericFieldIr[]
+	Field methods:TCompilerGenericMethodIr[]
+
+	Method LayoutIdentity:String()
+		Local result:TStringBuilder = New TStringBuilder
+		result.Append(abiName)
+		For Local fieldIr:TCompilerGenericFieldIr = EachIn fields
+			result.Append("|field:").Append(fieldIr.abiName).Append(":").Append(fieldIr.semanticType.CanonicalName())
+			result.Append(":").Append(fieldIr.semanticType.runtimeAbiName)
+		Next
+		For Local methodIr:TCompilerGenericMethodIr = EachIn methods
+			result.Append("|slot:").Append(methodIr.ordinaryOwner).Append(":").Append(methodIr.slotName).Append(":").Append(methodIr.signatureKey)
+		Next
+		Return TCompilerStableDigest.Sha256(result.ToString())
+	End Method
+End Type
+
 Type TCompilerGenericSpecializationIr
 	Field specialization:TGenericSpecializationNode
 	Field isRoutine:Int
@@ -923,6 +950,7 @@ Type TCompilerGenericSpecializationIr
 	Field isStruct:Int
 	Field routine:TCompilerGenericMethodIr
 	Field baseSpecialization:TGenericSpecializationNode
+	Field ordinaryBase:TCompilerGenericOrdinaryBase
 	Field inheritedInterfaces:TGenericSpecializationNode[] = New TGenericSpecializationNode[0]
 	' Closed ordinary Interface parents have published runtime ABIs but no
 	' specialization graph node. Retain them separately so typed IR can link the
@@ -1057,7 +1085,7 @@ Type TCompilerGenericSpecializationLowerer
 		End If
 		If Not result.isRoutine And Not result.isInterface And node.artifact.baseType Then
 			result.baseSpecialization = InheritanceTarget(node)
-			If Not result.baseSpecialization Then
+			If Not result.baseSpecialization And Not node.ordinaryBase Then
 				diagnostics :+ ["BMXC3018 generic base Type has no canonical specialization graph target"]
 				node.state = GENERIC_SPECIALIZATION_FAILED
 			End If
@@ -1724,6 +1752,11 @@ Type TCompilerGenericSpecializationLowerer
 		inheritancePath.Insert(memberNode.key.CanonicalName(), memberNode)
 		Local inheritedBase:TGenericSpecializationNode = InheritanceTarget(memberNode)
 		If inheritedBase Then AppendMembers(ir, inheritedBase, inheritancePath, diagnostics)
+		If memberNode.ordinaryBase Then
+			ir.ordinaryBase = memberNode.ordinaryBase
+			ir.fields :+ ir.ordinaryBase.fields
+			ir.methods :+ ir.ordinaryBase.methods
+		End If
 		For Local memberEdge:TGenericSpecializationEdge = EachIn memberNode.outgoing
 			If memberEdge And memberEdge.target Then AddReferencedSpecialization(ir, memberEdge.target)
 		Next
@@ -2561,6 +2594,7 @@ Type TCompilerGenericCUnitEmitter
 	End Function
 
 	Function EmbeddedTypeBaselineUnsupportedReason:String(ir:TCompilerGenericSpecializationIr)
+		If ir And ir.ordinaryBase Then Return "ordinary base Type layout"
 		If Not ir Then Return "missing specialization IR"
 		If ir.isRoutine Or ir.isInterface Or ir.isStruct Then Return "specialization kind is not a Type"
 		If ir.staticFields.length Then Return "static fields are not supported"
@@ -2807,6 +2841,7 @@ Type TCompilerGenericCUnitEmitter
 			If irMethod.isDestructor Then Continue
 			Local methodOwnerName:String = abiName
 			If irMethod.declaringSpecialization Then methodOwnerName = irMethod.declaringSpecialization.readableAbiName
+			If irMethod.ordinaryOwner.length Then methodOwnerName = irMethod.ordinaryOwner
 			result.Append("    " + MethodPointerDeclaration(irMethod, methodOwnerName, classIr, diagnostics) + ";~n")
 		Next
 		result.Append("};~n")
@@ -2922,6 +2957,7 @@ Type TCompilerGenericCUnitEmitter
 			result.Append("struct " + abiName + "_obj *" + constructor.abiName + "(BBClass *clas" + TypeConstructorParameters(constructor, ir, True) + ");~n")
 		Next
 		For Local irMethod:TCompilerGenericMethodIr = EachIn ir.methods
+			If irMethod.ordinaryOwner.length Then Continue
 			Local cReturnType:String = CType(irMethod.returnType, ir)
 			If Not cReturnType.length Then
 				diagnostics :+ ["BMXC3021 method '" + irMethod.name + "' has no C ABI type"]
@@ -4387,6 +4423,13 @@ Type TCompilerGenericCUnitEmitter
 		Local abiName:String = ir.specialization.readableAbiName
 		Local result:TStringBuilder = New TStringBuilder(8192)
 		result.Append(UnitPreamble(ir, True))
+		Local directOrdinaryBase:Int = ir.ordinaryBase And Not ir.baseSpecialization
+		Local ordinaryBaseDescriptor:String
+		If ir.ordinaryBase Then
+			Local baseAbi:String = ir.ordinaryBase.abiName
+			result.Append("#include <string.h>~nextern struct BBClass_" + baseAbi + " " + baseAbi + ";~n")
+			ordinaryBaseDescriptor = "((BBClass *)&" + baseAbi + ")"
+		End If
 		Local runtimeDeclarationText:String = EmitOrdinaryRuntimeTypeDeclarationsForMembers(ir, diagnostics)
 		If runtimeDeclarationText.length Then result.Append(runtimeDeclarationText + "~n")
 		If Not declarationText.length Then declarationText = EmitDeclarations(ir, diagnostics)
@@ -4395,8 +4438,10 @@ Type TCompilerGenericCUnitEmitter
 		result.Append(EmitGenericDataSupport(ir, diagnostics))
 		result.Append("static void " + abiName + "_ctor(struct " + abiName + "_obj *self) {~n")
 		If HasThreadedStaticFields(ir) Then result.Append("    " + ThreadInitializationName(ir) + "();~n")
+		If ir.ordinaryBase Then result.Append("    " + ordinaryBaseDescriptor + "->ctor((BBOBJECT)self);~n")
 		result.Append("    self->clas = &" + abiName + ";~n")
 		For Local irField:TCompilerGenericFieldIr = EachIn ir.fields
+			If irField.ordinaryOwner.length Then Continue
 			If irField.semanticType.kind = TEMPLATE_TYPE_STATIC_ARRAY Then
 				Local fieldIndex:String = "bmx_" + TCompilerAbiNamer.Sanitize(irField.abiName) + "_index"
 				Local elementDefault:String = DefaultValue(irField.semanticType.elementType, ir)
@@ -4409,6 +4454,7 @@ Type TCompilerGenericCUnitEmitter
 		Next
 		result.Append("}~n~n")
 		For Local irMethod:TCompilerGenericMethodIr = EachIn ir.methods
+			If irMethod.ordinaryOwner.length Then Continue
 			If irMethod.declaringSpecialization And irMethod.declaringSpecialization <> ir.specialization Then Continue
 			result.Append(EmitLocalRoutineSupport(irMethod, irMethod.body, ir, diagnostics))
 			Local parameters:String
@@ -4442,6 +4488,8 @@ Type TCompilerGenericCUnitEmitter
 				result.Append("    " + implementationName + "(self);~n")
 				If ir.baseSpecialization Then
 					result.Append("    ((BBClass *)&" + ir.baseSpecialization.readableAbiName + ")->dtor((BBOBJECT)self);~n")
+				Else If directOrdinaryBase Then
+					result.Append("    " + ordinaryBaseDescriptor + "->dtor((BBOBJECT)self);~n")
 				Else
 					result.Append("    bbObjectDtor((BBOBJECT)self);~n")
 				End If
@@ -4482,17 +4530,26 @@ Type TCompilerGenericCUnitEmitter
 		result.Append("struct " + abiName + "_class " + abiName + " = {~n")
 		Local superDescriptor:String = "&bbObjectClass"
 		If ir.baseSpecialization Then superDescriptor = "(BBClass *)&" + ir.baseSpecialization.readableAbiName
+		If directOrdinaryBase Then superDescriptor = ordinaryBaseDescriptor
 		result.Append("    " + superDescriptor + ", bbObjectFree, (BBDebugScope *)&" + debugScopeName + ", sizeof(struct " + abiName + "_obj),~n")
-		Local destructorName:String = "bbObjectDtor"
+		Local destructorName:String = "bbObjectDtor", hasDestructor:Int
 		For Local lifecycleMethod:TCompilerGenericMethodIr = EachIn ir.methods
-			If lifecycleMethod.isDestructor Then destructorName = lifecycleMethod.abiName; Exit
+			If lifecycleMethod.isDestructor Then
+				destructorName = lifecycleMethod.abiName
+				hasDestructor = True
+				Exit
+			End If
 		Next
 		result.Append("    (void (*)(BBOBJECT))" + abiName + "_ctor, (void (*)(BBOBJECT))" + destructorName + ",~n")
 		result.Append("    bbObjectToString, bbObjectCompare, bbObjectSendMessage, bbObjectHashCode, bbObjectEquals,~n")
 		result.Append("    " + interfaceTableName + ", 0, " + objectSize + ", 0, " + fieldsOffset)
 		For Local irMethod:TCompilerGenericMethodIr = EachIn ir.methods
 			If irMethod.isDestructor Then Continue
-			result.Append(",~n    " + irMethod.abiName)
+			If irMethod.ordinaryOwner.length Then
+				result.Append(",~n    0")
+			Else
+				result.Append(",~n    " + irMethod.abiName)
+			End If
 		Next
 		result.Append("~n};~n~n")
 		Local allocator:String = "bbObjectAtomicNew"
@@ -4514,6 +4571,22 @@ Type TCompilerGenericCUnitEmitter
 			registrationIndent = "            "
 		End If
 		If ir.baseSpecialization Then result.Append(registrationIndent + ir.baseSpecialization.readableAbiName + "_register();~n")
+		If ir.ordinaryBase Then
+			' Retain the ordinary descriptor's implementations, including private
+			' slots. Methods overridden by specialization have their own entries.
+			If Not hasDestructor Then result.Append(registrationIndent + abiName + ".dtor = " + ordinaryBaseDescriptor + "->dtor;~n")
+			For Local hook:String = EachIn ["ToString", "Compare", "SendMessage", "HashCode", "Equals"]
+				result.Append(registrationIndent + abiName + "." + hook + " = " + ordinaryBaseDescriptor + "->" + hook + ";~n")
+			Next
+			For Local irMethod:TCompilerGenericMethodIr = EachIn ir.methods
+				If Not irMethod.ordinaryOwner.length Then Continue
+				Local slot:String = abiName + "." + irMethod.slotName
+				' Published class layouts can have more slots than BBClass's
+				' declared vfns array. Address the actual descriptor's slot bytes.
+				Local sourceSlot:String = "(const char *)" + ordinaryBaseDescriptor + " + offsetof(BBClass, vfns) + " + irMethod.ordinarySlotIndex + " * sizeof(void *)"
+				result.Append(registrationIndent + "memcpy(&" + slot + ", " + sourceSlot + ", sizeof " + slot + ");~n")
+			Next
+		End If
 		For Local interfaceNode:TGenericSpecializationNode = EachIn ir.implementedInterfaces
 			result.Append(registrationIndent + interfaceNode.readableAbiName + "_register();~n")
 		Next
@@ -9802,7 +9875,9 @@ Type TCompilerGenericCUnitEmitter
 			Return "(" + WrapStabilizedCall(picoResult + ")", receiverPrefix) + ")"
 		End If
 		Local result:String = receiver + "->clas->" + operationMethod.slotName + "("
-		If Not operationMethod.isTypeFunction Then result :+ "(struct " + ownerNode.readableAbiName + "_obj *)" + receiver
+		Local receiverAbiName:String = ownerNode.readableAbiName
+		If operationMethod.ordinaryOwner.length Then receiverAbiName = operationMethod.ordinaryOwner
+		If Not operationMethod.isTypeFunction Then result :+ "(struct " + receiverAbiName + "_obj *)" + receiver
 		For Local index:Int = 1 Until operation.children.length
 			If index > 1 Or Not operationMethod.isTypeFunction Then result :+ ", "
 			result :+ EmitCallArgument(operation.children[index], operationMethod.parameters[index - 1], ir, ownerMethod, diagnostics, locals)
@@ -10834,11 +10909,11 @@ Type TCompilerGenericCUnitEmitter
 								Next
 								Return directStructCall + ")"
 							End If
-							Local selfOwner:TGenericSpecializationNode = selfMethod.declaringSpecialization
-							If Not selfOwner Then selfOwner = ir.specialization
-							If EmbeddedTarget(ir) Then
+							If EmbeddedTarget(ir) Or selfMethod.ordinaryOwner.length Then
 								Return EmitTypeOperation(ir.specialization, node, selfMethod, selfExpression, ir, ownerMethod, diagnostics, locals)
 							End If
+							Local selfOwner:TGenericSpecializationNode = selfMethod.declaringSpecialization
+							If Not selfOwner Then selfOwner = ir.specialization
 							Local selfCall:String = selfExpression + "->clas->" + selfMethod.slotName + "("
 							If Not selfMethod.isTypeFunction Then selfCall :+ "(struct " + selfOwner.readableAbiName + "_obj *)" + selfExpression
 							For Local index:Int = 1 Until node.children.length
@@ -10903,6 +10978,9 @@ Type TCompilerGenericCUnitEmitter
 
 	Function FieldMatchesNode:Int(irField:TCompilerGenericFieldIr, node:TGenericTemplateNode)
 		If Not irField Or Not node Or irField.name.ToLower() <> node.valueText.ToLower() Then Return False
+		If irField.ordinaryOwner.length And node.referencedSymbol And node.referencedSymbol.qualifiedName.length Then
+			Return node.referencedSymbol.qualifiedName.ToLower() = (irField.ordinaryOwner + "." + irField.name).ToLower()
+		End If
 		If Not node.referencedSymbol Or Not node.referencedSymbol.qualifiedName.length Or Not irField.declaringSpecialization Or Not irField.declaringSpecialization.artifact Or Not irField.declaringSpecialization.artifact.identity Then Return True
 		Local expectedQualifiedName:String = irField.declaringSpecialization.artifact.identity.qualifiedName + "." + irField.name
 		If node.referencedSymbol.qualifiedName.ToLower() <> expectedQualifiedName.ToLower() Then Return False
@@ -12659,6 +12737,69 @@ Type TCompilerGenericTemplateBuilder
 		Return entry.ordinal
 	End Function
 
+	Function OrdinaryBaseLayout:TCompilerGenericOrdinaryBase(symbol:TSymbol, model:TSemanticModel, diagnostics:String[] Var, stableAbis:TMap)
+		Local layout:TCompilerGenericOrdinaryBase = New TCompilerGenericOrdinaryBase
+		Local baseType:TTemplateTypeReference = TemplateType(symbol.declaredType, model, Null, diagnostics)
+		layout.abiName = baseType.runtimeAbiName
+		If Not AppendOrdinaryBaseFields(symbol, model, layout, diagnostics, stableAbis) Then Return Null
+		Local slots:TCompilerOrdinaryClassSlotLayoutEntry[]
+		If Not BuildOrdinaryClassSlotLayout(symbol, model, slots, New TMap, New TMap, diagnostics) Then Return Null
+		For Local slot:TCompilerOrdinaryClassSlotLayoutEntry = EachIn slots
+			Local routine:TSymbol = slot.implementation
+			Local ownerType:TTemplateTypeReference = TemplateType(routine.containingScope.owner.declaredType, model, Null, diagnostics)
+			Local methodIr:TCompilerGenericMethodIr = New TCompilerGenericMethodIr
+			methodIr.name = routine.name
+			methodIr.ordinaryOwner = ownerType.runtimeAbiName
+			methodIr.ordinarySlotIndex = slot.ordinal
+			methodIr.receiverType = ownerType
+			methodIr.returnType = TemplateType(routine.declaredType, model, Null, diagnostics)
+			Local declaration:TRoutineDeclarationSyntax = TRoutineDeclarationSyntax(routine.declaration)
+			If routine.interfaceRecord Then
+				methodIr.isTypeFunction = routine.interfaceRecord.kind = INTERFACE_RECORD_TYPE_FUNCTION
+			Else
+				methodIr.isTypeFunction = declaration And Not declaration.isMethod
+			End If
+			Local prefix:String = "m_"
+			If methodIr.isTypeFunction Then prefix = "f_"
+			methodIr.slotName = TCompilerAbiNamer.ClassSlotNameWithPrefix(routine, prefix)
+			For Local parameter:TSemanticParameter = EachIn routine.parameters
+				Local value:TGenericTemplateValueParameter = New TGenericTemplateValueParameter
+				If parameter.symbol Then value.name = parameter.symbol.name
+				value.passingMode = parameter.passingMode
+				value.semanticType = TemplateType(parameter.semanticType, model, Null, diagnostics)
+				methodIr.parameters :+ [value]
+			Next
+			methodIr.signatureKey = TCompilerGenericSpecializationLowerer.MethodSignatureKey(methodIr)
+			layout.methods :+ [methodIr]
+		Next
+		Return layout
+	End Function
+
+	Function AppendOrdinaryBaseFields:Int(symbol:TSymbol, model:TSemanticModel, layout:TCompilerGenericOrdinaryBase, diagnostics:String[] Var, stableAbis:TMap)
+		If Not symbol Or Not symbol.memberScope Or symbol.genericArity Then Return False
+		Local inheritance:TTypeInheritanceInfo = model.InheritanceInfo(symbol)
+		If inheritance Then
+			For Local edge:TInheritanceEdge = EachIn inheritance.baseEdges
+				Local base:TNamedSemanticType = TNamedSemanticType(edge.semanticType)
+				If Not base Or Not base.symbol Or base.symbol.name.ToLower() = "object" Then Continue
+				If Not AppendOrdinaryBaseFields(base.symbol, model, layout, diagnostics, stableAbis) Then Return False
+			Next
+		End If
+		Local ownerType:TTemplateTypeReference = TemplateType(symbol.declaredType, model, Null, diagnostics)
+		If Not ownerType.runtimeAbiName.length Then Return False
+		If Not symbol.isImported Then stableAbis.Insert(symbol, ownerType.runtimeAbiName)
+		For Local member:TSymbol = EachIn symbol.memberScope.declaredSymbols
+			If member.kind <> SYMBOL_FIELD Then Continue
+			Local fieldIr:TCompilerGenericFieldIr = New TCompilerGenericFieldIr
+			fieldIr.name = member.name
+			fieldIr.ordinaryOwner = symbol.QualifiedName()
+			fieldIr.abiName = TCompilerAbiNamer.FieldName(ownerType.runtimeAbiName, member.name)
+			fieldIr.semanticType = TemplateType(member.declaredType, model, Null, diagnostics)
+			layout.fields :+ [fieldIr]
+		Next
+		Return True
+	End Function
+
 	Function OrdinaryInterfaceDispatchIndex:Int(routine:TSymbol, receiverType:TSemanticType, model:TSemanticModel, diagnostics:String[] Var)
 		Local receiver:TNamedSemanticType = TNamedSemanticType(receiverType)
 		If Not routine Or Not receiver Or Not receiver.symbol Or receiver.symbol.kind <> SYMBOL_INTERFACE Or Not receiver.symbol.memberScope Then
@@ -12737,7 +12878,8 @@ Type TCompilerGenericTemplateBuilder
 			If Not OrdinaryClassSlotMember(member) Then Continue
 			Local entry:TCompilerOrdinaryClassSlotLayoutEntry
 			Local memberDeclaration:TRoutineDeclarationSyntax = TRoutineDeclarationSyntax(member.declaration)
-			If memberDeclaration And memberDeclaration.isMethod And baseSymbol Then
+			Local isMethod:Int = (memberDeclaration And memberDeclaration.isMethod) Or (member.interfaceRecord And member.interfaceRecord.kind = INTERFACE_RECORD_METHOD)
+			If isMethod And baseSymbol Then
 				Local validator:TInheritanceValidator = New TInheritanceValidator
 				validator.model = model
 				Local overridden:TSymbol = validator.OverriddenRoutine(member, baseSymbol.declaredType, 0)
