@@ -4740,6 +4740,10 @@ Type TCompilerIrLowerer
 				Return LowerCompoundIndexAssignment(assignment, arrayTarget, bound)
 			End If
 			If assignment.resolvedCall And assignment.resolvedCall.routine Then
+				If assignment.resolvedCall.routine.name = ":=" Then
+					Local initialization:TCompilerIrStatement = LowerObjectAssignmentInitialization(assignment, assignmentTarget)
+					If initialization Then Return initialization
+				End If
 				Local operatorStatement:TCompilerIrExpressionStatement = New TCompilerIrExpressionStatement
 				operatorStatement.kind = IR_STATEMENT_EXPRESSION
 				operatorStatement.source = SourceOf(bound.syntax)
@@ -7997,6 +8001,100 @@ Type TCompilerIrLowerer
 		call.receiver = receiver
 		call.arguments = arguments
 		Return LowerExpression(call)
+	End Method
+
+	Method LowerObjectAssignmentInitialization:TCompilerIrStatement(assignment:TBoundAssignmentStatement, target:TBoundExpression)
+		Local named:TNamedSemanticType = TNamedSemanticType(target.semanticType)
+		If Not named Or Not named.symbol Or named.symbol.kind <> SYMBOL_TYPE Or analysis.model.IsAbstractType(named.symbol) Then Return Null
+		If Not ClassForType(target.semanticType) And Not ImportedClassForType(target.semanticType) Then Return Null
+		If TBoundSelfExpression(target) Then Return Null
+
+		Local loweredTarget:TCompilerIrExpression = LowerAddressableExpression(target)
+		Local storage:TCompilerIrExpression = loweredTarget
+		Local addressPrefix:TCompilerIrMaterialize[]
+		While TCompilerIrMaterialize(storage)
+			Local materialization:TCompilerIrMaterialize = TCompilerIrMaterialize(storage)
+			addressPrefix :+ [materialization]
+			storage = materialization.expression
+		Wend
+		If Not IsAddressableExpression(storage) And Not TCompilerIrPointerElement(storage) Then Return Null
+		Local source:TCompilerSourceLocation = SourceOf(assignment.syntax)
+		Local address:TCompilerIrAddressOf = New TCompilerIrAddressOf
+		address.kind = IR_EXPRESSION_ADDRESS_OF
+		address.semanticType = storage.semanticType + " Ptr"
+		address.source = source
+		address.operand = storage
+		If addressPrefix.length Then
+			' A comma expression yields a value in C. Take the address of
+			' the actual lvalue inside any receiver/index materializations.
+			addressPrefix[addressPrefix.length - 1].expression = address
+			For Local materialization:TCompilerIrMaterialize = EachIn addressPrefix
+				materialization.semanticType = address.semanticType
+			Next
+		Else
+			loweredTarget = address
+		End If
+		Local slot:TCompilerIrSymbolReference = FusionSymbol("assignment_slot_" + NewTemporaryId(), "assignment_slot", address.semanticType, source)
+
+		' Hold the storage address across construction and dispatch so a field
+		' receiver or array index with side effects is evaluated only once.
+		Local receiver:TCompilerIrPointerElement = New TCompilerIrPointerElement
+		receiver.kind = IR_EXPRESSION_POINTER_ELEMENT
+		receiver.semanticType = storage.semanticType
+		receiver.elementType = storage.semanticType
+		receiver.source = source
+		receiver.receiver = slot
+		receiver.index = FusionIntLiteral(0, source)
+
+		Local missing:TCompilerIrManagedTruth = New TCompilerIrManagedTruth
+		missing.kind = IR_EXPRESSION_MANAGED_TRUTH
+		missing.semanticType = "Int"
+		missing.source = source
+		missing.operand = receiver
+		missing.managedKind = IR_MANAGED_REFERENCE_OBJECT
+		missing.negate = True
+
+		Local creation:TBoundNewExpression = New TBoundNewExpression
+		creation.boundKind = BOUND_EXPRESSION_NEW
+		creation.syntax = target.syntax
+		creation.semanticType = target.semanticType
+		creation.createdType = target.semanticType
+		Local newObject:TCompilerIrExpression = LowerExpression(creation)
+		If Not newObject Then Return Null
+		Local initialize:TCompilerIrIf = FusionIf(missing, [FusionAssignment(receiver, "=", newObject, source)], Null, source)
+
+		Local oldOverride:Object = expressionOverrides.ValueForKey(target)
+		expressionOverrides.Insert(target, receiver)
+		Local invoke:TCompilerIrExpression = LowerResolvedOperatorCall(assignment.resolvedCall, target, [assignment.value], target)
+		If oldOverride Then expressionOverrides.Insert(target, oldOverride) Else expressionOverrides.Remove(target)
+		If Not invoke Then Return Null
+
+		' Legacy's assignment helper receives the evaluated right-hand side
+		' before it checks or initializes the destination.
+		Local operation:TCompilerIrExpression = invoke
+		While TCompilerIrMaterialize(operation)
+			operation = TCompilerIrMaterialize(operation).expression
+		Wend
+		Local call:TCompilerIrCall = TCompilerIrCall(operation)
+		If call And call.arguments.length = 1 Then
+			Local argument:TCompilerIrExpression = call.arguments[0]
+			Local callable:TCallableSemanticType = TCallableSemanticType(assignment.resolvedCall.routine.parameters[0].semanticType)
+			Local addressArgument:Int = MaterializedAddressExpression(argument) <> Null
+			If Not (callable And addressArgument) Then
+				Local value:TCompilerIrMaterialize = BeginMaterialization(argument, assignment.syntax)
+				value.temporaryIsAddress = addressArgument
+				If callable Then
+					value.temporaryCallableReturnType = TypeName(callable.returnType)
+					value.temporaryCallableParameters = CallableParameters(callable)
+					value.temporaryCallableCallingConvention = callable.callingConvention
+				End If
+				call.arguments[0] = TemporaryReference(value, Null, assignment.syntax, "assignment_value")
+				value.expression = missing
+				value.semanticType = missing.semanticType
+				initialize.condition = value
+			End If
+		End If
+		Return FusionIf(FusionIntLiteral(1, source), [FusionVariable(slot, loweredTarget, source), initialize, FusionExpressionStatement(invoke, source)], Null, source)
 	End Method
 
 	Method InheritedConstructor:TCompilerIrFunction(owner:TCompilerIrClass, symbol:TSymbol, useSyntax:TSyntaxNode)
