@@ -147,6 +147,7 @@ Type TInterfaceSymbolImporter
 			End If
 		End If
 		symbol.originModule = moduleName
+		symbol.originInterfacePath = originPath
 		If Not sourceResolver Then sourceResolver = New TInterfaceSourceResolver
 		Local sourceLocation:TInterfaceSourceLocation = sourceResolver.Resolve(originPath, record)
 		symbol.originPath = sourceLocation.path

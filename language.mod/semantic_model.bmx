@@ -922,6 +922,9 @@ Type TSymbol
 	Field callingConvention:String = CALLING_CONVENTION_C
 	Field originModule:String
 	Field originPath:String
+	' Imported declarations keep their interface owner separately from
+	' source locations, which may point into an Include.
+	Field originInterfacePath:String
 	Field originLine:Int
 	Field originColumn:Int
 	Field documentation:TDocumentationComment

@@ -224,13 +224,17 @@ Type TCompilerGenericApplicationPlanner
 			If node.artifact.identity.moduleName.ToLower() <> options.applicationIdentity.ToLower() Then Continue
 			node.applicationSourceOwned = True
 			Local symbol:TSymbol = TSymbol(symbolsByArtifact.ValueForKey(node.artifact))
-			If Not symbol Or Not symbol.originPath.length Then Continue
-			' Imported declarations from a quoted source retain the generated .i
-			' path as provenance. Map that spelling back to its physical .bmx unit
-			' before deriving the sibling generated-header path.
-			Local sourceUnitPath:String = ApplicationSourceUnitPath(TCompilationSnapshotBuilder.InterfaceSourcePath(symbol.originPath))
+			Local sourceUnitPath:String = DeclarationApplicationSourceUnitPath(symbol)
 			If sourceUnitPath.length And sourceUnitPath.ToLower() <> PrimaryApplicationSourceUnitPath().ToLower() Then node.definingSourceUnitPath = sourceUnitPath
 		Next
+	End Method
+
+	Method DeclarationApplicationSourceUnitPath:String(symbol:TSymbol)
+		If Not symbol Then Return ""
+		' Source declarations, including Includes, belong to this unit. For
+		' imported declarations, the publishing interface identifies the unit.
+		If Not symbol.isImported Then Return PrimaryApplicationSourceUnitPath()
+		Return ApplicationSourceUnitPath(TCompilationSnapshotBuilder.InterfaceSourcePath(symbol.originInterfacePath))
 	End Method
 
 	Method PrimaryApplicationSourceUnitPath:String()
@@ -1662,11 +1666,7 @@ Type TCompilerGenericApplicationPlanner
 				Else If named.symbol.kind = SYMBOL_STRUCT Then
 					result.runtimeKind = TEMPLATE_RUNTIME_STRUCT
 					If options And options.applicationBuild And options.applicationIdentity.length And result.moduleName.ToLower() = options.applicationIdentity.ToLower() Then
-						Local structOriginPath:String = named.symbol.originPath
-						' A declaration owned by the source currently being compiled has no
-						' imported originPath. Its syntax tree is the physical layout owner.
-						If Not structOriginPath.length And analysis And analysis.syntaxTree And analysis.syntaxTree.source Then structOriginPath = analysis.syntaxTree.source.path
-						Local sourceUnitPath:String = ApplicationSourceUnitPath(TCompilationSnapshotBuilder.InterfaceSourcePath(structOriginPath))
+						Local sourceUnitPath:String = DeclarationApplicationSourceUnitPath(named.symbol)
 						If sourceUnitPath.length And result.runtimeAbiName.length Then plan.runtimeStructSourceUnits.Insert(result.runtimeAbiName.ToLower(), sourceUnitPath)
 					End If
 					If named.symbol.memberScope Then
