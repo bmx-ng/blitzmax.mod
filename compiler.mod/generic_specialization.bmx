@@ -656,6 +656,7 @@ Type TGenericSpecializationRegistry
 		Local value:TStringBuilder = New TStringBuilder(256)
 		value.Append("cache-format=2|template=").Append(node.artifact.EffectiveContentRevision())
 		value.Append("|specialization=").Append(node.key.CanonicalName())
+		AppendRuntimeEqualityAbis(value, node.key)
 		If node.applicationSourceOwned Then value.Append("|application-source-owned=1")
 		If node.definingSourceUnitPath.length Then value.Append("|defining-source-unit=").Append(node.definingSourceUnitPath.ToLower())
 		For Local sourceUnit:String = EachIn RuntimeStructSourceUnitIdentities(node)
@@ -692,6 +693,7 @@ Type TGenericSpecializationRegistry
 			Local value:TStringBuilder = New TStringBuilder(512)
 			value.Append("cache-format=2|template=").Append(node.artifact.EffectiveContentRevision())
 			value.Append("|specialization=").Append(node.key.CanonicalName())
+			AppendRuntimeEqualityAbis(value, node.key)
 			If node.ordinaryBase Then value.Append("|ordinary-base=").Append(node.ordinaryBase.LayoutIdentity())
 			If node.applicationSourceOwned Then value.Append("|application-source-owned=1")
 			If node.definingSourceUnitPath.length Then value.Append("|defining-source-unit=").Append(node.definingSourceUnitPath.ToLower())
@@ -754,7 +756,28 @@ Type TGenericSpecializationRegistry
 	Function DependencyIdentity:String(node:TGenericSpecializationNode)
 		Local identity:String = node.key.CanonicalName() + "@" + node.artifact.EffectiveContentRevision()
 		If node.ordinaryBase Then identity :+ "@" + node.ordinaryBase.LayoutIdentity()
-		Return identity
+		Local value:TStringBuilder = New TStringBuilder
+		value.Append(identity)
+		AppendRuntimeEqualityAbis(value, node.key)
+		Return value.ToString()
+	End Function
+
+	Function AppendRuntimeEqualityAbis(value:TStringBuilder, key:TCanonicalSpecializationKey)
+		For Local argument:TTemplateTypeReference = EachIn key.containingTypeArguments
+			AppendRuntimeEqualityAbi(value, argument)
+		Next
+		For Local argument:TTemplateTypeReference = EachIn key.typeArguments
+			AppendRuntimeEqualityAbi(value, argument)
+		Next
+	End Function
+
+	Function AppendRuntimeEqualityAbi(value:TStringBuilder, argument:TTemplateTypeReference)
+		If Not argument Then Return
+		If argument.runtimeEqualityAbiName.length Then value.Append("|struct-equality=").Append(argument.runtimeEqualityAbiName)
+		AppendRuntimeEqualityAbi(value, argument.elementType)
+		For Local nested:TTemplateTypeReference = EachIn argument.arguments
+			AppendRuntimeEqualityAbi(value, nested)
+		Next
 	End Function
 
 	Function SortDependencyIdentities(values:String[])

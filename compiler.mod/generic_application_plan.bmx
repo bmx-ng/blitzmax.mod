@@ -1672,9 +1672,16 @@ Type TCompilerGenericApplicationPlanner
 					If named.symbol.memberScope Then
 						For Local member:TSymbol = EachIn named.symbol.memberScope.LookupLocal("=")
 							If member.kind <> SYMBOL_ROUTINE Or member.parameters.length <> 1 Then Continue
-							result.runtimeEqualityAbiName = member.externalName
-							If Not result.runtimeEqualityAbiName.length And Not member.isImported Then result.runtimeEqualityAbiName = TCompilerAbiNamer.RoutineName(analysis.model, member, "")
-							If result.runtimeEqualityAbiName.length And Not result.runtimeEqualityAbiName.StartsWith("_") Then result.runtimeEqualityAbiName = "_" + result.runtimeEqualityAbiName
+							Local parameter:TSemanticParameter = member.parameters[0]
+							If parameter.passingMode <> PARAMETER_PASS_VALUE Or Not TGenericRoutineInference.SameType(parameter.semanticType, named) Then Continue
+							result.runtimeEqualityAbiName = TCompilerGenericTemplateBuilder.OrdinaryStructRoutineAbiName(member, analysis.model)
+							If Not member.isImported And result.runtimeEqualityAbiName.StartsWith("bmx_generic_dependency_") Then
+								' A local method's ordinary name depends on its IR ordinal.
+								' Reserve a stable name before lowering either C unit. Struct
+								' argument layouts expose methods with a leading underscore.
+								plan.specializationRoutineAbis.Insert(member, result.runtimeEqualityAbiName)
+								result.runtimeEqualityAbiName = "_" + result.runtimeEqualityAbiName
+							End If
 							If result.runtimeEqualityAbiName.length Then Exit
 						Next
 					End If
