@@ -2892,12 +2892,12 @@ Type TCompilerCBackend
 		Local visitingGeneric:TMap = New TMap
 		For Local irStruct:TCompilerIrStruct = EachIn irModule.structs
 			If publishedOnly And Not irStruct.isPublished And Not irStruct.hasStableLocalAbi Then Continue
-			result :+ EmitStructLayout(irStruct, emitted, visiting, emittedGeneric, visitingGeneric)
+			result :+ EmitStructLayout(irStruct, emitted, visiting, emittedGeneric, visitingGeneric, publishedOnly)
 		Next
 		Return result
 	End Method
 
-	Method EmitStructLayout:String(irStruct:TCompilerIrStruct, emitted:TMap, visiting:TMap, emittedGeneric:TMap, visitingGeneric:TMap)
+	Method EmitStructLayout:String(irStruct:TCompilerIrStruct, emitted:TMap, visiting:TMap, emittedGeneric:TMap, visitingGeneric:TMap, publishedOnly:Int)
 		If Not irStruct Or emitted.Contains(irStruct.structId) Then Return ""
 		If EmbeddedObjectTypes() And Not EmbeddedPlainStructSupported(irStruct) Then
 			AddDiagnostic("BMXC2091", TBccMessages.CBackendPicoStructFieldsUnsupported(irStruct.name), irStruct.source)
@@ -2911,7 +2911,7 @@ Type TCompilerCBackend
 		For Local irField:TCompilerIrStructField = EachIn irStruct.fields
 			Local nestedId:String = irField.structId
 			If irField.staticArrayStructId.length Then nestedId = irField.staticArrayStructId
-			If nestedId.length Then result :+ EmitStructLayout(StructById(nestedId), emitted, visiting, emittedGeneric, visitingGeneric)
+			If nestedId.length Then result :+ EmitStructLayout(StructById(nestedId), emitted, visiting, emittedGeneric, visitingGeneric, publishedOnly)
 			Local nestedImportedId:String = irField.importedStructId
 			If irField.staticArrayImportedStructId.length Then nestedImportedId = irField.staticArrayImportedStructId
 			If nestedImportedId.length Then
@@ -2922,7 +2922,9 @@ Type TCompilerCBackend
 				If dependency And dependency.isGenericSpecialization Then result :+ EmitImportedStructLayout(dependency, emittedGeneric, visitingGeneric)
 			End If
 		Next
-		result :+ "struct " + StructName(irStruct.structId) + " {~n"
+		Local structTag:String = StructName(irStruct.structId)
+		If publishedOnly Then result :+ "#define " + TCompilerAbiNamer.OrdinaryLayoutMarker(structTag) + "~n"
+		result :+ "struct " + structTag + " {~n"
 		If Not irStruct.fields.length Then
 			result :+ "    unsigned char bmx_empty;~n"
 		Else
@@ -3561,6 +3563,7 @@ Type TCompilerCBackend
 				End If
 			Next
 			result.Append("};~n")
+			If headerOnly Then result.Append("#define " + TCompilerAbiNamer.OrdinaryLayoutMarker(objectName) + "~n")
 			result.Append("struct " + objectName + " {~n    struct " + className + " *clas;~n")
 			For Local irField:TCompilerIrClassField = EachIn irClass.fields
 				result.Append("    " + CFieldDeclaration(irField, FieldName(irField.declaringClassId, irField.fieldId)) + ";~n")
