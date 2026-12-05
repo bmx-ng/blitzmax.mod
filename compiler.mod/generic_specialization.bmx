@@ -5954,9 +5954,11 @@ Type TCompilerGenericCUnitEmitter
 		Local artifact:TGenericTemplateArtifact = ir.specialization.artifact
 		Local abiName:String = ir.routine.receiverType.runtimeAbiName
 		If Not abiName.length Then Return ""
-		Local result:String = "struct " + abiName
-		If Not ir.routine.receiverIsStruct Then result :+ "_obj"
-		result :+ " {~n"
+		Local structTag:String = abiName
+		If Not ir.routine.receiverIsStruct Then structTag :+ "_obj"
+		' The defining module header can supply the ordinary receiver layout.
+		' Private Types and embedded class headers still need the fallback.
+		Local result:String = "#ifndef " + TCompilerAbiNamer.OrdinaryLayoutMarker(structTag) + "~nstruct " + structTag + " {~n"
 		If Not ir.routine.receiverIsStruct Then result :+ "    BBClass *clas;~n"
 		For Local ownerField:TGenericTemplateMember = EachIn artifact.containingFields
 			Local fieldType:TTemplateTypeReference = TTemplateTypeSubstitution.Apply(ownerField.semanticType, ir.specialization.key.containingTypeArguments, ir.specialization.key.typeArguments)
@@ -5969,7 +5971,7 @@ Type TCompilerGenericCUnitEmitter
 			If Not fieldLinkageName.length Then fieldLinkageName = TCompilerAbiNamer.FieldName(abiName, ownerField.name)
 			result :+ "    " + CStorageDeclaration(fieldType, fieldLinkageName, ir) + ";~n"
 		Next
-		Return result + "};~n"
+		Return result + "};~n#endif~n"
 	End Function
 
 	Function EmitOrdinaryRuntimeTypeDeclarations:String(node:TGenericTemplateNode, emitted:TMap, diagnostics:String[] Var, ir:TCompilerGenericSpecializationIr = Null)
