@@ -84,10 +84,16 @@ Type TBlitzMaxSignatureParser
 		cursor = closeIndex + 1
 		If cursor < tokens.length And tokens[cursor].text.ToLower() = "where" Then
 			node.whereToken = tokens[cursor]
-			Local constraintEnd:Int = FindRoutineModifierStart(tokens, cursor + 1)
+			Local constraintStart:Int = cursor + 1
+			Local constraintEnd:Int = FindRoutineModifierStart(tokens, constraintStart)
 			Local consumed:Int
-			node.constraints = TTypeDeclarationHeaderParser.ParseConstraints(tokens[cursor + 1..constraintEnd], consumed)
-			node.whereTokens = tokens[cursor + 1..constraintEnd]
+			node.constraints = TTypeDeclarationHeaderParser.ParseConstraints(tokens[constraintStart..constraintEnd], consumed)
+			Local parsedEnd:Int = constraintStart + consumed
+			node.whereTokens = tokens[constraintStart..parsedEnd]
+			If parsedEnd < constraintEnd Then
+				Local unexpected:TSyntaxToken = tokens[parsedEnd]
+				diagnostics.AddLast(TDiagnostic.Create("BMX2205", TLanguageMessages.ParserUnexpectedTokenAfterGenericConstraints(unexpected.text), DIAGNOSTIC_ERROR, unexpected.span))
+			End If
 			cursor = constraintEnd
 		End If
 		If cursor < tokens.length Then node.modifierTokens = tokens[cursor..]

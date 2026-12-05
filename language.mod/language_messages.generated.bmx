@@ -275,6 +275,7 @@ Const LANGUAGE_MSG_INHERITANCE_OVERRIDE_RETURN_TYPE_MISMATCH:Int = 267
 Const LANGUAGE_MSG_SNAPSHOT_IMPORT_AFTER_SOURCE:Int = 268
 Const LANGUAGE_MSG_BINDING_CANNOT_INSTANTIATE_MISSING_MEMBER:Int = 269
 Const LANGUAGE_MSG_BINDING_CANNOT_INSTANTIATE_MISSING_MEMBERS:Int = 270
+Const LANGUAGE_MSG_PARSER_UNEXPECTED_TOKEN_AFTER_GENERIC_CONSTRAINTS:Int = 271
 
 Type TLanguageMessages
 	Function ParserExpressionNestingTooDeep:TLocalisedMessage()
@@ -1086,5 +1087,8 @@ Type TLanguageMessages
 	End Function
 	Function BindingCannotInstantiateMissingMembers:TLocalisedMessage(typeName:String, missingCount:Long, member:String)
 		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_BINDING_CANNOT_INSTANTIATE_MISSING_MEMBERS, "Cannot create an instance of '{typeName}' because {missingCount} required members are not implemented, including '{member}'.", [TMessageArg.Create("typeName", typeName), TMessageArg.CreateInt("missingCount", missingCount), TMessageArg.Create("member", member)])
+	End Function
+	Function ParserUnexpectedTokenAfterGenericConstraints:TLocalisedMessage(token:String)
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_PARSER_UNEXPECTED_TOKEN_AFTER_GENERIC_CONSTRAINTS, "Unexpected token '{token}' after generic constraints.", [TMessageArg.Create("token", token)])
 	End Function
 End Type

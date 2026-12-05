@@ -1,6 +1,6 @@
 format = 1
 domain = "language"
-next_id = 271
+next_id = 272
 
 [ids]
 "1" = "parser.expression_nesting_too_deep"
@@ -273,3 +273,4 @@ next_id = 271
 "268" = "snapshot.import_after_source"
 "269" = "binding.cannot_instantiate_missing_member"
 "270" = "binding.cannot_instantiate_missing_members"
+"271" = "parser.unexpected_token_after_generic_constraints"
