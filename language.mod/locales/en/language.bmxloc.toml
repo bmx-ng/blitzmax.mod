@@ -1,7 +1,7 @@
 format = 1
 domain = "language"
 locale = "en"
-next_id = 271
+next_id = 272
 
 [[message]]
 id = 1
@@ -2154,3 +2154,11 @@ text = "Cannot create an instance of '{typeName}' because {missingCount} require
 description = "Reported when New targets a type with multiple unimplemented abstract members."
 diagnostic_codes = ["BMX3316"]
 placeholders = [{ name = "typeName", type = "string" }, { name = "missingCount", type = "integer" }, { name = "member", type = "string" }]
+
+[[message]]
+id = 271
+name = "parser.unexpected_token_after_generic_constraints"
+text = "Unexpected token '{token}' after generic constraints."
+description = "Reported when invalid tokens follow a generic Where clause in a routine or type declaration."
+diagnostic_codes = ["BMX2205"]
+placeholders = [{ name = "token", type = "string" }]

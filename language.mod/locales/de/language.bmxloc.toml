@@ -1892,3 +1892,10 @@ name = "binding.cannot_instantiate_missing_members"
 translated = false
 text = "Cannot create an instance of '{typeName}' because {missingCount} required members are not implemented, including '{member}'."
 placeholders = [{ name = "typeName", type = "string" }, { name = "missingCount", type = "integer" }, { name = "member", type = "string" }]
+
+[[message]]
+id = 271
+name = "parser.unexpected_token_after_generic_constraints"
+translated = false
+text = "Unexpected token '{token}' after generic constraints."
+placeholders = [{ name = "token", type = "string" }]

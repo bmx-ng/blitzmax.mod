@@ -1921,6 +1921,10 @@ Type TBlitzMaxSyntaxParser
 		Local header:TList = CollectUntilSeparator()
 		node.headerTokens = TokensFromList(header)
 		node.header = TTypeDeclarationHeaderParser.Parse(node.headerTokens)
+		If node.header.whereToken And node.header.trailingTokens.length Then
+			Local unexpected:TSyntaxToken = node.header.trailingTokens[0]
+			AddDiagnostic("BMX2205", TLanguageMessages.ParserUnexpectedTokenAfterGenericConstraints(unexpected.text), unexpected.span)
+		End If
 		If node.headerTokens.length And IsNameToken(node.headerTokens[0]) Then
 			node.nameToken = node.headerTokens[0]
 		Else
