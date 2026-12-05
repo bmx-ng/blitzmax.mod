@@ -12011,10 +12011,8 @@ Type TCompilerGenericTemplateBuilder
 					templateField.visibility = member.visibility
 					templateField.metadata = TemplateMetadata(member, model)
 					templateField.semanticType = TemplateType(member.declaredType, model, parameterSymbols, diagnostics)
-					If fieldDeclaration And fieldDeclaration.initializer Then
-						templateField.body = TemplateExpression(model.BoundExpression(fieldDeclaration.initializer), model, parameterSymbols, diagnostics)
-					End If
 					templateField.source = SourceLocation(member.declaration, model)
+					templateField.body = TemplateMemberInitializer(fieldDeclaration, templateField, model, parameterSymbols, diagnostics)
 					artifact.members :+ [templateField]
 				Else If member.kind = SYMBOL_GLOBAL Then
 					Local isThreadedGlobal:Int = IsThreadedGlobalMember(member, model)
@@ -12027,10 +12025,8 @@ Type TCompilerGenericTemplateBuilder
 					templateGlobal.visibility = member.visibility
 					templateGlobal.metadata = TemplateMetadata(member, model)
 					templateGlobal.semanticType = TemplateType(member.declaredType, model, parameterSymbols, diagnostics)
-					If globalDeclaration And globalDeclaration.initializer Then
-						templateGlobal.body = TemplateExpression(model.BoundExpression(globalDeclaration.initializer), model, parameterSymbols, diagnostics)
-					End If
 					templateGlobal.source = SourceLocation(member.declaration, model)
+					templateGlobal.body = TemplateMemberInitializer(globalDeclaration, templateGlobal, model, parameterSymbols, diagnostics)
 					artifact.members :+ [templateGlobal]
 				Else If member.kind = SYMBOL_ROUTINE Then
 					If member.genericArity Then
@@ -12982,6 +12978,35 @@ Type TCompilerGenericTemplateBuilder
 		Return result
 	End Function
 
+	Function TemplateMemberInitializer:TGenericTemplateNode(declarator:TVariableDeclaratorSyntax, member:TGenericTemplateMember, model:TSemanticModel, parameters:TSymbol[], diagnostics:String[] Var)
+		If Not declarator Then Return Null
+		If declarator.initializer Then Return TemplateExpression(model.BoundExpression(declarator.initializer), model, parameters, diagnostics)
+		If Not declarator.arrayDimensions.length Then Return Null
+
+		Local dimensions:TBoundExpression[] = New TBoundExpression[declarator.arrayDimensions.length]
+		For Local index:Int = 0 Until dimensions.length
+			dimensions[index] = model.BoundExpression(declarator.arrayDimensions[index])
+		Next
+		Return TemplateArrayAllocation(member.semanticType, dimensions, member.source, model, parameters, diagnostics)
+	End Function
+
+	Function TemplateArrayAllocation:TGenericTemplateNode(semanticType:TTemplateTypeReference, dimensions:TBoundExpression[], source:TTemplateSourceLocation, model:TSemanticModel, parameters:TSymbol[], diagnostics:String[] Var, parameterOwner:Int = TEMPLATE_PARAMETER_OWNER_TYPE, localRoutineContext:TCompilerGenericLocalRoutineContext = Null)
+		If Not semanticType Or semanticType.kind <> TEMPLATE_TYPE_ARRAY Or dimensions.length <> semanticType.rank Then
+			diagnostics :+ ["BMXC3063 generic managed Array allocation requires one dimension per declared rank"]
+			Return Null
+		End If
+		Local allocation:TGenericTemplateNode = New TGenericTemplateNode
+		allocation.kind = TEMPLATE_NODE_NEW
+		allocation.semanticType = semanticType
+		allocation.source = source
+		For Local dimensionExpression:TBoundExpression = EachIn dimensions
+			Local dimension:TGenericTemplateNode = TemplateExpression(dimensionExpression, model, parameters, diagnostics, parameterOwner, localRoutineContext)
+			If Not dimension Then Return Null
+			allocation.children :+ [dimension]
+		Next
+		Return allocation
+	End Function
+
 	Function TemplateLocalDeclaration:TGenericTemplateNode(variable:TBoundVariable, statement:TBoundStatement, model:TSemanticModel, parameters:TSymbol[], diagnostics:String[] Var, parameterOwner:Int, context:TCompilerGenericTemplateBodyContext)
 		If Not variable Or Not variable.symbol Or (variable.symbol.kind <> SYMBOL_LOCAL And variable.symbol.kind <> SYMBOL_CONST) Then
 			diagnostics :+ ["BMXC3049 generic sequential bodies require semantic Local or local Const declarations"]
@@ -12997,19 +13022,8 @@ Type TCompilerGenericTemplateBuilder
 			Local initializer:TGenericTemplateNode = TemplateExpression(variable.initializer, model, parameters, diagnostics, parameterOwner, context.localRoutineContext)
 			If initializer Then result.children = [initializer]
 		Else If variable.arrayDimensions.length Then
-			Local declaredArray:TArraySemanticType = TArraySemanticType(variable.symbol.declaredType)
-			If Not declaredArray Or variable.arrayDimensions.length <> declaredArray.rank Then
-				diagnostics :+ ["BMXC3063 generic managed Array declaration allocation requires one dimension per declared rank"]
-				Return Null
-			End If
-			Local allocation:TGenericTemplateNode = New TGenericTemplateNode
-			allocation.kind = TEMPLATE_NODE_NEW
-			allocation.semanticType = result.semanticType
-			allocation.source = result.source
-			For Local dimensionExpression:TBoundExpression = EachIn variable.arrayDimensions
-				Local dimension:TGenericTemplateNode = TemplateExpression(dimensionExpression, model, parameters, diagnostics, parameterOwner, context.localRoutineContext)
-				If dimension Then allocation.children :+ [dimension]
-			Next
+			Local allocation:TGenericTemplateNode = TemplateArrayAllocation(result.semanticType, variable.arrayDimensions, result.source, model, parameters, diagnostics, parameterOwner, context.localRoutineContext)
+			If Not allocation Then Return Null
 			result.children = [allocation]
 		End If
 		Return result
@@ -13917,24 +13931,14 @@ Type TCompilerGenericTemplateBuilder
 		End If
 		Local creation:TBoundNewExpression = TBoundNewExpression(expression)
 		If creation Then
+			' New T[n] carries the Array type on the expression, while createdType is T.
+			Local semanticType:TTemplateTypeReference = TemplateType(expression.semanticType, model, parameters, diagnostics, parameterOwner)
+			Local source:TTemplateSourceLocation = SourceLocation(expression.syntax, model)
+			If TArraySemanticType(expression.semanticType) Then Return TemplateArrayAllocation(semanticType, creation.dimensions, source, model, parameters, diagnostics, parameterOwner, localRoutineContext)
 			Local result:TGenericTemplateNode = New TGenericTemplateNode
 			result.kind = TEMPLATE_NODE_NEW
-			' For New T[n], createdType is the element type while the bound
-			' expression carries the constructed Array type.
-			result.semanticType = TemplateType(expression.semanticType, model, parameters, diagnostics, parameterOwner)
-			result.source = SourceLocation(expression.syntax, model)
-			If TArraySemanticType(expression.semanticType) Then
-				Local createdArray:TArraySemanticType = TArraySemanticType(expression.semanticType)
-				If creation.dimensions.length <> createdArray.rank Then
-					diagnostics :+ ["BMXC3063 generic managed Array allocation requires one dimension per closed rank"]
-					Return Null
-				End If
-				For Local dimensionExpression:TBoundExpression = EachIn creation.dimensions
-					Local dimension:TGenericTemplateNode = TemplateExpression(dimensionExpression, model, parameters, diagnostics, parameterOwner, localRoutineContext)
-					If dimension Then result.children :+ [dimension]
-				Next
-				Return result
-			End If
+			result.semanticType = semanticType
+			result.source = source
 			If creation.resolvedConstructor And creation.resolvedConstructor.routine Then
 				result.referencedSymbol = SymbolReference(creation.resolvedConstructor.routine, model)
 				If result.semanticType And result.semanticType.runtimeKind = TEMPLATE_RUNTIME_CLASS And result.semanticType.runtimeAbiName.length And creation.resolvedConstructor.routine.parameters.length Then
