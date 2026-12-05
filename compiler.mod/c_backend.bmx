@@ -104,6 +104,8 @@ Type TCompilerCBackend
 	Field picoRootLocals:TMap = New TMap
 	Field picoRootLocalOrder:TCompilerIrVariableDeclaration[] = New TCompilerIrVariableDeclaration[0]
 	Field gdbLocalNameCounts:TMap = New TMap
+	Field gdbReservedNames:TMap = New TMap
+	Field gdbLocalAliases:TMap = New TMap
 	Field currentEmbeddedRootFrame:Int
 	Field stableStaticArraySymbols:TMap = New TMap
 	' Some EachIn elements and iterators remain C locals outside root slots.
@@ -197,6 +199,7 @@ Type TCompilerCBackend
 		If EmbeddedStringTypes() And (Not irModule.initializationPlan Or irModule.initializationPlan.unitKind = IR_UNIT_APPLICATION) Then result.Append("void bmx_embedded_modules_init(void);~n")
 		If EmbeddedStringTypes() Then result.Append("extern void brl_blitz_RuntimeError(const BMXEmbeddedString *message);~n")
 		result.Append("~n")
+		Local gdbAliasOffset:Int = result.Length()
 		If irModule.targetPlatform = "esp32ulp" Then
 			For Local dependency:TCompilerIrDependency = EachIn LpModuleDependencies(irModule)
 				result.Append("extern int " + dependency.initializeFunctionName + "(void);~n")
@@ -249,7 +252,7 @@ Type TCompilerCBackend
 			AppendLpMailboxDispatch(irModule, result)
 			ValidateLpCallGraph(irModule)
 		End If
-		Return result.ToString()
+		Return InsertGdbLocalAliases(result, gdbAliasOffset)
 	End Method
 
 	Method AppendLpMailboxDispatch(irModule:TCompilerIrModule, result:TStringBuilder)
@@ -1220,6 +1223,7 @@ Type TCompilerCBackend
 			If dependency.headerPath.length Then result.Append("#include <").Append(dependency.headerPath).Append(">~n")
 		Next
 		If plan.dependencies.length Then result.Append("~n")
+		Local gdbAliasOffset:Int = result.Length()
 		result.Append(EmitDebugBoundsHelpers(irModule))
 		result.Append(EmitDebugPointerHelpers(irModule))
 		For Local resource:TCompilerIrIncbin = EachIn irModule.incbins
@@ -1278,7 +1282,7 @@ Type TCompilerCBackend
 		For Local routine:TCompilerIrFunction = EachIn irModule.functions
 			If routine.isGlobalEntry Then result.Append(EmitRuntimeInitialization(routine, plan))
 		Next
-		Return result.ToString()
+		Return InsertGdbLocalAliases(result, gdbAliasOffset)
 	End Method
 
 	Method EmitDebugBoundsHelpers:String(irModule:TCompilerIrModule)
@@ -2451,6 +2455,7 @@ Type TCompilerCBackend
 
 	Method EmitRuntimeInitialization:String(routine:TCompilerIrFunction, plan:TCompilerIrInitializationPlan)
 		localNames = New TMap
+		PrepareGdbLocalNames(routine)
 		ResetTemporaries()
 		currentIsMain = True
 		currentDebugInstrumentation = routine.debugInstrumentation
@@ -2692,6 +2697,7 @@ Type TCompilerCBackend
 				globalNames.Insert(variable.symbolId, abiName)
 			End If
 		Next
+		If irModule.gdbDebug Then PrepareGdbReservedNames(irModule)
 	End Method
 
 	Method AppendEmbeddedStringLiterals(irModule:TCompilerIrModule, result:TStringBuilder)
@@ -2882,6 +2888,68 @@ Type TCompilerCBackend
 			CountGdbLocalName(parameter.name)
 		Next
 		CollectGdbLocalNames(routine.body)
+	End Method
+
+	Method PrepareGdbReservedNames(irModule:TCompilerIrModule)
+		For Local name:String = EachIn functionNames.Values()
+			gdbReservedNames.Insert(name, name)
+		Next
+		For Local name:String = EachIn globalNames.Values()
+			gdbReservedNames.Insert(name, name)
+		Next
+		For Local name:String = EachIn descriptorNames.Values()
+			gdbReservedNames.Insert(name, name)
+		Next
+		For Local importedClass:TCompilerIrImportedClass = EachIn irModule.importedClasses
+			gdbReservedNames.Insert(importedClass.abiName, importedClass.abiName)
+		Next
+		For Local irInterface:TCompilerIrInterface = EachIn irModule.interfaces
+			Local name:String = InterfaceDescriptorName(irInterface.interfaceId)
+			gdbReservedNames.Insert(name, name)
+		Next
+		For Local externalFunction:TCompilerIrExternalFunction = EachIn irModule.externalFunctions
+			gdbReservedNames.Insert(externalFunction.abiName, externalFunction.abiName)
+			ReserveGdbNativeTypeNames(externalFunction.nativeReturnType)
+			For Local parameterType:String = EachIn externalFunction.nativeParameterTypes
+				ReserveGdbNativeTypeNames(parameterType)
+			Next
+		Next
+		For Local externalGlobal:TCompilerIrExternalGlobal = EachIn irModule.externalGlobals
+			ReserveGdbNativeTypeNames(externalGlobal.nativeCallableCast)
+		Next
+	End Method
+
+	Method ReserveGdbNativeTypeNames(spelling:String)
+		Local start:Int = -1
+		For Local index:Int = 0 Until spelling.length
+			Local ch:Int = spelling[index]
+			If (ch >= 65 And ch <= 90) Or (ch >= 97 And ch <= 122) Or (ch >= 48 And ch <= 57) Or ch = 95 Then
+				If start < 0 Then start = index
+			Else If start >= 0 Then
+				Local name:String = spelling[start..index]
+				gdbReservedNames.Insert(name, name)
+				start = -1
+			End If
+		Next
+		If start >= 0 Then
+			Local name:String = spelling[start..]
+			gdbReservedNames.Insert(name, name)
+		End If
+	End Method
+
+	Method InsertGdbLocalAliases:String(result:TStringBuilder, offset:Int)
+		If gdbLocalAliases.IsEmpty() Then Return result.ToString()
+		Local aliases:TStringBuilder = New TStringBuilder
+		' The preprocessor sees the target and native headers. Resolve each
+		' candidate there so a macro cannot rewrite a local declaration.
+		For Local name:String = EachIn gdbLocalAliases.Keys()
+			aliases.Append("#if defined(").Append(name).Append(")~n")
+			aliases.Append("#define bmx_gdb_name_").Append(name).Append(" bmx_gdb_local_").Append(name).Append("~n")
+			aliases.Append("#else~n#define bmx_gdb_name_").Append(name).Append(" ").Append(name).Append("~n#endif~n")
+		Next
+		aliases.Append("~n")
+		result.Insert(offset, aliases.ToString())
+		Return result.ToString()
 	End Method
 
 	Method EmitStructs:String(irModule:TCompilerIrModule, publishedOnly:Int = False)
@@ -9231,17 +9299,32 @@ Type TCompilerCBackend
 	End Method
 
 	Method LocalName:String(symbolId:String, sourceName:String)
-		If currentModule And currentModule.gdbDebug And sourceName.length And Not CReservedIdentifier(sourceName) Then
-			Local debugName:String = SafeIdentifier(sourceName)
+		If currentModule And currentModule.gdbDebug And sourceName.length And Not GdbReservedIdentifier(sourceName) Then
 			Local count:Int = Int(String(gdbLocalNameCounts.ValueForKey(sourceName.ToLower())))
-			If count = 1 And debugName.length And Not debugName.ToLower().StartsWith("bmx_") Then Return debugName
+			If count = 1 And SafeIdentifier(sourceName) = sourceName Then
+				gdbLocalAliases.Insert(sourceName, sourceName)
+				Return "bmx_gdb_name_" + sourceName
+			End If
 		End If
 		Return "bmx_" + SafeIdentifier(symbolId + "_" + sourceName)
 	End Method
 
+	Method GdbReservedIdentifier:Int(name:String)
+		If CReservedIdentifier(name) Or gdbReservedNames.Contains(name) Then Return True
+		If name.ToLower().StartsWith("bmx_") Or name.StartsWith("__") Then Return True
+		If name.StartsWith("bb") Or name.StartsWith("BB") Or name.StartsWith("_bb") Or name.StartsWith("BMX") Or name.StartsWith("GC_") Or name.StartsWith("brl_blitz_") Then Return True
+		Select name
+			Case "size_t", "ssize_t", "ptrdiff_t", "intptr_t", "uintptr_t", "int8_t", "uint8_t", "int16_t", "uint16_t", "int32_t", "uint32_t", "int64_t", "uint64_t", "FILE"
+				Return True
+			Case "main", "setjmp", "_setjmp", "longjmp", "memcpy", "memmove", "memset", "malloc", "free", "pow", "powf", "fmod", "fmodf"
+				Return True
+		End Select
+		Return False
+	End Method
+
 	Function CReservedIdentifier:Int(value:String)
 		Select value.ToLower()
-			Case "alignas", "alignof", "auto", "bool", "break", "case", "char", "complex", "const", "continue", "default", "do", "double", "else", "enum", "extern", "false", "float", "for", "goto", "if", "imaginary", "inline", "int", "long", "null", "register", "restrict", "return", "short", "signed", "sizeof", "static", "struct", "switch", "true", "typedef", "union", "unsigned", "void", "volatile", "while"
+			Case "alignas", "alignof", "asm", "auto", "bool", "break", "case", "char", "complex", "const", "continue", "default", "do", "double", "else", "enum", "extern", "false", "float", "for", "goto", "if", "imaginary", "inline", "int", "long", "null", "register", "restrict", "return", "short", "signed", "sizeof", "static", "struct", "switch", "true", "typedef", "typeof", "union", "unsigned", "void", "volatile", "while", "_alignas", "_alignof", "_atomic", "_bool", "_complex", "_generic", "_imaginary", "_noreturn", "_static_assert", "_thread_local"
 				Return True
 		End Select
 		Return False
