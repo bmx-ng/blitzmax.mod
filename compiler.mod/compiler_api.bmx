@@ -97,16 +97,16 @@ Type TBlitzMaxCompiler
 						If edge.syntax = imported And edge.target Then resolved = True
 					Next
 					If imported.isFramework Or imported.isFileImport Or imported.isNativeImport Or imported.targetText.ToLower().StartsWith("brl.") Or Not resolved Then
-						diagnostics :+ [TCompilerDiagnostic.Create("BMXC2110", "LP Core import requires a freestanding module interface: " + imported.targetText, document.path, member.span)]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC2110", TBccMessages.LpCoreImportRequiresFreestandingModuleInterface(imported.targetText), document.path, member.span)]
 					End If
 				End If
 				Local declaration:TTypeDeclarationSyntax = TTypeDeclarationSyntax(member)
 				If declaration And declaration.declarationToken.text.ToLower() <> "struct" Then
-					diagnostics :+ [TCompilerDiagnostic.Create("BMXC2110", "LP Core managed Type and Interface declarations are unsupported", document.path, member.span)]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC2110", TBccMessages.LpCoreManagedTypeInterfaceDeclarationsUnsupported(), document.path, member.span)]
 				End If
 				Local raw:TRawStatementSyntax = TRawStatementSyntax(member)
 				If raw And raw.tokens.length And raw.tokens[0].text.ToLower() = "incbin" Then
-					diagnostics :+ [TCompilerDiagnostic.Create("BMXC2110", "LP Core Incbin resources are unsupported", document.path, member.span)]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC2110", TBccMessages.LpCoreIncbinResourcesUnsupported(), document.path, member.span)]
 				End If
 				diagnostics :+ LpRuntimeStatementDiagnostics(member, document.path)
 			Next
@@ -119,7 +119,7 @@ Type TBlitzMaxCompiler
 		If Not node Then Return diagnostics
 		Select node.kind
 			Case SYNTAX_ASSERT_STATEMENT, SYNTAX_DEFDATA_STATEMENT, SYNTAX_READDATA_STATEMENT, SYNTAX_RESTOREDATA_STATEMENT
-				diagnostics :+ [TCompilerDiagnostic.Create("BMXC2110", "LP Core runtime-dependent statement is unsupported: " + node.KindName(), path, node.span)]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC2110", TBccMessages.LpCoreRuntimeDependentStatementUnsupported(node.KindName()), path, node.span)]
 				Return diagnostics
 		End Select
 		Local block:TBlockSyntax = TBlockSyntax(node)

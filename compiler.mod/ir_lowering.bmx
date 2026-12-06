@@ -3861,7 +3861,7 @@ Type TCompilerIrLowerer
 			Local environmentReference:TCompilerIrExpression = CaptureEnvironmentReference(plan, source)
 			Local parentReference:TCompilerIrExpression = CaptureEnvironmentReference(plan.parentPlan, source)
 			If Not plan.parentField Or Not environmentReference Or Not parentReference Then
-				AddUnsupported("BMXC1249", activationName + " Closure environment has no active parent environment", plan.storageScope.syntax)
+				AddUnsupported("BMXC1249", TBccMessages.IrLoweringClosureEnvironmentActiveParentEnvironment(activationName), plan.storageScope.syntax)
 			Else
 				Local parentAssignment:TCompilerIrAssignment = New TCompilerIrAssignment
 				parentAssignment.kind = IR_STATEMENT_ASSIGNMENT
@@ -4536,10 +4536,10 @@ Type TCompilerIrLowerer
 		Local block:TCompilerIrBlock = New TCompilerIrBlock
 		If bound Then block.source = SourceOf(bound.syntax)
 		If Not bound Then
-			Local message:String = "A bound statement body was not available"
+			Local message:TLocalisedMessage = TBccMessages.IrLoweringBoundStatementBodyNotAvailable()
 			Local syntax:TSyntaxNode
 			If currentRoutineSymbol Then
-				message :+ " for routine '" + currentRoutineSymbol.QualifiedName() + "'"
+				message = TBccMessages.IrLoweringBoundStatementBodyNotAvailableRoutine(currentRoutineSymbol.QualifiedName())
 				syntax = currentRoutineSymbol.declaration
 			End If
 			AddUnsupported("BMXC1000", message, syntax)
@@ -7331,7 +7331,7 @@ Type TCompilerIrLowerer
 				Local measuredType:TSemanticType = unary.operandSemanticType
 				If Not measuredType And unary.operand Then measuredType = unary.operand.semanticType
 				If Not measuredType Then
-					AddUnsupported("BMXC1210", unary.operatorText + " has no resolved operand type", bound.syntax)
+					AddUnsupported("BMXC1210", TBccMessages.IrLoweringResolvedOperandType(unary.operatorText), bound.syntax)
 					Return Null
 				End If
 				typeMeasure.measureType = TypeName(measuredType)

@@ -7,6 +7,7 @@ Import BRL.Map
 Import BRL.StringBuilder
 Import Collections.StringMap
 Import BlitzMax.Language
+Import BlitzMax.Locale
 Import "bcc_messages.generated.bmx"
 Import "compiler_diagnostic.bmx"
 Import "compiler_options.bmx"
@@ -120,9 +121,9 @@ Type TCompilerGenericApplicationPlan
 End Type
 
 Type TCompilerLegacyGenericInterfaceBridge
-	Function Build:TGenericTemplateArtifact(model:TSemanticModel, symbol:TSymbol, languageLinkageRevision:String, diagnostics:String[] Var)
+	Function Build:TGenericTemplateArtifact(model:TSemanticModel, symbol:TSymbol, languageLinkageRevision:String, diagnostics:TCompilerDiagnostic[] Var)
 		If Not model Or Not symbol Or Not symbol.isImported Or symbol.kind <> SYMBOL_INTERFACE Or Not symbol.interfaceRecord Then
-			diagnostics :+ ["BMXC3041 legacy generic Interface bridge requires an imported semantic Interface declaration"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3041", TBccMessages.GenericLegacyGenericInterfaceBridgeRequiresImportedSemanticInterfaceDeclaration())]
 			Return Null
 		End If
 		' A legacy Interface has no implementation body. Its compact semantic
@@ -276,7 +277,7 @@ Type TCompilerGenericApplicationPlanner
 			Local encodeDiagnostics:String[]
 			Local content:String = TGenericTemplateArtifactCodec.FinalizeAndEncode(artifact, encodeDiagnostics)
 			For Local message:String = EachIn encodeDiagnostics
-				AddMessageDiagnostic(message, symbol.declaration)
+				AddMessageDiagnostic(TCompilerDiagnostic.FromEncodedMessage(message), symbol.declaration)
 			Next
 			If encodeDiagnostics.length Then Continue
 			Local output:TCompilerGenericTemplateOutput = New TCompilerGenericTemplateOutput
@@ -333,10 +334,10 @@ Type TCompilerGenericApplicationPlanner
 			If Not baseType Or baseType.runtimeKind <> TEMPLATE_RUNTIME_CLASS Or Not baseType.runtimeAbiName.length Or baseType.arguments.length Then Continue
 			Local symbol:TSymbol = TSymbol(ordinaryClassesByAbi.ValueForKey(baseType.runtimeAbiName))
 			If Not symbol Then Continue
-			Local messages:String[]
+			Local messages:TCompilerDiagnostic[]
 			Local layout:TCompilerGenericOrdinaryBase = TCompilerGenericTemplateBuilder.OrdinaryBaseLayout(symbol, analysis.model, messages, plan.runtimeArgumentSymbols)
 			If Not messages.length Then node.ordinaryBase = layout
-			For Local message:String = EachIn messages
+			For Local message:TCompilerDiagnostic = EachIn messages
 				AddMessageDiagnostic(message, node.artifact.identity)
 			Next
 		Next
@@ -545,7 +546,7 @@ Type TCompilerGenericApplicationPlanner
 		If Not sourceNode Or Not sourceNode.artifact Then Return
 		Local requirement:TSymbol = TSymbol(symbolsByArtifact.ValueForKey(sourceNode.artifact))
 		If Not requirement Or Not requirement.containingScope Or Not requirement.containingScope.owner Then
-			AddTemplateDiagnostic("BMXC3082", "closed abstract generic method has no semantic requirement symbol", sourceNode.artifact.members[0].source)
+			AddTemplateDiagnostic("BMXC3082", TBccMessages.GenericClosedAbstractGenericMethodSemanticRequirementSymbol(), sourceNode.artifact.members[0].source)
 			Return
 		End If
 		CollectAbstractMethodImplementations(analysis.model.globalScope, sourceNode, requirement, requirement.containingScope.owner)
@@ -593,7 +594,7 @@ Type TCompilerGenericApplicationPlanner
 		If Not sourceNode Or Not sourceNode.artifact Then Return
 		Local requirement:TSymbol = TSymbol(symbolsByArtifact.ValueForKey(sourceNode.artifact))
 		If Not requirement Or Not requirement.containingScope Or Not requirement.containingScope.owner Then
-			AddTemplateDiagnostic("BMXC3082", "closed generic Interface method has no semantic requirement symbol", sourceNode.artifact.members[0].source)
+			AddTemplateDiagnostic("BMXC3082", TBccMessages.GenericClosedGenericInterfaceMethodSemanticRequirementSymbol(), sourceNode.artifact.members[0].source)
 			Return
 		End If
 		Local interfaceSymbol:TSymbol = requirement.containingScope.owner
@@ -611,7 +612,7 @@ Type TCompilerGenericApplicationPlanner
 		If requirement Then requirementName = requirement.QualifiedName()
 		Local ownerKind:String = "Interface"
 		If sourceNode.artifact.typeDeclarationKind <> GENERIC_TYPE_DECLARATION_INTERFACE Then ownerKind = "abstract Type"
-		AddTemplateDiagnostic("BMXC3083", "generic " + ownerKind + " method '" + requirementName + "' has no application-visible concrete implementation or default body", sourceNode.artifact.members[0].source)
+		AddTemplateDiagnostic("BMXC3083", TBccMessages.GenericMethodApplicationVisibleConcreteImplementationDefaultBody(ownerKind, requirementName), sourceNode.artifact.members[0].source)
 	End Method
 
 	Method CollectInterfaceMethodImplementations(scope:TScope, sourceNode:TGenericSpecializationNode, requirement:TSymbol, interfaceSymbol:TSymbol, implementationCount:Int Var)
@@ -778,12 +779,12 @@ Type TCompilerGenericApplicationPlanner
 		Local artifact:TGenericTemplateArtifact = TGenericTemplateArtifact(artifactsByReference.ValueForKey(ArtifactReferenceKey(node.referencedSymbol.moduleName, node.referencedSymbol.qualifiedName, node.referencedSymbol.overloadKey)))
 		If Not artifact Then artifact = TGenericTemplateArtifact(artifactsByReference.ValueForKey(ArtifactReferenceKey("", node.referencedSymbol.qualifiedName, node.referencedSymbol.overloadKey)))
 		If Not artifact Or Not artifact.identity Or artifact.identity.declarationKind <> GENERIC_DECLARATION_ROUTINE Then
-			AddTemplateDiagnostic("BMXC3045", "transitive generic routine call '" + node.referencedSymbol.StableName() + "' has no canonical template artifact", node.source)
+			AddTemplateDiagnostic("BMXC3045", TBccMessages.GenericTransitiveGenericRoutineCallCanonicalTemplateArtifact(node.referencedSymbol.StableName()), node.source)
 			Return
 		End If
 		Local encodedArguments:TGenericTemplateNode = node.children[0]
 		If encodedArguments.children.length <> artifact.parameters.length Then
-			AddTemplateDiagnostic("BMXC3046", "transitive generic routine call '" + node.valueText + "' has an incomplete canonical type-argument binding", node.source)
+			AddTemplateDiagnostic("BMXC3046", TBccMessages.GenericTransitiveGenericRoutineCallIncompleteCanonicalTypeArgumentBinding(node.valueText), node.source)
 			Return
 		End If
 		Local arguments:TTemplateTypeReference[] = New TTemplateTypeReference[encodedArguments.children.length]
@@ -795,7 +796,7 @@ Type TCompilerGenericApplicationPlanner
 				arguments[index] = TTemplateTypeSubstitution.Apply(value, sourceNode.key.typeArguments)
 			End If
 			If Not arguments[index] Or arguments[index].kind = TEMPLATE_TYPE_PARAMETER Then
-				AddTemplateDiagnostic("BMXC3046", "transitive generic routine call '" + node.valueText + "' retains an open type argument after substitution", node.source)
+				AddTemplateDiagnostic("BMXC3046", TBccMessages.GenericTransitiveGenericRoutineCallRetainsOpenTypeArgumentSubstitution(node.valueText), node.source)
 				Return
 			End If
 		Next
@@ -806,12 +807,12 @@ Type TCompilerGenericApplicationPlanner
 		Local containingArguments:TTemplateTypeReference[] = New TTemplateTypeReference[0]
 		If artifact.isMethod Then
 			If node.children.length < 2 Then
-				AddTemplateDiagnostic("BMXC3046", "transitive generic method call '" + node.valueText + "' has no canonical receiver binding", node.source)
+				AddTemplateDiagnostic("BMXC3046", TBccMessages.GenericTransitiveGenericMethodCallCanonicalReceiverBinding(node.valueText), node.source)
 				Return
 			End If
 			Local closedReceiver:TTemplateTypeReference = TTemplateTypeSubstitution.Apply(node.children[1].semanticType, sourceNode.key.containingTypeArguments, sourceNode.key.typeArguments)
 			If Not closedReceiver Or closedReceiver.kind <> TEMPLATE_TYPE_NAMED Or closedReceiver.arguments.length <> artifact.containingParameters.length Then
-				AddTemplateDiagnostic("BMXC3046", "transitive generic method call '" + node.valueText + "' has an incomplete containing-Type binding", node.source)
+				AddTemplateDiagnostic("BMXC3046", TBccMessages.GenericTransitiveGenericMethodCallIncompleteContainingTypeBinding(node.valueText), node.source)
 				Return
 			End If
 			containingArguments = closedReceiver.arguments
@@ -825,7 +826,7 @@ Type TCompilerGenericApplicationPlanner
 		Local sourceDepth:Int = sourceNode.expansionDepth
 		If sourceDepth < 0 Then sourceDepth = 0
 		If sourceDepth >= GENERIC_SPECIALIZATION_MAX_EXPANSION_DEPTH Then
-			If Not expansionLimitExceeded Then AddTemplateDiagnostic("BMXC3090", "generic specialization expansion exceeded the maximum transitive depth of " + GENERIC_SPECIALIZATION_MAX_EXPANSION_DEPTH + " at '" + sourceNode.key.CanonicalName() + "'", request.source)
+			If Not expansionLimitExceeded Then AddTemplateDiagnostic("BMXC3090", TBccMessages.GenericSpecializationExpansionExceededMaximumTransitiveDepth(GENERIC_SPECIALIZATION_MAX_EXPANSION_DEPTH, sourceNode.key.CanonicalName()), request.source)
 			expansionLimitExceeded = True
 			Return Null
 		End If
@@ -841,7 +842,7 @@ Type TCompilerGenericApplicationPlanner
 		' only their concrete implementors can own executable or layout recursion, so
 		' Interface artifacts remain under the ordinary depth guard.
 		If target And target.expansionDepth < 0 And sourceDepth > 0 And request.reason <> GENERIC_REQUEST_ABI_REFERENCE And artifact.typeDeclarationKind <> GENERIC_TYPE_DECLARATION_INTERFACE And HasGrowingArtifactAncestor(sourceNode, artifact.identity.StableName(), targetArguments, New TMap) Then
-			If Not expansionLimitExceeded Then AddTemplateDiagnostic("BMXC3090", "non-convergent transformed generic recursion reached '" + target.key.CanonicalName() + "'", request.source)
+			If Not expansionLimitExceeded Then AddTemplateDiagnostic("BMXC3090", TBccMessages.GenericNonConvergentTransformedGenericRecursionReached(target.key.CanonicalName()), request.source)
 			expansionLimitExceeded = True
 			target.state = GENERIC_SPECIALIZATION_FAILED
 			Return Null
@@ -879,7 +880,7 @@ Type TCompilerGenericApplicationPlanner
 			Local artifact:TGenericTemplateArtifact = TGenericTemplateArtifact(artifactsByReference.ValueForKey(ArtifactReferenceKey(substituted.moduleName, substituted.symbolName)))
 			If Not artifact Then artifact = TGenericTemplateArtifact(artifactsByReference.ValueForKey(ArtifactReferenceKey("", substituted.symbolName)))
 			If Not artifact Then
-				AddTemplateDiagnostic("BMXC3045", "transitive generic reference '" + substituted.CanonicalName() + "' has no canonical template artifact", source)
+				AddTemplateDiagnostic("BMXC3045", TBccMessages.GenericTransitiveGenericReferenceCanonicalTemplateArtifact(substituted.CanonicalName()), source)
 			Else
 				Local edgeReason:Int = reason
 				If edgeReason = GENERIC_REQUEST_LAYOUT And artifact.typeDeclarationKind <> GENERIC_TYPE_DECLARATION_STRUCT Then edgeReason = GENERIC_REQUEST_TRANSITIVE
@@ -1279,9 +1280,9 @@ Type TCompilerGenericApplicationPlanner
 				' an implementation template. Generic Types, Structs, and
 				' routines still require a published canonical companion.
 				If symbol.kind = SYMBOL_INTERFACE Then
-					Local bridgeDiagnostics:String[]
+					Local bridgeDiagnostics:TCompilerDiagnostic[]
 					Local bridgeArtifact:TGenericTemplateArtifact = TCompilerLegacyGenericInterfaceBridge.Build(analysis.model, symbol, COMPILER_GENERIC_LANGUAGE_LINKAGE_REVISION, bridgeDiagnostics)
-					For Local message:String = EachIn bridgeDiagnostics
+					For Local message:TCompilerDiagnostic = EachIn bridgeDiagnostics
 						AddMessageDiagnostic(message, symbol.declaration)
 					Next
 					If Not bridgeDiagnostics.length And bridgeArtifact Then
@@ -1301,14 +1302,14 @@ Type TCompilerGenericApplicationPlanner
 			symbolsByArtifact.Insert(symbol.genericTemplateArtifact, symbol)
 			Return symbol.genericTemplateArtifact
 		End If
-		Local builderDiagnostics:String[]
+		Local builderDiagnostics:TCompilerDiagnostic[]
 		Local moduleIdentity:String
 		If analysis And analysis.model Then moduleIdentity = analysis.model.moduleName
 		If Not moduleIdentity.length And analysis And analysis.syntaxTree And analysis.syntaxTree.source Then moduleIdentity = "source:" + analysis.syntaxTree.source.path
 		' Publication immediately finalizes and serializes every source
 		' template, so avoid constructing its large canonical payload twice.
 		Local artifact:TGenericTemplateArtifact = TCompilerGenericTemplateBuilder.Build(analysis.model, symbol, moduleIdentity, COMPILER_GENERIC_LANGUAGE_LINKAGE_REVISION, builderDiagnostics, True)
-		For Local message:String = EachIn builderDiagnostics
+		For Local message:TCompilerDiagnostic = EachIn builderDiagnostics
 			AddMessageDiagnostic(message, symbol.declaration)
 		Next
 		If builderDiagnostics.length Then Return Null
@@ -1391,18 +1392,18 @@ Type TCompilerGenericApplicationPlanner
 		For Local node:TGenericSpecializationNode = EachIn plan.registry.nodes
 			If node.state = GENERIC_SPECIALIZATION_FAILED Then Continue
 			If node.IsAbiReferenceOnly() Then Continue
-			Local loweringDiagnostics:String[]
+			Local loweringDiagnostics:TCompilerDiagnostic[]
 			Local started:Int = MilliSecs()
 			Local ir:TCompilerGenericSpecializationIr = TCompilerGenericSpecializationLowerer.Lower(node, loweringDiagnostics)
 			plan.specializationIrMilliseconds :+ MilliSecs() - started
-			For Local message:String = EachIn loweringDiagnostics
+			For Local message:TCompilerDiagnostic = EachIn loweringDiagnostics
 				AddMessageDiagnostic(message, node.artifact.identity)
 			Next
 			If loweringDiagnostics.length Or Not ir Then Continue
 			Local picoUnsupportedReason:String
 			If options And CompilerEmbeddedTarget(options.targetPlatform) Then picoUnsupportedReason = TCompilerGenericCUnitEmitter.EmbeddedBaselineUnsupportedReason(ir)
 			If picoUnsupportedReason.length Then
-				AddMessageDiagnostic("BMXC3092 Embedded generic specialization uses an ABI shape or operation that the embedded backend does not yet support: " + picoUnsupportedReason, node.artifact.identity)
+				AddMessageDiagnostic(TCompilerDiagnostic.Create("BMXC3092", TBccMessages.GenericEmbeddedGenericSpecializationUsesAbiShapeOperationEmbeddedBackend(picoUnsupportedReason)), node.artifact.identity)
 				Continue
 			End If
 			Local unit:TCompilerGenericUnit = New TCompilerGenericUnit
@@ -1418,21 +1419,21 @@ Type TCompilerGenericApplicationPlanner
 				AddLinkInput(unit)
 				Continue
 			End If
-			Local declarationDiagnostics:String[]
+			Local declarationDiagnostics:TCompilerDiagnostic[]
 			started = MilliSecs()
 			unit.declarations = TCompilerGenericCUnitEmitter.EmitDeclarations(ir, declarationDiagnostics)
 			plan.declarationEmissionMilliseconds :+ MilliSecs() - started
-			For Local message:String = EachIn declarationDiagnostics
+			For Local message:TCompilerDiagnostic = EachIn declarationDiagnostics
 				AddMessageDiagnostic(message, node.artifact.identity)
 			Next
-			Local implementationDiagnostics:String[]
+			Local implementationDiagnostics:TCompilerDiagnostic[]
 			started = MilliSecs()
 			unit.implementation = TCompilerGenericCUnitEmitter.EmitImplementationUnit(ir, implementationDiagnostics, unit.declarations)
 			plan.implementationEmissionMilliseconds :+ MilliSecs() - started
-			For Local message:String = EachIn implementationDiagnostics
+			For Local message:TCompilerDiagnostic = EachIn implementationDiagnostics
 				AddMessageDiagnostic(message, node.artifact.identity)
 			Next
-			Local applicationDeclarationDiagnostics:String[]
+			Local applicationDeclarationDiagnostics:TCompilerDiagnostic[]
 			started = MilliSecs()
 			If ir.isInterface Then
 				unit.applicationDeclarations = unit.declarations
@@ -1440,7 +1441,7 @@ Type TCompilerGenericApplicationPlanner
 				unit.applicationDeclarations = TCompilerGenericCUnitEmitter.EmitDeclarations(ir, applicationDeclarationDiagnostics, False, False)
 			End If
 			plan.applicationDeclarationMilliseconds :+ MilliSecs() - started
-			For Local message:String = EachIn applicationDeclarationDiagnostics
+			For Local message:TCompilerDiagnostic = EachIn applicationDeclarationDiagnostics
 				AddMessageDiagnostic(message, node.artifact.identity)
 			Next
 			If declarationDiagnostics.length Or implementationDiagnostics.length Or applicationDeclarationDiagnostics.length Then Continue
@@ -1477,7 +1478,7 @@ Type TCompilerGenericApplicationPlanner
 		Local key:String = unit.specialization.key.CanonicalName()
 		If emitted.Contains(key) Then Return
 		If visiting.Contains(key) Then
-			AddMessageDiagnostic("BMXC3028 recursive generic declaration ownership reached '" + key + "'", unit.specialization.artifact.identity)
+			AddMessageDiagnostic(TCompilerDiagnostic.Create("BMXC3028", TBccMessages.GenericRecursiveGenericDeclarationOwnershipReached(key)), unit.specialization.artifact.identity)
 			Return
 		End If
 		visiting.Insert(key, unit)
@@ -1499,7 +1500,7 @@ Type TCompilerGenericApplicationPlanner
 	End Method
 
 	Method TranslateRegistryDiagnostics()
-		For Local message:String = EachIn plan.registry.diagnostics
+		For Local message:TCompilerDiagnostic = EachIn plan.registry.diagnostics
 			AddMessageDiagnostic(message, Null)
 		Next
 	End Method
@@ -1730,19 +1731,16 @@ Type TCompilerGenericApplicationPlanner
 		diagnostics :+ [TCompilerDiagnostic.Create(code, message, path, span)]
 	End Method
 
-	Method AddMessageDiagnostic(message:String, source:Object)
-		Local separator:Int = message.Find(" ")
-		Local code:String = "BMXC3049"
-		Local text:String = message
-		If separator > 0 Then
-			code = message[..separator]
-			text = message[separator + 1..]
-		End If
+	Method AddMessageDiagnostic(diagnostic:TCompilerDiagnostic, source:Object)
 		Local syntax:TSyntaxNode = TSyntaxNode(source)
-		AddDiagnostic(code, text, syntax)
+		If diagnostic.localisedMessage Then
+			AddDiagnostic(diagnostic.code, diagnostic.localisedMessage, syntax)
+		Else
+			AddDiagnostic(diagnostic.code, diagnostic.message, syntax)
+		End If
 	End Method
 
-	Method AddTemplateDiagnostic(code:String, message:String, source:TTemplateSourceLocation)
+	Method AddTemplateDiagnostic(code:String, message:TLocalisedMessage, source:TTemplateSourceLocation)
 		Local path:String
 		Local span:TSourceSpan
 		If source Then

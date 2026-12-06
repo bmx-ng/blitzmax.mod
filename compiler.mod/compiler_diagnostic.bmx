@@ -54,6 +54,13 @@ Type TCompilerDiagnostic
 		Return result
 	End Function
 
+	' Artifact codec errors arrive with a code prefix and have no message identity.
+	Function FromEncodedMessage:TCompilerDiagnostic(message:String)
+		Local separator:Int = message.Find(" ")
+		If separator > 0 Then Return Create(message[..separator], message[separator + 1..])
+		Return Create("BMXC3049", message)
+	End Function
+
 	Method MessageFor:String(context:TLocaleContext)
 		If localisedMessage Then Return localisedMessage.Render(context)
 		Return message

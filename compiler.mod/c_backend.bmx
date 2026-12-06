@@ -176,18 +176,18 @@ Type TCompilerCBackend
 		If irModule.targetPlatform = "esp32ulp" Then
 			For Local externalFunction:TCompilerIrExternalFunction = EachIn irModule.externalFunctions
 				If Not LpNativeFunctionSignatureSupported(externalFunction) And Not LpModuleFunctionSupported(externalFunction) Then
-					AddDiagnostic("BMXC2110", "LP Core native declaration is unsupported or has the wrong ABI: " + externalFunction.abiName, externalFunction.source)
+					AddDiagnostic("BMXC2110", TBccMessages.LpCoreNativeDeclarationUnsupportedWrongAbi(externalFunction.abiName), externalFunction.source)
 				End If
 			Next
 			If irModule.initializationPlan And irModule.initializationPlan.unitKind = IR_UNIT_MODULE Then
 				For Local variable:TCompilerIrVariableDeclaration = EachIn allVariables
 					If variable.storage = "global" And (LpShared(variable) Or variable.isPublished) Then
-						AddDiagnostic("BMXC2110", "LP modules require private global storage; use functions to access it", variable.source)
+						AddDiagnostic("BMXC2110", TBccMessages.LpCoreModulesRequirePrivateGlobalStorageUseFunctionsAccessIt(), variable.source)
 					End If
 				Next
 			End If
 			For Local externalGlobal:TCompilerIrExternalGlobal = EachIn irModule.externalGlobals
-				AddDiagnostic("BMXC2110", "LP Core external globals require an explicit shared-memory declaration: " + externalGlobal.abiName, externalGlobal.source)
+				AddDiagnostic("BMXC2110", TBccMessages.LpCoreExternalGlobalsRequireExplicitSharedMemoryDeclaration(externalGlobal.abiName), externalGlobal.source)
 			Next
 		End If
 		Local result:TStringBuilder = New TStringBuilder(16384)
@@ -263,7 +263,7 @@ Type TCompilerCBackend
 				Local validParameter:Int = routine.parameters.length = 1
 				If validParameter Then validParameter = routine.parameters[0].semanticType.ToLower() = "uint" And routine.parameters[0].passingMode <> PARAMETER_PASS_VAR
 				If handler Or (irModule.initializationPlan And irModule.initializationPlan.unitKind = IR_UNIT_MODULE) Or routine.isGlobalEntry Or routine.isMethod Or routine.ownerClassId.length Or routine.ownerStructId.length Or Not validParameter Or routine.callableReturnType.length Or (routine.returnType.length And routine.returnType.ToLower() <> "void") Then
-					AddDiagnostic("BMXC2110", "LP mailbox callback requires one ordinary void Function with one UInt value parameter", routine.source)
+					AddDiagnostic("BMXC2110", TBccMessages.LpCoreMailboxCallbackRequiresOrdinaryVoidFunctionUintValueParameter(), routine.source)
 					Continue
 				End If
 				handler = routine
@@ -285,7 +285,7 @@ Type TCompilerCBackend
 				If entry.key.ToLower() <> "lp_interrupt" Then Continue
 				Local sourceName:String = entry.value.ToLower()
 				If (irModule.initializationPlan And irModule.initializationPlan.unitKind = IR_UNIT_MODULE) Or (sourceName <> "timer" And sourceName <> "gpio" And sourceName <> "uart" And sourceName <> "i2c" And sourceName <> "adc" And sourceName <> "touch") Or handlers.Contains(sourceName) Or routine.isGlobalEntry Or routine.isMethod Or routine.ownerClassId.length Or routine.ownerStructId.length Or routine.parameters.length Or routine.callableReturnType.length Or (routine.returnType.length And routine.returnType.ToLower() <> "void") Then
-					AddDiagnostic("BMXC2110", "LP interrupt requires one ordinary parameterless void Function per source (timer, gpio, uart, i2c, adc or touch)", routine.source)
+					AddDiagnostic("BMXC2110", TBccMessages.LpCoreInterruptRequiresOrdinaryParameterlessVoidFunctionPerSourceTimer(), routine.source)
 					Continue
 				End If
 				handlers.Insert(sourceName, routine)
@@ -481,7 +481,7 @@ Type TCompilerCBackend
 		For Local ancestor:String = EachIn stack
 			If ancestor = functionId Then
 				Local routine:TCompilerIrFunction = FunctionById(functionId)
-				AddDiagnostic("BMXC2110", "LP Core recursion is unsupported because its stack bound is unknown", routine.source)
+				AddDiagnostic("BMXC2110", TBccMessages.LpCoreRecursionUnsupportedBecauseStackBoundUnknown(), routine.source)
 				Return
 			End If
 		Next
@@ -2681,10 +2681,10 @@ Type TCompilerCBackend
 				Next
 				sharedLayout = LpSharedVariableLayout(variable)
 				If (irModule.targetPlatform <> "esp32" And irModule.targetPlatform <> "esp32ulp") Or Not topLevel Or variable.storage <> "global" Or variable.isThreadedGlobal Or variable.isPublished Or variable.ownerClassId.length Or variable.ownerStructId.length Or Not sharedLayout.length Or (irModule.targetPlatform = "esp32" And variable.hasExplicitInitializer) Then
-					AddDiagnostic("BMXC2110", "LP shared declarations require a top-level Int, UInt, fixed-width integer StaticArray or value Struct Global on ESP32; the HP declaration must have no initializer", variable.source)
+					AddDiagnostic("BMXC2110", TBccMessages.LpCoreSharedDeclarationsRequireTopLevelIntUintFixedWidth(), variable.source)
 				End If
 				Local sharedName:String = SafeIdentifier(variable.name.ToLower())
-				If sharedNames.Contains(sharedName) Then AddDiagnostic("BMXC2110", "Duplicate LP shared variable: " + variable.name, variable.source)
+				If sharedNames.Contains(sharedName) Then AddDiagnostic("BMXC2110", TBccMessages.LpCoreDuplicateLpSharedVariable(variable.name), variable.source)
 				sharedNames.Insert(sharedName, variable)
 			End If
 			If variable And (variable.storage = "global" Or variable.storage = "constant") Then
@@ -7633,7 +7633,7 @@ Type TCompilerCBackend
 		End If
 		Local indirect:TCompilerIrIndirectCall = TCompilerIrIndirectCall(expression)
 		If indirect Then
-			If currentModule And currentModule.targetPlatform = "esp32ulp" Then AddDiagnostic("BMXC2110", "LP Core indirect calls are unsupported because their stack bound is unknown", indirect.source)
+			If currentModule And currentModule.targetPlatform = "esp32ulp" Then AddDiagnostic("BMXC2110", TBccMessages.LpCoreIndirectCallsUnsupportedBecauseTheirStackBoundUnknown(), indirect.source)
 			Local result:String = "((" + EmitExpression(indirect.callee)
 			result :+ ")("
 			For Local index:Int = 0 Until indirect.arguments.length
@@ -7643,7 +7643,7 @@ Type TCompilerCBackend
 			Return result + "))"
 		End If
 		Local closureCall:TCompilerIrClosureCall = TCompilerIrClosureCall(expression)
-		If closureCall And currentModule And currentModule.targetPlatform = "esp32ulp" Then AddDiagnostic("BMXC2110", "LP Core closures are unsupported", closureCall.source)
+		If closureCall And currentModule And currentModule.targetPlatform = "esp32ulp" Then AddDiagnostic("BMXC2110", TBccMessages.LpCoreClosuresUnsupported(), closureCall.source)
 		If closureCall Then Return EmitClosureCall(closureCall)
 		Local callableDefault:TCompilerIrCallableDefault = TCompilerIrCallableDefault(expression)
 		If callableDefault Then Return CallableSentinel(callableDefault.returnType, callableDefault.parameters, callableDefault.source, callableDefault.callingConvention)
@@ -8833,7 +8833,7 @@ Type TCompilerCBackend
 		If currentModule And currentModule.targetPlatform = "esp32ulp" Then
 			Select normalized
 				Case "int128", "float128", "double128"
-					AddDiagnostic("BMXC2110", "LP Core type requires an unaudited arithmetic helper: " + typeName, source)
+					AddDiagnostic("BMXC2110", TBccMessages.LpCoreTypeRequiresUnauditedArithmeticHelper(typeName), source)
 			End Select
 		End If
 		If normalized = "__pico_exception" Then Return "BMXEmbeddedException"
