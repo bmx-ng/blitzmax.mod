@@ -1,7 +1,7 @@
 format = 1
 domain = "bcc"
 locale = "en"
-next_id = 431
+next_id = 845
 
 [[message]]
 id = 1
@@ -3441,3 +3441,2902 @@ text = "Binary operator '{operatorText}' has no scalar C99 lowering"
 description = "Internal consistency diagnostic reported when an unsupported binary operator reaches scalar C99 emission."
 diagnostic_codes = ["BMXC2023"]
 placeholders = [{ name = "operatorText", type = "string" }]
+
+[[message]]
+id = 431
+name = "generic.specialization_request_template_artifact"
+text = "generic specialization request has no template artifact"
+diagnostic_codes = ["BMXC3001"]
+placeholders = []
+
+[[message]]
+id = 432
+name = "generic.template_uses_unsupported_artifact_version"
+text = "template '{identity}' uses unsupported artifact version {formatVersion}"
+diagnostic_codes = ["BMXC3002"]
+placeholders = [{ name = "identity", type = "string" }, { name = "formatVersion", type = "integer" }]
+
+[[message]]
+id = 433
+name = "generic.template_expects_type_arguments_but_received"
+text = "template '{identity}' expects {parameterCount} type arguments but received {typeArgumentCount}"
+diagnostic_codes = ["BMXC3003"]
+placeholders = [{ name = "identity", type = "string" }, { name = "parameterCount", type = "integer" }, { name = "typeArgumentCount", type = "integer" }]
+
+[[message]]
+id = 434
+name = "generic.template_expects_containing_type_arguments_but_received"
+text = "template '{identity}' expects {containingParameterCount} containing-Type arguments but received {containingTypeArgumentCount}"
+diagnostic_codes = ["BMXC3003"]
+placeholders = [{ name = "identity", type = "string" }, { name = "containingParameterCount", type = "integer" }, { name = "containingTypeArgumentCount", type = "integer" }]
+
+[[message]]
+id = 435
+name = "generic.template_received_unresolved_type_argument"
+text = "template '{identity}' received an unresolved type argument"
+diagnostic_codes = ["BMXC3003"]
+placeholders = [{ name = "identity", type = "string" }]
+
+[[message]]
+id = 436
+name = "generic.specialization_requested_conflicting_template_content_revisions"
+text = "specialization '{canonicalName}' was requested with conflicting template content revisions '{artifactRevision}' and '{artifactRevision2}'"
+diagnostic_codes = ["BMXC3004"]
+placeholders = [{ name = "canonicalName", type = "string" }, { name = "artifactRevision", type = "string" }, { name = "artifactRevision2", type = "string" }]
+
+[[message]]
+id = 437
+name = "generic.template_type_argument_not_satisfy"
+text = "template '{templateName}' type argument '{argumentName}' does not satisfy {capabilityName} for '{indexName}'"
+diagnostic_codes = ["BMXC3093"]
+placeholders = [{ name = "templateName", type = "string" }, { name = "argumentName", type = "string" }, { name = "capabilityName", type = "string" }, { name = "indexName", type = "string" }]
+
+[[message]]
+id = 438
+name = "generic.recursive_value_specialization_layout_unsupported"
+text = "recursive by-value specialization layout is unsupported: {identity}"
+diagnostic_codes = ["BMXC3008"]
+placeholders = [{ name = "identity", type = "string" }]
+
+[[message]]
+id = 439
+name = "generic.cyclic_generic_static_initialization_unsupported"
+text = "cyclic generic static initialization is unsupported: {identity}"
+diagnostic_codes = ["BMXC3091"]
+placeholders = [{ name = "identity", type = "string" }]
+
+[[message]]
+id = 440
+name = "generic.canonical_specialization_node_required_lowering"
+text = "canonical specialization node is required for lowering"
+diagnostic_codes = ["BMXC3010"]
+placeholders = []
+
+[[message]]
+id = 441
+name = "generic.interface_inheritance_canonical_specialization_graph_target"
+text = "generic Interface inheritance has no canonical specialization graph target"
+diagnostic_codes = ["BMXC3017"]
+placeholders = []
+
+[[message]]
+id = 442
+name = "generic.struct_specialization_inherit_implement_interfaces"
+text = "generic Struct specialization cannot inherit or implement Interfaces"
+diagnostic_codes = ["BMXC3019"]
+placeholders = []
+
+[[message]]
+id = 443
+name = "generic.interface_implementation_canonical_specialization_graph_target"
+text = "generic Interface implementation has no canonical specialization graph target"
+diagnostic_codes = ["BMXC3017"]
+placeholders = []
+
+[[message]]
+id = 444
+name = "generic.base_type_canonical_specialization_graph_target"
+text = "generic base Type has no canonical specialization graph target"
+diagnostic_codes = ["BMXC3018"]
+placeholders = []
+
+[[message]]
+id = 445
+name = "generic.closure_literal_invalid_canonical_capture_record"
+text = "generic Closure literal has an invalid canonical capture record"
+diagnostic_codes = ["BMXC1243"]
+placeholders = []
+
+[[message]]
+id = 446
+name = "generic.closure_capture_ambiguous_across_distinct_lexical_declarations"
+text = "generic Closure capture '{captureNodeName}' is ambiguous across distinct lexical declarations"
+diagnostic_codes = ["BMXC1243"]
+placeholders = [{ name = "captureNodeName", type = "string" }]
+
+[[message]]
+id = 447
+name = "generic.closure_capture_supported_managed_environment_abi"
+text = "generic Closure capture '{captureNodeName}' has no supported managed-environment ABI"
+diagnostic_codes = ["BMXC1243"]
+placeholders = [{ name = "captureNodeName", type = "string" }]
+
+[[message]]
+id = 448
+name = "generic.canonical_generic_routine_artifact_contain_exactly_routine_record"
+text = "canonical generic routine artifact must contain exactly one routine record"
+diagnostic_codes = ["BMXC3010"]
+placeholders = []
+
+[[message]]
+id = 449
+name = "generic.canonical_generic_routine_artifact_contains_invalid_member_record"
+text = "canonical generic routine artifact contains an invalid member record"
+diagnostic_codes = ["BMXC3010"]
+placeholders = []
+
+[[message]]
+id = 450
+name = "generic.method_unsupported_containing_type_receiver_abi"
+text = "generic method '{memberName}' has an unsupported containing-Type receiver ABI"
+diagnostic_codes = ["BMXC3016"]
+placeholders = [{ name = "memberName", type = "string" }]
+
+[[message]]
+id = 451
+name = "generic.routine_specializes_unsupported_return_type"
+text = "generic routine '{memberName}' specializes to unsupported return type '{returnType}'"
+diagnostic_codes = ["BMXC3012"]
+placeholders = [{ name = "memberName", type = "string" }, { name = "returnType", type = "string" }]
+
+[[message]]
+id = 452
+name = "generic.routine_parameters_specialize_supported_value_abi_types_supported_var"
+text = "generic routine '{memberName}' parameters must specialize to supported value ABI types or supported Var ABI types; parameter '{parameterName}' does not"
+diagnostic_codes = ["BMXC3016"]
+placeholders = [{ name = "memberName", type = "string" }, { name = "parameterName", type = "string" }]
+
+[[message]]
+id = 453
+name = "generic.recursive_generic_interface_inheritance_reached_specialization"
+text = "recursive generic Interface inheritance reached specialization '{key}'"
+diagnostic_codes = ["BMXC3017"]
+placeholders = [{ name = "key", type = "string" }]
+
+[[message]]
+id = 454
+name = "generic.recursive_generic_interface_method_layout_reached_specialization"
+text = "recursive generic Interface method layout reached specialization '{key}'"
+diagnostic_codes = ["BMXC3017"]
+placeholders = [{ name = "key", type = "string" }]
+
+[[message]]
+id = 455
+name = "generic.interface_member_not_method"
+text = "generic Interface member '{memberName}' is not a method"
+diagnostic_codes = ["BMXC3017"]
+placeholders = [{ name = "memberName", type = "string" }]
+
+[[message]]
+id = 456
+name = "generic.interface_method_specializes_unsupported_return_type"
+text = "generic Interface method '{memberName}' specializes to unsupported return type '{returnType}'"
+diagnostic_codes = ["BMXC3012"]
+placeholders = [{ name = "memberName", type = "string" }, { name = "returnType", type = "string" }]
+
+[[message]]
+id = 457
+name = "generic.inherited_generic_interface_selector_incompatible_return_types"
+text = "inherited generic Interface selector '{methodName}' has incompatible return types '{returnType}' and '{returnType2}'"
+diagnostic_codes = ["BMXC3081"]
+placeholders = [{ name = "methodName", type = "string" }, { name = "returnType", type = "string" }, { name = "returnType2", type = "string" }]
+
+[[message]]
+id = 458
+name = "generic.type_not_implement_interface_method"
+text = "generic Type '{qualifiedName}' does not implement Interface method '{requirementName}'"
+diagnostic_codes = ["BMXC3017"]
+placeholders = [{ name = "qualifiedName", type = "string" }, { name = "requirementName", type = "string" }]
+
+[[message]]
+id = 459
+name = "generic.ordinary_interface_published_slot_layout"
+text = "ordinary Interface '{runtimeAbiName}' has no published slot layout"
+diagnostic_codes = ["BMXC3017"]
+placeholders = [{ name = "runtimeAbiName", type = "string" }]
+
+[[message]]
+id = 460
+name = "generic.ordinary_interface_invalid_published_slot"
+text = "ordinary Interface '{runtimeAbiName}' has an invalid published slot"
+diagnostic_codes = ["BMXC3017"]
+placeholders = [{ name = "runtimeAbiName", type = "string" }]
+
+[[message]]
+id = 461
+name = "generic.type_not_implement_ordinary_interface_method"
+text = "generic Type '{qualifiedName}' does not implement ordinary Interface method '{slotName}'"
+diagnostic_codes = ["BMXC3017"]
+placeholders = [{ name = "qualifiedName", type = "string" }, { name = "slotName", type = "string" }]
+
+[[message]]
+id = 462
+name = "generic.recursive_generic_base_layout_reached_specialization"
+text = "recursive generic base layout reached specialization '{key}'"
+diagnostic_codes = ["BMXC3018"]
+placeholders = [{ name = "key", type = "string" }]
+
+[[message]]
+id = 463
+name = "generic.duplicate_generic_member_specialization"
+text = "duplicate generic member '{memberName}' in specialization '{key}'"
+diagnostic_codes = ["BMXC3018"]
+placeholders = [{ name = "memberName", type = "string" }, { name = "key", type = "string" }]
+
+[[message]]
+id = 464
+name = "generic.struct_field_supported_closed_value_abi"
+text = "generic Struct field '{memberName}' has no supported closed value ABI: '{semanticType}'"
+diagnostic_codes = ["BMXC3011"]
+placeholders = [{ name = "memberName", type = "string" }, { name = "semanticType", type = "string" }]
+
+[[message]]
+id = 465
+name = "generic.field_specializes_unsupported_type"
+text = "generic field '{memberName}' specializes to unsupported type '{semanticType}'"
+diagnostic_codes = ["BMXC3011"]
+placeholders = [{ name = "memberName", type = "string" }, { name = "semanticType", type = "string" }]
+
+[[message]]
+id = 466
+name = "generic.struct_field_requires_zero_argument_construction_path_nested_specialization"
+text = "generic Struct field '{memberName}' requires a zero-argument construction path for nested specialization '{key}'"
+diagnostic_codes = ["BMXC3015"]
+placeholders = [{ name = "memberName", type = "string" }, { name = "key", type = "string" }]
+
+[[message]]
+id = 467
+name = "generic.field_initializer_on_requires_closed_supported_literal_numeric_operator"
+text = "generic field initializer on '{memberName}' requires a closed supported literal or numeric operator expression"
+diagnostic_codes = ["BMXC3033"]
+placeholders = [{ name = "memberName", type = "string" }]
+
+[[message]]
+id = 468
+name = "generic.constructor_parameter_specializes_outside_supported_value_var_abi"
+text = "generic constructor parameter '{parameterName}' specializes outside the supported value/Var ABI"
+diagnostic_codes = ["BMXC3016"]
+placeholders = [{ name = "parameterName", type = "string" }]
+
+[[message]]
+id = 469
+name = "generic.constructor_overloads_collapse_canonical_signature_specialization"
+text = "generic constructor overloads collapse to canonical signature '{signatureKey}' after specialization"
+diagnostic_codes = ["BMXC3015"]
+placeholders = [{ name = "signatureKey", type = "string" }]
+
+[[message]]
+id = 470
+name = "generic.struct_destructor_supported_value_lifetime_abi"
+text = "generic Struct destructor has no supported value-lifetime ABI"
+diagnostic_codes = ["BMXC3016"]
+placeholders = []
+
+[[message]]
+id = 471
+name = "generic.method_overloads_collapse_canonical_signature"
+text = "generic method overloads collapse to canonical signature '{signatureKey}'"
+diagnostic_codes = ["BMXC3014"]
+placeholders = [{ name = "signatureKey", type = "string" }]
+
+[[message]]
+id = 472
+name = "generic.method_specializes_unsupported_return_type"
+text = "generic method '{memberName}' specializes to unsupported return type '{returnType}'"
+diagnostic_codes = ["BMXC3012"]
+placeholders = [{ name = "memberName", type = "string" }, { name = "returnType", type = "string" }]
+
+[[message]]
+id = 473
+name = "generic.method_parameter_specializes_unsupported_type"
+text = "generic method '{memberName}' parameter '{parameterName}' specializes to unsupported type '{semanticType}'"
+diagnostic_codes = ["BMXC3016"]
+placeholders = [{ name = "memberName", type = "string" }, { name = "parameterName", type = "string" }, { name = "semanticType", type = "string" }]
+
+[[message]]
+id = 474
+name = "generic.member_unsupported_template_member_kind"
+text = "generic member '{memberName}' has unsupported template member kind {memberKind}"
+diagnostic_codes = ["BMXC3013"]
+placeholders = [{ name = "memberName", type = "string" }, { name = "memberKind", type = "integer" }]
+
+[[message]]
+id = 475
+name = "generic.constructor_delegation_invalid_canonical_template_shape"
+text = "generic {declarationName} constructor delegation has an invalid canonical template shape"
+diagnostic_codes = ["BMXC3015"]
+placeholders = [{ name = "declarationName", type = "string" }]
+
+[[message]]
+id = 476
+name = "generic.super_new_delegation_canonical_base_specialization"
+text = "generic {declarationName} Super.New delegation has no canonical base specialization"
+diagnostic_codes = ["BMXC3015"]
+placeholders = [{ name = "declarationName", type = "string" }]
+
+[[message]]
+id = 477
+name = "generic.constructor_delegation_target_not_retained_specialization_retained_constructors"
+text = "generic {declarationName} constructor delegation target '{targetSignature}' was not retained by specialization; retained constructors: {retainedSignatures}"
+diagnostic_codes = ["BMXC3015"]
+placeholders = [{ name = "declarationName", type = "string" }, { name = "targetSignature", type = "string" }, { name = "retainedSignatures", type = "string" }]
+
+[[message]]
+id = 478
+name = "generic.constructor_delegation_arguments_but_requires"
+text = "generic {declarationName} constructor delegation to '{targetSignature}' has {delegationArgumentCount} arguments but requires {parameterCount}"
+diagnostic_codes = ["BMXC3015"]
+placeholders = [{ name = "declarationName", type = "string" }, { name = "targetSignature", type = "string" }, { name = "delegationArgumentCount", type = "integer" }, { name = "parameterCount", type = "integer" }]
+
+[[message]]
+id = 479
+name = "generic.recursive_generic_constructor_delegation_involving_canonical_signature"
+text = "recursive generic {declarationName} constructor delegation involving canonical signature '{signatureKey}'"
+diagnostic_codes = ["BMXC3015"]
+placeholders = [{ name = "declarationName", type = "string" }, { name = "signatureKey", type = "string" }]
+
+[[message]]
+id = 480
+name = "generic.typed_generic_specialization_ir_required_declaration_emission"
+text = "typed generic specialization IR is required for declaration emission"
+diagnostic_codes = ["BMXC3020"]
+placeholders = []
+
+[[message]]
+id = 481
+name = "generic.referenced_field_c_abi_type"
+text = "referenced field '{referencedFieldName}' has no C ABI type"
+diagnostic_codes = ["BMXC3022"]
+placeholders = [{ name = "referencedFieldName", type = "string" }]
+
+[[message]]
+id = 482
+name = "generic.field_c_abi_type"
+text = "field '{fieldName}' has no C ABI type"
+diagnostic_codes = ["BMXC3022"]
+placeholders = [{ name = "fieldName", type = "string" }]
+
+[[message]]
+id = 483
+name = "generic.method_c_abi_type"
+text = "method '{methodName}' has no C ABI type"
+diagnostic_codes = ["BMXC3021"]
+placeholders = [{ name = "methodName", type = "string" }]
+
+[[message]]
+id = 484
+name = "generic.field_embedded_c_abi_type"
+text = "field '{genericFieldName}' has no Embedded C ABI type"
+diagnostic_codes = ["BMXC3022"]
+placeholders = [{ name = "genericFieldName", type = "string" }]
+
+[[message]]
+id = 485
+name = "generic.typed_generic_routine_ir_required_declaration_emission"
+text = "typed generic routine IR is required for declaration emission"
+diagnostic_codes = ["BMXC3020"]
+placeholders = []
+
+[[message]]
+id = 486
+name = "generic.recursive_generic_struct_declaration_layout_reached"
+text = "recursive generic Struct declaration layout reached '{key}'"
+diagnostic_codes = ["BMXC3028"]
+placeholders = [{ name = "key", type = "string" }]
+
+[[message]]
+id = 487
+name = "generic.struct_field_c_abi_type"
+text = "generic Struct field '{fieldName}' has no C ABI type"
+diagnostic_codes = ["BMXC3022"]
+placeholders = [{ name = "fieldName", type = "string" }]
+
+[[message]]
+id = 488
+name = "generic.struct_method_c_abi_type"
+text = "generic Struct method '{methodName}' has no C ABI type"
+diagnostic_codes = ["BMXC3021"]
+placeholders = [{ name = "methodName", type = "string" }]
+
+[[message]]
+id = 489
+name = "generic.static_member_c_abi_type"
+text = "generic static member '{staticFieldName}' has no C ABI type"
+diagnostic_codes = ["BMXC3022"]
+placeholders = [{ name = "staticFieldName", type = "string" }]
+
+[[message]]
+id = 490
+name = "generic.interface_method_c_abi_type"
+text = "generic Interface method '{interfaceMethodName}' has no C ABI type"
+diagnostic_codes = ["BMXC3021"]
+placeholders = [{ name = "interfaceMethodName", type = "string" }]
+
+[[message]]
+id = 491
+name = "generic.ordinary_field_getter_retained_linkage_result_type"
+text = "ordinary field getter has no retained linkage or result type"
+diagnostic_codes = ["BMXC3075"]
+placeholders = []
+
+[[message]]
+id = 492
+name = "generic.ordinary_callable_reference_stable_signature_linkage_record"
+text = "ordinary callable reference has no stable signature/linkage record"
+diagnostic_codes = ["BMXC3075"]
+placeholders = []
+
+[[message]]
+id = 493
+name = "generic.ordinary_global_dependency_stable_linkage_identity"
+text = "ordinary Global dependency '{nodeName}' has no stable linkage identity"
+diagnostic_codes = ["BMXC3048"]
+placeholders = [{ name = "nodeName", type = "string" }]
+
+[[message]]
+id = 494
+name = "generic.ordinary_global_dependency_supported_value_abi"
+text = "ordinary Global dependency '{nodeName}' has no supported value ABI"
+diagnostic_codes = ["BMXC3048"]
+placeholders = [{ name = "nodeName", type = "string" }]
+
+[[message]]
+id = 495
+name = "generic.managed_closure_call_supported_retained_signature"
+text = "managed Closure call has no supported retained signature"
+diagnostic_codes = ["BMXC3076"]
+placeholders = []
+
+[[message]]
+id = 496
+name = "generic.ordinary_interface_operation_supported_closed_return_abi"
+text = "ordinary Interface operation '{nodeName}' has no supported closed return ABI"
+diagnostic_codes = ["BMXC3057"]
+placeholders = [{ name = "nodeName", type = "string" }]
+
+[[message]]
+id = 497
+name = "generic.ordinary_interface_operation_argument_supported_closed_abi_type"
+text = "ordinary Interface operation '{nodeName}' argument {index} has no supported closed ABI type"
+diagnostic_codes = ["BMXC3057"]
+placeholders = [{ name = "nodeName", type = "string" }, { name = "index", type = "string" }]
+
+[[message]]
+id = 498
+name = "generic.ordinary_routine_dependency_stable_linkage_identity"
+text = "ordinary routine dependency '{nodeName}' has no stable linkage identity"
+diagnostic_codes = ["BMXC3048"]
+placeholders = [{ name = "nodeName", type = "string" }]
+
+[[message]]
+id = 499
+name = "generic.native_routine_dependency_valid_retained_c_declaration"
+text = "native routine dependency '{nodeName}' has no valid retained C declaration"
+diagnostic_codes = ["BMXC3048"]
+placeholders = [{ name = "nodeName", type = "string" }]
+
+[[message]]
+id = 500
+name = "generic.ordinary_routine_dependency_supported_return_abi"
+text = "ordinary routine dependency '{nodeName}' has no supported return ABI"
+diagnostic_codes = ["BMXC3048"]
+placeholders = [{ name = "nodeName", type = "string" }]
+
+[[message]]
+id = 501
+name = "generic.ordinary_routine_dependency_parameter_supported_value_var_abi"
+text = "ordinary routine dependency '{nodeName}' parameter {index} has no supported value/Var ABI"
+diagnostic_codes = ["BMXC3048"]
+placeholders = [{ name = "nodeName", type = "string" }, { name = "index", type = "string" }]
+
+[[message]]
+id = 502
+name = "generic.referenced_generic_call_supported_return_abi"
+text = "referenced generic call '{nodeName}' has no supported return ABI"
+diagnostic_codes = ["BMXC3027"]
+placeholders = [{ name = "nodeName", type = "string" }]
+
+[[message]]
+id = 503
+name = "generic.referenced_generic_call_argument_supported_abi"
+text = "referenced generic call '{nodeName}' argument {index} has no supported ABI"
+diagnostic_codes = ["BMXC3027"]
+placeholders = [{ name = "nodeName", type = "string" }, { name = "index", type = "string" }]
+
+[[message]]
+id = 504
+name = "generic.local_routine_invalid_canonical_helper_record"
+text = "local routine has an invalid canonical helper record"
+diagnostic_codes = ["BMXC3068"]
+placeholders = []
+
+[[message]]
+id = 505
+name = "generic.local_routine_supported_closed_result_abi"
+text = "local routine '{resultName}' has no supported closed result ABI"
+diagnostic_codes = ["BMXC3068"]
+placeholders = [{ name = "resultName", type = "string" }]
+
+[[message]]
+id = 506
+name = "generic.local_routine_invalid_canonical_parameter_record"
+text = "local routine '{resultName}' has an invalid canonical parameter record"
+diagnostic_codes = ["BMXC3068"]
+placeholders = [{ name = "resultName", type = "string" }]
+
+[[message]]
+id = 507
+name = "generic.local_routine_parameter_supported_closed_value_var_abi"
+text = "local routine '{resultName}' parameter '{parameterName}' has no supported closed value/Var ABI"
+diagnostic_codes = ["BMXC3068"]
+placeholders = [{ name = "resultName", type = "string" }, { name = "parameterName", type = "string" }]
+
+[[message]]
+id = 508
+name = "generic.local_routine_captures_outer_value_canonical_local_routine_environments"
+text = "local routine '{resultName}' captures outer value '{capturedName}'; canonical local-routine environments are not yet supported"
+diagnostic_codes = ["BMXC3068"]
+placeholders = [{ name = "resultName", type = "string" }, { name = "capturedName", type = "string" }]
+
+[[message]]
+id = 509
+name = "generic.function_literal_invalid_canonical_record"
+text = "generic Function literal has an invalid canonical record"
+diagnostic_codes = ["BMXC1243"]
+placeholders = []
+
+[[message]]
+id = 510
+name = "generic.function_literal_invalid_signature_body"
+text = "generic Function literal has an invalid signature or body"
+diagnostic_codes = ["BMXC1243"]
+placeholders = []
+
+[[message]]
+id = 511
+name = "generic.function_literal_supported_closed_abi"
+text = "generic Function literal has no supported closed ABI"
+diagnostic_codes = ["BMXC1243"]
+placeholders = []
+
+[[message]]
+id = 512
+name = "generic.thin_function_literal_retain_canonical_capture_environment"
+text = "thin Function literal cannot retain a canonical capture environment"
+diagnostic_codes = ["BMXC1240"]
+placeholders = []
+
+[[message]]
+id = 513
+name = "generic.function_literal_invalid_parameter_record"
+text = "generic Function literal has an invalid parameter record"
+diagnostic_codes = ["BMXC1243"]
+placeholders = []
+
+[[message]]
+id = 514
+name = "generic.function_literal_parameter_supported_closed_abi"
+text = "generic Function literal parameter '{parameterName}' has no supported closed ABI"
+diagnostic_codes = ["BMXC1243"]
+placeholders = [{ name = "parameterName", type = "string" }]
+
+[[message]]
+id = 515
+name = "generic.closure_literal_invalid_capture_record"
+text = "generic Closure literal has an invalid capture record"
+diagnostic_codes = ["BMXC1243"]
+placeholders = []
+
+[[message]]
+id = 516
+name = "generic.thin_function_literal_capture_self"
+text = "thin Function literal cannot capture Self"
+diagnostic_codes = ["BMXC1240"]
+placeholders = []
+
+[[message]]
+id = 517
+name = "generic.thin_function_literal_refers_outer_value"
+text = "thin Function literal refers to outer value '{capturedName}'"
+diagnostic_codes = ["BMXC1240"]
+placeholders = [{ name = "capturedName", type = "string" }]
+
+[[message]]
+id = 518
+name = "generic.nested_generic_closure_capture_enclosing_specialization_environment"
+text = "nested generic Closure capture has no enclosing specialization environment"
+diagnostic_codes = ["BMXC1243"]
+placeholders = []
+
+[[message]]
+id = 519
+name = "generic.computed_method_receiver_specialization_owned_closure_environment"
+text = "computed Method receiver has no specialization-owned closure environment"
+diagnostic_codes = ["BMXC1243"]
+placeholders = []
+
+[[message]]
+id = 520
+name = "generic.computed_method_receiver_canonical_closure_field"
+text = "computed Method receiver has no canonical closure field"
+diagnostic_codes = ["BMXC1243"]
+placeholders = []
+
+[[message]]
+id = 521
+name = "generic.routine_global_value_abi_unsupported"
+text = "generic routine Global '{globalName}' has no supported closed value ABI"
+diagnostic_codes = ["BMXC3049"]
+placeholders = [{ name = "globalName", type = "string" }]
+
+[[message]]
+id = 522
+name = "generic.embedded_routine_global_requires_persistent_roots"
+text = "managed generic routine Global '{globalName}' requires persistent roots on the embedded target"
+diagnostic_codes = ["BMXC3049"]
+placeholders = [{ name = "globalName", type = "string" }]
+
+[[message]]
+id = 523
+name = "generic.routine_global_static_array_initializer_unsupported"
+text = "generic StaticArray Global '{globalName}' cannot have an aggregate initializer"
+diagnostic_codes = ["BMXC3049"]
+placeholders = [{ name = "globalName", type = "string" }]
+
+[[message]]
+id = 524
+name = "generic.typed_generic_specialization_ir_required_implementation_emission"
+text = "typed generic specialization IR is required for implementation emission"
+diagnostic_codes = ["BMXC3020"]
+placeholders = []
+
+[[message]]
+id = 525
+name = "generic.embedded_type_implementation_interface_method"
+text = "generic Embedded Type '{qualifiedName}' has no implementation for Interface method '{requirementName}'"
+diagnostic_codes = ["BMXC3017"]
+placeholders = [{ name = "qualifiedName", type = "string" }, { name = "requirementName", type = "string" }]
+
+[[message]]
+id = 526
+name = "generic.embedded_type_not_implement_icloseable_close"
+text = "generic Embedded Type '{qualifiedName}' does not implement ICloseable.Close"
+diagnostic_codes = ["BMXC3017"]
+placeholders = [{ name = "qualifiedName", type = "string" }]
+
+[[message]]
+id = 527
+name = "generic.embedded_type_implementation_ordinary_interface_method"
+text = "generic Embedded Type '{qualifiedName}' has no implementation for ordinary Interface method '{slotName}'"
+diagnostic_codes = ["BMXC3017"]
+placeholders = [{ name = "qualifiedName", type = "string" }, { name = "slotName", type = "string" }]
+
+[[message]]
+id = 528
+name = "generic.type_constructor_body_not_bound_template_block"
+text = "generic Type constructor body is not a bound template block"
+diagnostic_codes = ["BMXC3023"]
+placeholders = []
+
+[[message]]
+id = 529
+name = "generic.yielding_routine_requires_closed_generic_iterator_interface_return_type"
+text = "generic yielding routine requires a closed generic iterator Interface return type"
+diagnostic_codes = ["BMXC3085"]
+placeholders = []
+
+[[message]]
+id = 530
+name = "generic.iterator_interface_current_value_contract"
+text = "generic iterator Interface has no Current value contract"
+diagnostic_codes = ["BMXC3085"]
+placeholders = []
+
+[[message]]
+id = 531
+name = "generic.yielding_routines_retain_var_parameters"
+text = "generic yielding routines cannot retain Var parameters"
+diagnostic_codes = ["BMXC3085"]
+placeholders = []
+
+[[message]]
+id = 532
+name = "generic.method_implementation_stable_runtime_class_identity"
+text = "generic method implementation '{identity}' has no stable runtime class identity"
+diagnostic_codes = ["BMXC3084"]
+placeholders = [{ name = "identity", type = "string" }]
+
+[[message]]
+id = 533
+name = "generic.method_implementation_registration_closed_dispatcher_abi"
+text = "generic method implementation registration has no closed dispatcher ABI"
+diagnostic_codes = ["BMXC3085"]
+placeholders = []
+
+[[message]]
+id = 534
+name = "generic.method_dispatcher_concrete_implementation_target"
+text = "generic method dispatcher has no concrete implementation target"
+diagnostic_codes = ["BMXC3083"]
+placeholders = []
+
+[[message]]
+id = 535
+name = "generic.method_owner_field_supported_canonical_abi"
+text = "generic method owner field '{ownerFieldName}' has no supported canonical ABI"
+diagnostic_codes = ["BMXC3065"]
+placeholders = [{ name = "ownerFieldName", type = "string" }]
+
+[[message]]
+id = 536
+name = "generic.parameterized_ordinary_type_construction_stable_published_allocation_abi"
+text = "parameterized ordinary Type construction has no stable published allocation ABI"
+diagnostic_codes = ["BMXC3062"]
+placeholders = []
+
+[[message]]
+id = 537
+name = "generic.parameterized_ordinary_type_constructor_argument_supported_value_abi"
+text = "parameterized ordinary Type constructor argument {index} has no supported value ABI"
+diagnostic_codes = ["BMXC3062"]
+placeholders = [{ name = "index", type = "string" }]
+
+[[message]]
+id = 538
+name = "generic.ordinary_runtime_identity_unsupported_language_linkage_name"
+text = "ordinary runtime identity for '{value}' has an unsupported language-linkage name '{abiName}'"
+diagnostic_codes = ["BMXC3060"]
+placeholders = [{ name = "value", type = "string" }, { name = "abiName", type = "string" }]
+
+[[message]]
+id = 539
+name = "generic.ordinary_runtime_identity_unknown_kind"
+text = "ordinary runtime identity for '{value}' has unknown kind {runtimeKind}"
+diagnostic_codes = ["BMXC3060"]
+placeholders = [{ name = "value", type = "string" }, { name = "runtimeKind", type = "string" }]
+
+[[message]]
+id = 540
+name = "generic.static_member_c_abi_storage_declaration"
+text = "generic static member '{staticFieldName}' has no C ABI storage declaration"
+diagnostic_codes = ["BMXC3022"]
+placeholders = [{ name = "staticFieldName", type = "string" }]
+
+[[message]]
+id = 541
+name = "generic.struct_constructor_body_not_bound_template_block"
+text = "generic Struct constructor body is not a bound template block"
+diagnostic_codes = ["BMXC3023"]
+placeholders = []
+
+[[message]]
+id = 542
+name = "generic.struct_constructor_assignment_target_be_direct_field"
+text = "generic Struct constructor assignment target must be a direct field"
+diagnostic_codes = ["BMXC3029"]
+placeholders = []
+
+[[message]]
+id = 543
+name = "generic.struct_constructor_contains_unsupported_bound_node_kind"
+text = "generic Struct constructor contains unsupported bound node kind {childKind}"
+diagnostic_codes = ["BMXC3029"]
+placeholders = [{ name = "childKind", type = "string" }]
+
+[[message]]
+id = 544
+name = "generic.struct_constructor_refers_unknown_field"
+text = "generic Struct constructor refers to unknown field '{nodeName}'"
+diagnostic_codes = ["BMXC3025"]
+placeholders = [{ name = "nodeName", type = "string" }]
+
+[[message]]
+id = 545
+name = "generic.struct_constructor_call_parameter_unknown_passing_mode"
+text = "generic Struct constructor call parameter has an unknown passing mode"
+diagnostic_codes = ["BMXC3070"]
+placeholders = []
+
+[[message]]
+id = 546
+name = "generic.struct_constructor_var_argument_requires_retained_addressable_reference_conversion"
+text = "generic Struct constructor Var argument requires a retained addressable reference conversion"
+diagnostic_codes = ["BMXC3070"]
+placeholders = []
+
+[[message]]
+id = 547
+name = "generic.type_not_implement_icloseable_close"
+text = "generic Type '{qualifiedName}' does not implement ICloseable.Close"
+diagnostic_codes = ["BMXC3017"]
+placeholders = [{ name = "qualifiedName", type = "string" }]
+
+[[message]]
+id = 548
+name = "generic.type_runtime_interface_table_emission_not_implemented"
+text = "generic Type runtime Interface table emission is not implemented for '{runtimeAbiName}'"
+diagnostic_codes = ["BMXC3017"]
+placeholders = [{ name = "runtimeAbiName", type = "string" }]
+
+[[message]]
+id = 549
+name = "generic.defdata_value_type_runtime_representation"
+text = "generic DefData value type '{typeName}' has no runtime representation"
+diagnostic_codes = ["BMXC3075"]
+placeholders = [{ name = "typeName", type = "string" }]
+
+[[message]]
+id = 550
+name = "generic.debug_variable_complete_typetag_generic_specialization"
+text = "Debug variable '{variableName}' has no complete typetag in generic specialization '{key}'"
+diagnostic_codes = ["BMXC2084"]
+placeholders = [{ name = "variableName", type = "string" }, { name = "key", type = "string" }]
+
+[[message]]
+id = 551
+name = "generic.specialization_method_body_not_bound_template_block"
+text = "specialization method body is not a bound template block"
+diagnostic_codes = ["BMXC3023"]
+placeholders = []
+
+[[message]]
+id = 552
+name = "generic.closure_self_capture_requires_instance_method_receiver"
+text = "generic Closure Self capture requires an instance method receiver"
+diagnostic_codes = ["BMXC1243"]
+placeholders = []
+
+[[message]]
+id = 553
+name = "generic.branch_body_not_bound_template_block"
+text = "generic branch body is not a bound template block"
+diagnostic_codes = ["BMXC3050"]
+placeholders = []
+
+[[message]]
+id = 554
+name = "generic.sequential_body_unexpected_nested_block"
+text = "generic sequential body contains an unexpected nested block"
+diagnostic_codes = ["BMXC3049"]
+placeholders = []
+
+[[message]]
+id = 555
+name = "generic.local_value_abi_unsupported"
+text = "generic local '{localName}' has no supported closed value ABI"
+diagnostic_codes = ["BMXC3049"]
+placeholders = [{ name = "localName", type = "string" }]
+
+[[message]]
+id = 556
+name = "generic.local_static_array_initializer_unsupported"
+text = "generic StaticArray local '{localName}' cannot have an aggregate initializer"
+diagnostic_codes = ["BMXC3049"]
+placeholders = [{ name = "localName", type = "string" }]
+
+[[message]]
+id = 557
+name = "generic.duplicate_local"
+text = "generic local '{localName}' is declared more than once in one specialization scope"
+diagnostic_codes = ["BMXC3049"]
+placeholders = [{ name = "localName", type = "string" }]
+
+[[message]]
+id = 558
+name = "generic.sequential_assignment_requires_target_and_value"
+text = "generic sequential assignment must contain one target and one value"
+diagnostic_codes = ["BMXC3049"]
+placeholders = []
+
+[[message]]
+id = 559
+name = "generic.sequential_assignment_has_no_c_lowering"
+text = "generic sequential assignment operator '{operatorText}' has no C lowering"
+diagnostic_codes = ["BMXC3049"]
+placeholders = [{ name = "operatorText", type = "string" }]
+
+[[message]]
+id = 560
+name = "generic.array_compound_assignment_operands_incompatible"
+text = "generic Array compound assignment requires matching closed one-dimensional managed Array operands"
+diagnostic_codes = ["BMXC3049"]
+placeholders = []
+
+[[message]]
+id = 561
+name = "generic.array_compound_assignment_target_unsupported"
+text = "generic Array compound assignment currently requires a stable Local, field, or Self field target"
+diagnostic_codes = ["BMXC3049"]
+placeholders = []
+
+[[message]]
+id = 562
+name = "generic.array_compound_assignment_element_encoding_missing"
+text = "generic Array compound assignment element type has no runtime encoding"
+diagnostic_codes = ["BMXC3049"]
+placeholders = []
+
+[[message]]
+id = 563
+name = "generic.compound_assignment_requires_numeric_operands"
+text = "generic compound assignment operator '{operatorText}' requires closed scalar numeric operands"
+diagnostic_codes = ["BMXC3049"]
+placeholders = [{ name = "operatorText", type = "string" }]
+
+[[message]]
+id = 564
+name = "generic.expression_statement_requires_retained_expression"
+text = "generic expression statement requires one retained expression"
+diagnostic_codes = ["BMXC3065"]
+placeholders = []
+
+[[message]]
+id = 565
+name = "generic.throw_requires_closed_managed_object_expression"
+text = "generic Throw requires one closed managed object expression"
+diagnostic_codes = ["BMXC3066"]
+placeholders = []
+
+[[message]]
+id = 566
+name = "generic.yield_reached_ordinary_specialization_emission"
+text = "generic Yield reached ordinary specialization emission"
+diagnostic_codes = ["BMXC3085"]
+placeholders = []
+
+[[message]]
+id = 567
+name = "generic.assert_requires_closed_truth_compatible_condition_optional_string_message"
+text = "generic Assert requires a closed truth-compatible condition and optional String message"
+diagnostic_codes = ["BMXC3067"]
+placeholders = []
+
+[[message]]
+id = 568
+name = "generic.assert_message_requires_closed_string_expression"
+text = "generic Assert message requires a closed String expression"
+diagnostic_codes = ["BMXC3067"]
+placeholders = []
+
+[[message]]
+id = 569
+name = "generic.release_requires_retained_addressable_integer_expression"
+text = "generic Release requires one retained addressable integer expression"
+diagnostic_codes = ["BMXC3077"]
+placeholders = []
+
+[[message]]
+id = 570
+name = "generic.loop_control_kind_unsupported"
+text = "generic loop control kind '{childName}' is unsupported"
+diagnostic_codes = ["BMXC3053"]
+placeholders = [{ name = "childName", type = "string" }]
+
+[[message]]
+id = 571
+name = "generic.canonical_loop_target"
+text = "generic {childName} has no canonical loop target"
+diagnostic_codes = ["BMXC3053"]
+placeholders = [{ name = "childName", type = "string" }]
+
+[[message]]
+id = 572
+name = "generic.specialization_method_contains_unsupported_bound_node_kind"
+text = "specialization method contains unsupported bound node kind {childKind}"
+diagnostic_codes = ["BMXC3024"]
+placeholders = [{ name = "childKind", type = "string" }]
+
+[[message]]
+id = 573
+name = "generic.restoredata_target_outside_canonical_specialization_data_section"
+text = "generic RestoreData target is outside its canonical specialization data section"
+diagnostic_codes = ["BMXC3075"]
+placeholders = []
+
+[[message]]
+id = 574
+name = "generic.readdata_target_invalid_canonical_record"
+text = "generic ReadData target has an invalid canonical record"
+diagnostic_codes = ["BMXC3075"]
+placeholders = []
+
+[[message]]
+id = 575
+name = "generic.readdata_target_unsupported_conversion"
+text = "generic ReadData target has an unsupported conversion"
+diagnostic_codes = ["BMXC3075"]
+placeholders = []
+
+[[message]]
+id = 576
+name = "generic.data_node_unknown_operation"
+text = "generic Data node has unknown operation '{identity}'"
+diagnostic_codes = ["BMXC3075"]
+placeholders = [{ name = "identity", type = "string" }]
+
+[[message]]
+id = 577
+name = "generic.cleanup_transfer_canonical_cleanup_edge_record"
+text = "generic cleanup transfer has no canonical cleanup-edge record"
+diagnostic_codes = ["BMXC3072"]
+placeholders = []
+
+[[message]]
+id = 578
+name = "generic.cleanup_transfer_contains_unsupported_cleanup_record"
+text = "generic cleanup transfer contains an unsupported cleanup record"
+diagnostic_codes = ["BMXC3072"]
+placeholders = []
+
+[[message]]
+id = 579
+name = "generic.try_requires_protected_body"
+text = "generic Try requires a protected body"
+diagnostic_codes = ["BMXC3072"]
+placeholders = []
+
+[[message]]
+id = 580
+name = "generic.try_unknown_routing_identity"
+text = "generic Try has unknown routing identity '{nodeName}'"
+diagnostic_codes = ["BMXC3072"]
+placeholders = [{ name = "nodeName", type = "string" }]
+
+[[message]]
+id = 581
+name = "generic.try_finally_finally_body_record"
+text = "generic Try/Finally has no Finally body record"
+diagnostic_codes = ["BMXC3072"]
+placeholders = []
+
+[[message]]
+id = 582
+name = "generic.try_catch_requires_protected_body_catch_clauses"
+text = "generic Try/Catch requires a protected body and Catch clauses"
+diagnostic_codes = ["BMXC3072"]
+placeholders = []
+
+[[message]]
+id = 583
+name = "generic.catch_clause_invalid_canonical_record"
+text = "generic Catch clause has an invalid canonical record"
+diagnostic_codes = ["BMXC3072"]
+placeholders = []
+
+[[message]]
+id = 584
+name = "generic.embedded_generic_catch_type_published_compact_runtime_descriptor"
+text = "Embedded generic Catch type '{value}' has no published compact runtime descriptor"
+diagnostic_codes = ["BMXC3072"]
+placeholders = [{ name = "value", type = "string" }]
+
+[[message]]
+id = 585
+name = "generic.catch_type_runtime_matcher"
+text = "generic Catch type '{value}' has no runtime matcher"
+diagnostic_codes = ["BMXC3072"]
+placeholders = [{ name = "value", type = "string" }]
+
+[[message]]
+id = 586
+name = "generic.using_cleanup_contains_invalid_resource_record"
+text = "generic Using cleanup contains an invalid resource record"
+diagnostic_codes = ["BMXC3073"]
+placeholders = []
+
+[[message]]
+id = 587
+name = "generic.using_requires_resource_records_body"
+text = "generic Using requires resource records and a body"
+diagnostic_codes = ["BMXC3073"]
+placeholders = []
+
+[[message]]
+id = 588
+name = "generic.embedded_generic_using_not_yet_retain_resource_across_yield"
+text = "Embedded generic Using does not yet retain a resource across Yield"
+diagnostic_codes = ["BMXC3073"]
+placeholders = []
+
+[[message]]
+id = 589
+name = "generic.using_contains_invalid_resource_record"
+text = "generic Using contains an invalid resource record"
+diagnostic_codes = ["BMXC3073"]
+placeholders = []
+
+[[message]]
+id = 590
+name = "generic.using_resource_requires_closed_managed_icloseable_reference"
+text = "generic Using resource '{declarationName}' requires a closed managed ICloseable reference"
+diagnostic_codes = ["BMXC3073"]
+placeholders = [{ name = "declarationName", type = "string" }]
+
+[[message]]
+id = 591
+name = "generic.if_node_requires_least_condition_body"
+text = "generic If node requires at least one condition and body"
+diagnostic_codes = ["BMXC3050"]
+placeholders = []
+
+[[message]]
+id = 592
+name = "generic.if_condition_requires_closed_scalar_truth_value"
+text = "generic If condition requires a closed scalar truth value"
+diagnostic_codes = ["BMXC3050"]
+placeholders = []
+
+[[message]]
+id = 593
+name = "generic.select_selector_supported_closed_equality_abi"
+text = "generic Select selector '{selectorType}' has no supported closed equality ABI"
+diagnostic_codes = ["BMXC3071"]
+placeholders = [{ name = "selectorType", type = "string" }]
+
+[[message]]
+id = 594
+name = "generic.select_requires_retained_selector_closed_selector_type"
+text = "generic Select requires a retained selector and closed selector type"
+diagnostic_codes = ["BMXC3071"]
+placeholders = []
+
+[[message]]
+id = 595
+name = "generic.select_selector_closed_c_abi"
+text = "generic Select selector has no closed C ABI"
+diagnostic_codes = ["BMXC3071"]
+placeholders = []
+
+[[message]]
+id = 596
+name = "generic.select_contains_invalid_case_record"
+text = "generic Select contains an invalid case record"
+diagnostic_codes = ["BMXC3071"]
+placeholders = []
+
+[[message]]
+id = 597
+name = "generic.select_case_requires_values_body"
+text = "generic Select case requires one or more values and a body"
+diagnostic_codes = ["BMXC3071"]
+placeholders = []
+
+[[message]]
+id = 598
+name = "generic.loop_node_missing"
+text = "generic loop node is missing"
+diagnostic_codes = ["BMXC3051"]
+placeholders = []
+
+[[message]]
+id = 599
+name = "generic.loop_canonical_identity"
+text = "generic loop has no canonical identity"
+diagnostic_codes = ["BMXC3053"]
+placeholders = []
+
+[[message]]
+id = 600
+name = "generic.node_requires_condition_body"
+text = "generic While node requires one condition and body"
+diagnostic_codes = ["BMXC3051"]
+placeholders = []
+
+[[message]]
+id = 601
+name = "generic.condition_requires_closed_scalar_truth_value"
+text = "generic While condition requires a closed scalar truth value"
+diagnostic_codes = ["BMXC3051"]
+placeholders = []
+
+[[message]]
+id = 602
+name = "generic.repeat_forever_node_requires_body"
+text = "generic Repeat Forever node requires one body"
+diagnostic_codes = ["BMXC3051"]
+placeholders = []
+
+[[message]]
+id = 603
+name = "generic.repeat_until_node_requires_body_condition"
+text = "generic Repeat Until node requires one body and condition"
+diagnostic_codes = ["BMXC3051"]
+placeholders = []
+
+[[message]]
+id = 604
+name = "generic.repeat_until_condition_requires_closed_scalar_truth_value"
+text = "generic Repeat Until condition requires a closed scalar truth value"
+diagnostic_codes = ["BMXC3051"]
+placeholders = []
+
+[[message]]
+id = 605
+name = "generic.string_eachin_node_requires_loop_declaration_target_collection_body"
+text = "generic String EachIn node requires a loop declaration or target, collection, and body"
+diagnostic_codes = ["BMXC3054"]
+placeholders = []
+
+[[message]]
+id = 606
+name = "generic.string_eachin_requires_closed_scalar_numeric_loop_variable"
+text = "generic String EachIn requires a closed scalar numeric loop variable"
+diagnostic_codes = ["BMXC3054"]
+placeholders = []
+
+[[message]]
+id = 607
+name = "generic.string_eachin_requires_closed_string_collection"
+text = "generic String EachIn requires a closed String collection"
+diagnostic_codes = ["BMXC3054"]
+placeholders = []
+
+[[message]]
+id = 608
+name = "generic.managed_array_eachin_node_requires_loop_declaration_target_collection"
+text = "generic managed Array EachIn node requires a loop declaration or target, collection, and body"
+diagnostic_codes = ["BMXC3055"]
+placeholders = []
+
+[[message]]
+id = 609
+name = "generic.managed_array_eachin_requires_closed_supported_element_abi"
+text = "generic managed Array EachIn requires a closed supported element ABI"
+diagnostic_codes = ["BMXC3055"]
+placeholders = []
+
+[[message]]
+id = 610
+name = "generic.managed_array_eachin_target_closed_supported_abi"
+text = "generic managed Array EachIn target has no closed supported ABI"
+diagnostic_codes = ["BMXC3055"]
+placeholders = []
+
+[[message]]
+id = 611
+name = "generic.managed_array_eachin_adapt_element_target"
+text = "generic managed Array EachIn cannot adapt element '{elementType}' to target '{semanticType}'"
+diagnostic_codes = ["BMXC3055"]
+placeholders = [{ name = "elementType", type = "string" }, { name = "semanticType", type = "string" }]
+
+[[message]]
+id = 612
+name = "generic.staticarray_eachin_node_requires_loop_declaration_target_collection_body"
+text = "generic StaticArray EachIn node requires a loop declaration or target, collection, and body"
+diagnostic_codes = ["BMXC3056"]
+placeholders = []
+
+[[message]]
+id = 613
+name = "generic.staticarray_eachin_requires_positive_fixed_extent_closed_supported_element"
+text = "generic StaticArray EachIn requires a positive fixed extent and closed supported element ABI"
+diagnostic_codes = ["BMXC3056"]
+placeholders = []
+
+[[message]]
+id = 614
+name = "generic.staticarray_eachin_requires_exact_element_target_numeric_conversion"
+text = "generic StaticArray EachIn requires an exact element target or numeric conversion"
+diagnostic_codes = ["BMXC3056"]
+placeholders = []
+
+[[message]]
+id = 615
+name = "generic.interface_eachin_node_requires_loop_target_collection_iterator_type"
+text = "generic Interface EachIn node requires a loop target, collection, iterator type, factory marker, advance/current operations, and body"
+diagnostic_codes = ["BMXC3057"]
+placeholders = []
+
+[[message]]
+id = 616
+name = "generic.iiterable_iiterator_eachin_requires_canonical_generic_interface_receiver_types"
+text = "generic IIterable/IIterator EachIn currently requires canonical generic Interface receiver types"
+diagnostic_codes = ["BMXC3057"]
+placeholders = []
+
+[[message]]
+id = 617
+name = "generic.iiterable_iiterator_eachin_requires_exactly_matching_closed_supported_value"
+text = "generic IIterable/IIterator EachIn requires an exactly matching closed supported value or managed-reference element target"
+diagnostic_codes = ["BMXC3057"]
+placeholders = []
+
+[[message]]
+id = 618
+name = "generic.embedded_generic_interface_eachin_not_yet_retain_iterator_across"
+text = "Embedded generic Interface EachIn does not yet retain an iterator across Yield"
+diagnostic_codes = ["BMXC3057"]
+placeholders = []
+
+[[message]]
+id = 619
+name = "generic.objectenumerator_eachin_node_requires_loop_target_collection_iterator_type"
+text = "generic ObjectEnumerator EachIn node requires a loop target, collection, iterator type, factory, advance/current operations, adaptation, and body"
+diagnostic_codes = ["BMXC3058"]
+placeholders = []
+
+[[message]]
+id = 620
+name = "generic.objectenumerator_eachin_requires_canonical_generic_published_ordinary_type_collection"
+text = "generic ObjectEnumerator EachIn requires canonical generic or published ordinary Type collection and iterator receivers"
+diagnostic_codes = ["BMXC3058"]
+placeholders = []
+
+[[message]]
+id = 621
+name = "generic.objectenumerator_nextobject_operation_retain_object_result"
+text = "generic ObjectEnumerator NextObject operation must retain its Object result"
+diagnostic_codes = ["BMXC3058"]
+placeholders = []
+
+[[message]]
+id = 622
+name = "generic.objectenumerator_adaptation_not_match_closed_loop_target_type"
+text = "generic ObjectEnumerator adaptation does not match its closed loop-target type"
+diagnostic_codes = ["BMXC3058"]
+placeholders = []
+
+[[message]]
+id = 623
+name = "generic.objectenumerator_direct_adaptation_requires_object_loop_target"
+text = "generic ObjectEnumerator direct adaptation requires an Object loop target"
+diagnostic_codes = ["BMXC3058"]
+placeholders = []
+
+[[message]]
+id = 624
+name = "generic.objectenumerator_string_adaptation_requires_string_loop_target"
+text = "generic ObjectEnumerator String adaptation requires a String loop target"
+diagnostic_codes = ["BMXC3058"]
+placeholders = []
+
+[[message]]
+id = 625
+name = "generic.objectenumerator_target_canonical_generic_published_ordinary_type_interface_runtime"
+text = "generic ObjectEnumerator target '{semanticType}' has no canonical generic or published ordinary Type/Interface runtime cast identity"
+diagnostic_codes = ["BMXC3058"]
+placeholders = [{ name = "semanticType", type = "string" }]
+
+[[message]]
+id = 626
+name = "generic.objectenumerator_unknown_adaptation_record"
+text = "generic ObjectEnumerator has unknown adaptation record '{adaptationNodeName}'"
+diagnostic_codes = ["BMXC3058"]
+placeholders = [{ name = "adaptationNodeName", type = "string" }]
+
+[[message]]
+id = 627
+name = "generic.ordinary_objectenumerator_factory_operation_published_virtual_slot_ordinal"
+text = "ordinary ObjectEnumerator factory operation has no published virtual-slot ordinal"
+diagnostic_codes = ["BMXC3059"]
+placeholders = []
+
+[[message]]
+id = 628
+name = "generic.ordinary_objectenumerator_iterator_operations_published_virtual_slot_ordinals"
+text = "ordinary ObjectEnumerator iterator operations have no published virtual-slot ordinals"
+diagnostic_codes = ["BMXC3059"]
+placeholders = []
+
+[[message]]
+id = 629
+name = "generic.ordinary_objectenumerator_receiver_closed_c_abi_reference_type"
+text = "ordinary ObjectEnumerator receiver has no closed C ABI reference type"
+diagnostic_codes = ["BMXC3059"]
+placeholders = []
+
+[[message]]
+id = 630
+name = "generic.objectenumerator_target_unknown_ordinary_runtime_cast_kind"
+text = "generic ObjectEnumerator target '{semanticType}' has unknown ordinary runtime cast kind {ordinaryTargetKind}"
+diagnostic_codes = ["BMXC3058"]
+placeholders = [{ name = "semanticType", type = "string" }, { name = "ordinaryTargetKind", type = "string" }]
+
+[[message]]
+id = 631
+name = "generic.range_unknown_range_identity"
+text = "generic range For has unknown range identity '{nodeName}'"
+diagnostic_codes = ["BMXC3052"]
+placeholders = [{ name = "nodeName", type = "string" }]
+
+[[message]]
+id = 632
+name = "generic.range_node_requires_loop_declaration_target_initializer_limit_step"
+text = "generic range For node requires a loop declaration or target, initializer, limit, step, and body"
+diagnostic_codes = ["BMXC3052"]
+placeholders = []
+
+[[message]]
+id = 633
+name = "generic.range_requires_closed_scalar_numeric_variable_initializer_limit_step"
+text = "generic range For requires closed scalar numeric variable, initializer, limit, and step types"
+diagnostic_codes = ["BMXC3052"]
+placeholders = []
+
+[[message]]
+id = 634
+name = "generic.loop_kind_unsupported"
+text = "generic loop kind '{nodeName}' is unsupported"
+diagnostic_codes = ["BMXC3051"]
+placeholders = [{ name = "nodeName", type = "string" }]
+
+[[message]]
+id = 635
+name = "generic.interface_operation_canonical_symbolic_identity"
+text = "generic Interface operation has no canonical symbolic identity"
+diagnostic_codes = ["BMXC3057"]
+placeholders = []
+
+[[message]]
+id = 636
+name = "generic.interface_operation_ambiguous_specialization"
+text = "generic Interface operation '{operationName}' is ambiguous after specialization"
+diagnostic_codes = ["BMXC3057"]
+placeholders = [{ name = "operationName", type = "string" }]
+
+[[message]]
+id = 637
+name = "generic.interface_operation_emitted_canonical_slot"
+text = "generic Interface operation '{operationName}' has no emitted canonical slot"
+diagnostic_codes = ["BMXC3057"]
+placeholders = [{ name = "operationName", type = "string" }]
+
+[[message]]
+id = 638
+name = "generic.type_eachin_operation_supplied_implemented_interface"
+text = "generic Type EachIn operation '{operationName}' is supplied by more than one implemented Interface"
+diagnostic_codes = ["BMXC3057"]
+placeholders = [{ name = "operationName", type = "string" }]
+
+[[message]]
+id = 639
+name = "generic.type_eachin_operation_canonical_implemented_interface"
+text = "generic Type EachIn operation '{operationName}' has no canonical implemented Interface"
+diagnostic_codes = ["BMXC3057"]
+placeholders = [{ name = "operationName", type = "string" }]
+
+[[message]]
+id = 640
+name = "generic.type_operation_canonical_symbolic_identity"
+text = "generic Type operation has no canonical symbolic identity"
+diagnostic_codes = ["BMXC3058"]
+placeholders = []
+
+[[message]]
+id = 641
+name = "generic.type_operation_ambiguous_specialization"
+text = "generic Type operation '{operationName}' is ambiguous after specialization"
+diagnostic_codes = ["BMXC3058"]
+placeholders = [{ name = "operationName", type = "string" }]
+
+[[message]]
+id = 642
+name = "generic.type_operation_emitted_canonical_class_slot"
+text = "generic Type operation '{operationName}' has no emitted canonical class slot"
+diagnostic_codes = ["BMXC3058"]
+placeholders = [{ name = "operationName", type = "string" }]
+
+[[message]]
+id = 643
+name = "generic.embedded_generic_type_operation_embedded_virtual_slot"
+text = "Embedded generic Type operation '{operationName}' has no embedded virtual slot"
+diagnostic_codes = ["BMXC3058"]
+placeholders = [{ name = "operationName", type = "string" }]
+
+[[message]]
+id = 644
+name = "generic.ordinary_objectenumerator_operation_valid_runtime_virtual_slot_ordinal"
+text = "ordinary ObjectEnumerator operation has no valid runtime virtual-slot ordinal"
+diagnostic_codes = ["BMXC3059"]
+placeholders = []
+
+[[message]]
+id = 645
+name = "generic.ordinary_objectenumerator_operation_supported_closed_abi_signature"
+text = "ordinary ObjectEnumerator operation '{operationName}' has no supported closed ABI signature"
+diagnostic_codes = ["BMXC3059"]
+placeholders = [{ name = "operationName", type = "string" }]
+
+[[message]]
+id = 646
+name = "generic.ordinary_type_operation_argument_supported_closed_abi_type"
+text = "ordinary Type operation '{operationName}' argument {index} has no supported closed ABI type"
+diagnostic_codes = ["BMXC3059"]
+placeholders = [{ name = "operationName", type = "string" }, { name = "index", type = "string" }]
+
+[[message]]
+id = 647
+name = "generic.ordinary_object_operation_stable_runtime_slot_identity"
+text = "ordinary Object operation has no stable runtime slot identity"
+diagnostic_codes = ["BMXC3059"]
+placeholders = []
+
+[[message]]
+id = 648
+name = "generic.ordinary_object_operation_supported_runtime_slot"
+text = "ordinary Object operation '{operationName}' has no supported runtime slot"
+diagnostic_codes = ["BMXC3059"]
+placeholders = [{ name = "operationName", type = "string" }]
+
+[[message]]
+id = 649
+name = "generic.ordinary_interface_operation_stable_descriptor_slot_identity"
+text = "ordinary Interface operation has no stable descriptor and slot identity"
+diagnostic_codes = ["BMXC3057"]
+placeholders = []
+
+[[message]]
+id = 650
+name = "generic.ordinary_interface_operation_deterministic_call_helper_identity"
+text = "ordinary Interface operation '{operationName}' has no deterministic call helper identity"
+diagnostic_codes = ["BMXC3057"]
+placeholders = [{ name = "operationName", type = "string" }]
+
+[[message]]
+id = 651
+name = "generic.capturing_closure_literal_specialization_owned_environment"
+text = "generic capturing Closure literal has no specialization-owned environment"
+diagnostic_codes = ["BMXC1243"]
+placeholders = []
+
+[[message]]
+id = 652
+name = "generic.routine_reference_canonical_referenced_specialization"
+text = "generic routine reference '{nodeName}' has no canonical referenced specialization"
+diagnostic_codes = ["BMXC3027"]
+placeholders = [{ name = "nodeName", type = "string" }]
+
+[[message]]
+id = 653
+name = "generic.specialization_body_refers_unknown_static_member"
+text = "specialization body refers to unknown static member '{nodeName}'"
+diagnostic_codes = ["BMXC3025"]
+placeholders = [{ name = "nodeName", type = "string" }]
+
+[[message]]
+id = 654
+name = "generic.specialization_body_refers_unknown_parameter_local"
+text = "specialization body refers to unknown parameter or local '{nodeName}'"
+diagnostic_codes = ["BMXC3025"]
+placeholders = [{ name = "nodeName", type = "string" }]
+
+[[message]]
+id = 655
+name = "generic.receiver_canonical_abi"
+text = "generic {nodeName} receiver has no canonical ABI"
+diagnostic_codes = ["BMXC3061"]
+placeholders = [{ name = "nodeName", type = "string" }]
+
+[[message]]
+id = 656
+name = "generic.specialization_body_refers_unknown_field"
+text = "specialization body refers to unknown field '{nodeName}'"
+diagnostic_codes = ["BMXC3025"]
+placeholders = [{ name = "nodeName", type = "string" }]
+
+[[message]]
+id = 657
+name = "generic.length_requires_string_closed_dimensional_array_receiver"
+text = "generic length requires a String or closed one-dimensional Array receiver"
+diagnostic_codes = ["BMXC3063"]
+placeholders = []
+
+[[message]]
+id = 658
+name = "generic.array_element_access_requires_closed_receiver_integral_indexes"
+text = "generic Array element access requires a closed receiver and integral indexes"
+diagnostic_codes = ["BMXC3063"]
+placeholders = []
+
+[[message]]
+id = 659
+name = "generic.raw_pointer_element_access_requires_integral_index_supported_non"
+text = "generic raw pointer element access requires one integral index and a supported non-Void element type"
+diagnostic_codes = ["BMXC3063"]
+placeholders = []
+
+[[message]]
+id = 660
+name = "generic.string_element_access_requires_integral_index"
+text = "generic String element access requires one integral index"
+diagnostic_codes = ["BMXC3063"]
+placeholders = []
+
+[[message]]
+id = 661
+name = "generic.staticarray_element_access_requires_integral_index"
+text = "generic StaticArray element access requires one integral index"
+diagnostic_codes = ["BMXC3063"]
+placeholders = []
+
+[[message]]
+id = 662
+name = "generic.managed_array_element_access_index_count_not_match_closed"
+text = "generic managed Array element access index count does not match its closed rank"
+diagnostic_codes = ["BMXC3063"]
+placeholders = []
+
+[[message]]
+id = 663
+name = "generic.managed_array_element_access_requires_integral_indexes"
+text = "generic managed Array element access requires integral indexes"
+diagnostic_codes = ["BMXC3063"]
+placeholders = []
+
+[[message]]
+id = 664
+name = "generic.managed_array_element_closed_c_abi"
+text = "generic managed Array element has no closed C ABI"
+diagnostic_codes = ["BMXC3063"]
+placeholders = []
+
+[[message]]
+id = 665
+name = "generic.embedded_generic_managed_array_element_access_requires_dimension"
+text = "Embedded generic managed Array element access currently requires one dimension"
+diagnostic_codes = ["BMXC3063"]
+placeholders = []
+
+[[message]]
+id = 666
+name = "generic.string_slice_requires_integral_lower_upper_bounds"
+text = "generic String slice requires integral lower and upper bounds"
+diagnostic_codes = ["BMXC3064"]
+placeholders = []
+
+[[message]]
+id = 667
+name = "generic.managed_array_slice_requires_closed_dimensional_array_receiver_integral"
+text = "generic managed Array slice requires one closed one-dimensional Array receiver and integral lower and upper bounds"
+diagnostic_codes = ["BMXC3064"]
+placeholders = []
+
+[[message]]
+id = 668
+name = "generic.managed_array_slice_element_runtime_encoding"
+text = "generic managed Array slice element has no runtime encoding"
+diagnostic_codes = ["BMXC3064"]
+placeholders = []
+
+[[message]]
+id = 669
+name = "generic.managed_array_literal_requires_closed_supported_dimensional_element_abi"
+text = "generic managed Array literal requires a closed supported one-dimensional element ABI"
+diagnostic_codes = ["BMXC3070"]
+placeholders = []
+
+[[message]]
+id = 670
+name = "generic.managed_array_literal_element_runtime_encoding"
+text = "generic managed Array literal element has no runtime encoding"
+diagnostic_codes = ["BMXC3070"]
+placeholders = []
+
+[[message]]
+id = 671
+name = "generic.requires_closed_type_supported_c_abi_received"
+text = "generic {nodeName} requires a closed type with a supported C ABI; received '{measuredName}'"
+diagnostic_codes = ["BMXC3047"]
+placeholders = [{ name = "nodeName", type = "string" }, { name = "measuredName", type = "string" }]
+
+[[message]]
+id = 672
+name = "generic.unary_operator_requires_closed_scalar_numeric_operand"
+text = "generic unary operator '{nodeName}' requires a closed scalar numeric operand"
+diagnostic_codes = ["BMXC3047"]
+placeholders = [{ name = "nodeName", type = "string" }]
+
+[[message]]
+id = 673
+name = "generic.binary_operator_requires_supported_closed_operands_received"
+text = "generic binary operator '{nodeName}' requires supported closed operands; received '{leftName}' and '{rightName}'"
+diagnostic_codes = ["BMXC3047"]
+placeholders = [{ name = "nodeName", type = "string" }, { name = "leftName", type = "string" }, { name = "rightName", type = "string" }]
+
+[[message]]
+id = 674
+name = "generic.array_concatenation_element_type_runtime_encoding"
+text = "generic Array concatenation element type has no runtime encoding"
+diagnostic_codes = ["BMXC3047"]
+placeholders = []
+
+[[message]]
+id = 675
+name = "generic.intrinsic_operator_scalar_c99_lowering"
+text = "generic intrinsic operator '{nodeName}' has no scalar C99 lowering"
+diagnostic_codes = ["BMXC3047"]
+placeholders = [{ name = "nodeName", type = "string" }]
+
+[[message]]
+id = 676
+name = "generic.object_array_conversion_target_runtime_element_encoding"
+text = "generic Object-to-Array conversion target has no runtime element encoding"
+diagnostic_codes = ["BMXC3047"]
+placeholders = []
+
+[[message]]
+id = 677
+name = "generic.managed_narrowing_conversion_reached_generic_raw_c_cast_fallback"
+text = "managed narrowing conversion from '{semanticType}' to '{semanticType2}' reached the generic raw C cast fallback"
+diagnostic_codes = ["BMXC3047"]
+placeholders = [{ name = "semanticType", type = "string" }, { name = "semanticType2", type = "string" }]
+
+[[message]]
+id = 678
+name = "generic.conversion_requires_supported_closed_abi_types"
+text = "generic conversion from '{conversionSourceName}' to '{conversionTargetName}' requires supported closed ABI types"
+diagnostic_codes = ["BMXC3047"]
+placeholders = [{ name = "conversionSourceName", type = "string" }, { name = "conversionTargetName", type = "string" }]
+
+[[message]]
+id = 679
+name = "generic.managed_array_allocation_requires_integral_length_each_closed_rank"
+text = "generic managed Array allocation requires one integral length for each closed rank"
+diagnostic_codes = ["BMXC3063"]
+placeholders = []
+
+[[message]]
+id = 680
+name = "generic.managed_array_allocation_dimensions_be_integral"
+text = "generic managed Array allocation dimensions must be integral"
+diagnostic_codes = ["BMXC3063"]
+placeholders = []
+
+[[message]]
+id = 681
+name = "generic.embedded_generic_managed_array_allocation_requires_dimension"
+text = "Embedded generic managed Array allocation currently requires one dimension"
+diagnostic_codes = ["BMXC3063"]
+placeholders = []
+
+[[message]]
+id = 682
+name = "generic.managed_array_element_runtime_encoding"
+text = "generic managed Array element has no runtime encoding"
+diagnostic_codes = ["BMXC3063"]
+placeholders = []
+
+[[message]]
+id = 683
+name = "generic.construction_retained_constructor_matching_closed_argument_signature"
+text = "generic construction of '{semanticType}' has no retained constructor matching the closed argument signature"
+diagnostic_codes = ["BMXC3039"]
+placeholders = [{ name = "semanticType", type = "string" }]
+
+[[message]]
+id = 684
+name = "generic.struct_construction_retained_constructor_matching_closed_argument_signature"
+text = "generic Struct construction of '{semanticType}' has no retained constructor matching the closed argument signature"
+diagnostic_codes = ["BMXC3039"]
+placeholders = [{ name = "semanticType", type = "string" }]
+
+[[message]]
+id = 685
+name = "generic.construction_inside_generic_body_requires_canonical_generic_type_struct"
+text = "construction inside a generic body requires a canonical generic Type or Struct target"
+diagnostic_codes = ["BMXC3039"]
+placeholders = []
+
+[[message]]
+id = 686
+name = "generic.construction_canonical_referenced_specialization"
+text = "generic construction has no canonical referenced specialization"
+diagnostic_codes = ["BMXC3026"]
+placeholders = []
+
+[[message]]
+id = 687
+name = "generic.managed_closure_call_retained_signature"
+text = "generic managed Closure call has no retained signature"
+diagnostic_codes = ["BMXC3076"]
+placeholders = []
+
+[[message]]
+id = 688
+name = "generic.managed_closure_call_argument_count_not_match_signature"
+text = "generic managed Closure call argument count does not match its signature"
+diagnostic_codes = ["BMXC3076"]
+placeholders = []
+
+[[message]]
+id = 689
+name = "generic.indirect_call_retained_callable_signature"
+text = "generic indirect call has no retained callable signature"
+diagnostic_codes = ["BMXC3075"]
+placeholders = []
+
+[[message]]
+id = 690
+name = "generic.indirect_call_argument_count_not_match_callable_signature"
+text = "generic indirect call argument count does not match its callable signature"
+diagnostic_codes = ["BMXC3075"]
+placeholders = []
+
+[[message]]
+id = 691
+name = "generic.inline_local_routine_invalid_canonical_signature"
+text = "inline local routine '{nodeName}' has an invalid canonical signature"
+diagnostic_codes = ["BMXC3068"]
+placeholders = [{ name = "nodeName", type = "string" }]
+
+[[message]]
+id = 692
+name = "generic.builtin_runtime_operation_embedded_implementation"
+text = "builtin runtime operation '{nodeName}' has no embedded implementation"
+diagnostic_codes = ["BMXC3048"]
+placeholders = [{ name = "nodeName", type = "string" }]
+
+[[message]]
+id = 693
+name = "generic.runtime_header_routine_dependency_stable_linkage_identity"
+text = "runtime-header routine dependency '{nodeName}' has no stable linkage identity"
+diagnostic_codes = ["BMXC3048"]
+placeholders = [{ name = "nodeName", type = "string" }]
+
+[[message]]
+id = 694
+name = "generic.routine_call_canonical_referenced_specialization"
+text = "generic routine call '{nodeName}' has no canonical referenced specialization"
+diagnostic_codes = ["BMXC3027"]
+placeholders = [{ name = "nodeName", type = "string" }]
+
+[[message]]
+id = 695
+name = "generic.receiver_call_canonical_referenced_specialization"
+text = "generic receiver call '{nodeName}' has no canonical referenced specialization"
+diagnostic_codes = ["BMXC3027"]
+placeholders = [{ name = "nodeName", type = "string" }]
+
+[[message]]
+id = 696
+name = "generic.self_call_canonical_symbolic_method_identity"
+text = "generic Self call has no canonical symbolic method identity"
+diagnostic_codes = ["BMXC3061"]
+placeholders = []
+
+[[message]]
+id = 697
+name = "generic.self_call_ambiguous_specialization"
+text = "generic Self call '{callName}' is ambiguous after specialization"
+diagnostic_codes = ["BMXC3061"]
+placeholders = [{ name = "callName", type = "string" }]
+
+[[message]]
+id = 698
+name = "generic.self_call_exact_canonical_virtual_slot"
+text = "generic Self call '{callName}' has no exact canonical virtual slot"
+diagnostic_codes = ["BMXC3061"]
+placeholders = [{ name = "callName", type = "string" }]
+
+[[message]]
+id = 699
+name = "generic.call_parameter_unknown_passing_mode"
+text = "generic call parameter has an unknown passing mode"
+diagnostic_codes = ["BMXC3070"]
+placeholders = []
+
+[[message]]
+id = 700
+name = "generic.var_argument_requires_retained_addressable_reference_conversion"
+text = "generic Var argument requires a retained addressable reference conversion"
+diagnostic_codes = ["BMXC3070"]
+placeholders = []
+
+[[message]]
+id = 701
+name = "generic.numeric_string_conversion_embedded_runtime_mapping"
+text = "numeric-to-String conversion has no Embedded runtime mapping for '{value}'"
+diagnostic_codes = ["BMXC3047"]
+placeholders = [{ name = "value", type = "string" }]
+
+[[message]]
+id = 702
+name = "generic.numeric_string_conversion_runtime_mapping"
+text = "numeric-to-String conversion has no runtime mapping for '{value}'"
+diagnostic_codes = ["BMXC3047"]
+placeholders = [{ name = "value", type = "string" }]
+
+[[message]]
+id = 703
+name = "generic.ordinary_interface_inheritance_recursive_slot_layout"
+text = "ordinary Interface inheritance has a recursive slot layout"
+diagnostic_codes = ["BMXC3017"]
+placeholders = []
+
+[[message]]
+id = 704
+name = "generic.ordinary_interface_inheritance_recursive_unresolved_slot_layout"
+text = "ordinary Interface inheritance has a recursive or unresolved slot layout"
+diagnostic_codes = ["BMXC3017"]
+placeholders = []
+
+[[message]]
+id = 705
+name = "generic.source_generic_type_interface_struct_symbol_required_build_template"
+text = "source generic Type, Interface, or Struct symbol is required to build a template artifact"
+diagnostic_codes = ["BMXC3030"]
+placeholders = []
+
+[[message]]
+id = 706
+name = "generic.type_not_source_generic_declaration"
+text = "Type '{symbolName}' is not a source generic declaration"
+diagnostic_codes = ["BMXC3030"]
+placeholders = [{ name = "symbolName", type = "string" }]
+
+[[message]]
+id = 707
+name = "generic.type_const_requires_scalar_numeric_compile_time_value"
+text = "generic Type Const '{memberName}' requires a scalar numeric compile-time value"
+diagnostic_codes = ["BMXC3033"]
+placeholders = [{ name = "memberName", type = "string" }]
+
+[[message]]
+id = 708
+name = "generic.type_member_unsupported_declaration_kind"
+text = "generic Type member '{memberName}' has unsupported declaration kind {memberKind}"
+diagnostic_codes = ["BMXC3033"]
+placeholders = [{ name = "memberName", type = "string" }, { name = "memberKind", type = "string" }]
+
+[[message]]
+id = 709
+name = "generic.optional_generic_parameter_evaluated_constant_default"
+text = "optional generic parameter '{parameterName}' has no evaluated constant default"
+diagnostic_codes = ["BMXC3069"]
+placeholders = [{ name = "parameterName", type = "string" }]
+
+[[message]]
+id = 710
+name = "generic.optional_generic_parameter_requires_numeric_string_enum_null_constant"
+text = "optional generic parameter '{parameterName}' requires a numeric, String, enum, or Null constant default in the current canonical template format"
+diagnostic_codes = ["BMXC3069"]
+placeholders = [{ name = "parameterName", type = "string" }]
+
+[[message]]
+id = 711
+name = "generic.optional_generic_parameter_unsupported_constant_default"
+text = "optional generic parameter '{parameterName}' has an unsupported constant default"
+diagnostic_codes = ["BMXC3069"]
+placeholders = [{ name = "parameterName", type = "string" }]
+
+[[message]]
+id = 712
+name = "generic.omitted_generic_template_call_argument_resolved_parameter"
+text = "omitted generic-template call argument has no resolved parameter"
+diagnostic_codes = ["BMXC3069"]
+placeholders = []
+
+[[message]]
+id = 713
+name = "generic.omitted_generic_template_call_argument_not_optional"
+text = "omitted generic-template call argument {index} is not optional"
+diagnostic_codes = ["BMXC3069"]
+placeholders = [{ name = "index", type = "string" }]
+
+[[message]]
+id = 714
+name = "generic.source_generic_routine_symbol_required_build_template_artifact"
+text = "source generic routine symbol is required to build a template artifact"
+diagnostic_codes = ["BMXC3030"]
+placeholders = []
+
+[[message]]
+id = 715
+name = "generic.methods_require_containing_type_struct_interface"
+text = "generic methods require a containing Type, Struct, or Interface"
+diagnostic_codes = ["BMXC3032"]
+placeholders = []
+
+[[message]]
+id = 716
+name = "generic.method_containing_owner_bound_member_layout"
+text = "generic method containing owner has no bound member layout"
+diagnostic_codes = ["BMXC3065"]
+placeholders = []
+
+[[message]]
+id = 717
+name = "generic.method_owner_inheritance_exceeds_supported_depth"
+text = "generic method owner inheritance exceeds the supported depth"
+diagnostic_codes = ["BMXC3065"]
+placeholders = []
+
+[[message]]
+id = 718
+name = "generic.method_owner_inheritance_requires_resolved_ordinary_type"
+text = "generic method owner inheritance requires a resolved ordinary Type"
+diagnostic_codes = ["BMXC3065"]
+placeholders = []
+
+[[message]]
+id = 719
+name = "generic.struct_generic_method_owners_base_type"
+text = "Struct generic method owners cannot have a base Type"
+diagnostic_codes = ["BMXC3065"]
+placeholders = []
+
+[[message]]
+id = 720
+name = "generic.method_owner_inheritance_requires_type_prefix_layout"
+text = "generic method owner inheritance requires a Type prefix layout"
+diagnostic_codes = ["BMXC3065"]
+placeholders = []
+
+[[message]]
+id = 721
+name = "generic.method_owner_inheritance_contains_recursive_layout"
+text = "generic method owner inheritance contains a recursive layout"
+diagnostic_codes = ["BMXC3065"]
+placeholders = []
+
+[[message]]
+id = 722
+name = "generic.method_owner_field_stable_language_linkage_identity"
+text = "generic method owner field '{ownerMemberName}' has no stable language-linkage identity"
+diagnostic_codes = ["BMXC3065"]
+placeholders = [{ name = "ownerMemberName", type = "string" }]
+
+[[message]]
+id = 723
+name = "generic.constructed_generic_method_owner_base_canonical_template_artifact"
+text = "constructed generic method-owner base '{namedName}' has no canonical template artifact"
+diagnostic_codes = ["BMXC3065"]
+placeholders = [{ name = "namedName", type = "string" }]
+
+[[message]]
+id = 724
+name = "generic.constructed_generic_method_owner_base_incompatible_canonical_arguments"
+text = "constructed generic method-owner base '{namedName}' has incompatible canonical arguments"
+diagnostic_codes = ["BMXC3065"]
+placeholders = [{ name = "namedName", type = "string" }]
+
+[[message]]
+id = 725
+name = "generic.unowned_type_parameter_generic_template"
+text = "unowned type parameter '{typeParameterName}' in generic template"
+diagnostic_codes = ["BMXC3034"]
+placeholders = [{ name = "typeParameterName", type = "string" }]
+
+[[message]]
+id = 726
+name = "generic.enum_type_unsupported_integral_value_type"
+text = "Enum type '{symbolName}' has an unsupported integral value type"
+diagnostic_codes = ["BMXC3034"]
+placeholders = [{ name = "symbolName", type = "string" }]
+
+[[message]]
+id = 727
+name = "generic.semantic_type_be_represented_template_artifact_version"
+text = "semantic type '{valueName}' cannot be represented by template artifact version {generic_template_format_version}"
+diagnostic_codes = ["BMXC3035"]
+placeholders = [{ name = "valueName", type = "string" }, { name = "generic_template_format_version", type = "string" }]
+
+[[message]]
+id = 728
+name = "generic.interface_eachin_missing_bound_protocol_operation"
+text = "generic Interface EachIn is missing a bound protocol operation"
+diagnostic_codes = ["BMXC3057"]
+placeholders = []
+
+[[message]]
+id = 729
+name = "generic.eachin_protocol_operation_requires_non_default_argument"
+text = "EachIn protocol operation '{routineName}' requires a non-default argument"
+diagnostic_codes = ["BMXC3057"]
+placeholders = [{ name = "routineName", type = "string" }]
+
+[[message]]
+id = 730
+name = "generic.ordinary_objectenumerator_operation_bound_class_layout_identity"
+text = "ordinary ObjectEnumerator operation has no bound class layout identity"
+diagnostic_codes = ["BMXC3059"]
+placeholders = []
+
+[[message]]
+id = 731
+name = "generic.ordinary_objectenumerator_operation_stable_inherited_declared_virtual_slot_ordinal"
+text = "ordinary ObjectEnumerator operation '{routineName}' has no stable inherited or declared virtual-slot ordinal"
+diagnostic_codes = ["BMXC3059"]
+placeholders = [{ name = "routineName", type = "string" }]
+
+[[message]]
+id = 732
+name = "generic.ordinary_objectenumerator_operation_exceeds_runtime_virtual_slot_abi_range"
+text = "ordinary ObjectEnumerator operation '{routineName}' exceeds the runtime virtual-slot ABI range"
+diagnostic_codes = ["BMXC3059"]
+placeholders = [{ name = "routineName", type = "string" }]
+
+[[message]]
+id = 733
+name = "generic.ordinary_interface_operation_bound_interface_layout_identity"
+text = "ordinary Interface operation has no bound Interface layout identity"
+diagnostic_codes = ["BMXC3057"]
+placeholders = []
+
+[[message]]
+id = 734
+name = "generic.ordinary_interface_operation_stable_inherited_declared_slot_ordinal"
+text = "ordinary Interface operation '{routineName}' has no stable inherited or declared slot ordinal"
+diagnostic_codes = ["BMXC3057"]
+placeholders = [{ name = "routineName", type = "string" }]
+
+[[message]]
+id = 735
+name = "generic.ordinary_interface_recursive_layout"
+text = "ordinary Interface '{symbolName}' has a recursive layout"
+diagnostic_codes = ["BMXC3057"]
+placeholders = [{ name = "symbolName", type = "string" }]
+
+[[message]]
+id = 736
+name = "generic.ordinary_objectenumerator_receiver_recursive_class_layout"
+text = "ordinary ObjectEnumerator receiver '{symbolName}' has a recursive class layout"
+diagnostic_codes = ["BMXC3059"]
+placeholders = [{ name = "symbolName", type = "string" }]
+
+[[message]]
+id = 737
+name = "generic.managed_array_allocation_requires_dimension_per_declared_rank"
+text = "generic managed Array allocation requires one dimension per declared rank"
+diagnostic_codes = ["BMXC3063"]
+placeholders = []
+
+[[message]]
+id = 738
+name = "generic.threaded_global_in_routine_unsupported"
+text = "ThreadedGlobal inside a generic routine is unsupported"
+diagnostic_codes = ["BMXC3049"]
+placeholders = []
+
+[[message]]
+id = 739
+name = "generic.sequential_body_declaration_kind_unsupported"
+text = "generic sequential bodies require semantic Local, local Const, or routine Global declarations"
+diagnostic_codes = ["BMXC3049"]
+placeholders = []
+
+[[message]]
+id = 740
+name = "generic.using_resource_not_expose_icloseable_interface_contract"
+text = "generic Using resource '{symbolName}' does not expose an ICloseable Interface contract"
+diagnostic_codes = ["BMXC3073"]
+placeholders = [{ name = "symbolName", type = "string" }]
+
+[[message]]
+id = 741
+name = "generic.using_icloseable_contract_parameterless_close_method"
+text = "generic Using ICloseable contract has no parameterless Close method"
+diagnostic_codes = ["BMXC3073"]
+placeholders = []
+
+[[message]]
+id = 742
+name = "generic.using_icloseable_contract_published_ordinary_interface_abi"
+text = "generic Using ICloseable contract has no published ordinary Interface ABI"
+diagnostic_codes = ["BMXC3073"]
+placeholders = []
+
+[[message]]
+id = 743
+name = "generic.eachin_resolved_iteration_protocol"
+text = "generic EachIn has no resolved iteration protocol"
+diagnostic_codes = ["BMXC3054"]
+placeholders = []
+
+[[message]]
+id = 744
+name = "generic.eachin_protocol_unsupported"
+text = "generic EachIn protocol {protocolKind} is unsupported"
+diagnostic_codes = ["BMXC3054"]
+placeholders = [{ name = "protocolKind", type = "string" }]
+
+[[message]]
+id = 745
+name = "generic.eachin_target_be_declared_loop_local_assignable_local_var"
+text = "generic EachIn target must be a declared loop Local or an assignable Local, Var parameter, Field, or published Global"
+diagnostic_codes = ["BMXC3054"]
+placeholders = []
+
+[[message]]
+id = 746
+name = "generic.eachin_incomplete_bound_protocol_operations"
+text = "generic EachIn has incomplete bound protocol operations"
+diagnostic_codes = ["BMXC3057"]
+placeholders = []
+
+[[message]]
+id = 747
+name = "generic.range_target_be_declared_loop_local_assignable_local_var"
+text = "generic range For target must be a declared loop Local or an assignable Local, Var parameter, Field, or published Global"
+diagnostic_codes = ["BMXC3052"]
+placeholders = []
+
+[[message]]
+id = 748
+name = "generic.range_bound_until_identity"
+text = "generic range For has no bound To/Until identity"
+diagnostic_codes = ["BMXC3052"]
+placeholders = []
+
+[[message]]
+id = 749
+name = "generic.try_requires_catch_finally_routing"
+text = "generic Try requires Catch or Finally routing"
+diagnostic_codes = ["BMXC3072"]
+placeholders = []
+
+[[message]]
+id = 750
+name = "generic.using_requires_least_bound_resource"
+text = "generic Using requires at least one bound resource"
+diagnostic_codes = ["BMXC3073"]
+placeholders = []
+
+[[message]]
+id = 751
+name = "generic.using_requires_resource_per_declaration"
+text = "generic Using requires one resource per declaration"
+diagnostic_codes = ["BMXC3073"]
+placeholders = []
+
+[[message]]
+id = 752
+name = "generic.restoredata_resolved_data_definition"
+text = "generic RestoreData has no resolved data definition"
+diagnostic_codes = ["BMXC3075"]
+placeholders = []
+
+[[message]]
+id = 753
+name = "generic.flow_statement_not_supported_canonical_template_bodies"
+text = "generic flow statement is not supported by canonical template bodies"
+diagnostic_codes = ["BMXC3053"]
+placeholders = []
+
+[[message]]
+id = 754
+name = "generic.resolved_canonical_loop_target"
+text = "generic {resultName} has no resolved canonical loop target"
+diagnostic_codes = ["BMXC3053"]
+placeholders = [{ name = "resultName", type = "string" }]
+
+[[message]]
+id = 755
+name = "generic.sequential_assignment_operator_unsupported"
+text = "generic sequential assignment operator '{operatorText}' is outside the first local-body slice"
+diagnostic_codes = ["BMXC3049"]
+placeholders = [{ name = "operatorText", type = "string" }]
+
+[[message]]
+id = 756
+name = "generic.throw_requires_bound_expression"
+text = "generic Throw requires a bound expression"
+diagnostic_codes = ["BMXC3066"]
+placeholders = []
+
+[[message]]
+id = 757
+name = "generic.assert_requires_bound_condition"
+text = "generic Assert requires a bound condition"
+diagnostic_codes = ["BMXC3067"]
+placeholders = []
+
+[[message]]
+id = 758
+name = "generic.release_requires_bound_integer_expression"
+text = "generic Release requires a bound integer expression"
+diagnostic_codes = ["BMXC3077"]
+placeholders = []
+
+[[message]]
+id = 759
+name = "generic.conditional_directives_remained_source_configuration_applied"
+text = "conditional directives remained after source configuration was applied"
+diagnostic_codes = ["BMXC3074"]
+placeholders = []
+
+[[message]]
+id = 760
+name = "generic.readdata_analyzed_target_operation"
+text = "generic ReadData has no analyzed target operation"
+diagnostic_codes = ["BMXC3075"]
+placeholders = []
+
+[[message]]
+id = 761
+name = "generic.erroneous_unbound_statement_be_retained_canonical_generic_template"
+text = "erroneous or unbound statement cannot be retained in a canonical generic template"
+diagnostic_codes = ["BMXC3075"]
+placeholders = []
+
+[[message]]
+id = 762
+name = "generic.bound_statement_kind_outside_first_generic_template_body_slice"
+text = "bound statement kind {boundKind}{unsupportedLocation} is outside the first generic template body slice"
+diagnostic_codes = ["BMXC3036"]
+placeholders = [{ name = "boundKind", type = "integer" }, { name = "unsupportedLocation", type = "string" }]
+
+[[message]]
+id = 763
+name = "generic.resolved_operand_type"
+text = "generic {operatorText} has no resolved operand type"
+diagnostic_codes = ["BMXC3037"]
+placeholders = [{ name = "operatorText", type = "string" }]
+
+[[message]]
+id = 764
+name = "generic.managed_array_literals_require_dimensional_contextual_array_type"
+text = "generic managed Array literals require a one-dimensional contextual Array type"
+diagnostic_codes = ["BMXC3070"]
+placeholders = []
+
+[[message]]
+id = 765
+name = "generic.function_literal_canonical_callable_target_source_free_generic_body"
+text = "Function literal has no canonical callable target in a source-free generic body"
+diagnostic_codes = ["BMXC1240"]
+placeholders = []
+
+[[message]]
+id = 766
+name = "generic.thin_function_literal_capture_lexical_state_source_free_generic"
+text = "thin Function literal cannot capture lexical state in a source-free generic body"
+diagnostic_codes = ["BMXC1240"]
+placeholders = []
+
+[[message]]
+id = 767
+name = "generic.parameterized_ordinary_type_construction_generic_template_requires_stable_value"
+text = "parameterized ordinary Type construction in a generic template requires a stable value/Var-parameter allocation ABI"
+diagnostic_codes = ["BMXC3062"]
+placeholders = []
+
+[[message]]
+id = 768
+name = "generic.deferred_generic_overload_calls_require_ordinary_free_routine"
+text = "deferred generic overload calls currently require an ordinary free routine"
+diagnostic_codes = ["BMXC3048"]
+placeholders = []
+
+[[message]]
+id = 769
+name = "generic.deferred_generic_overload_candidate_requires_ordinary_value_call_abi"
+text = "deferred generic overload candidate requires an ordinary value-call ABI"
+diagnostic_codes = ["BMXC3048"]
+placeholders = []
+
+[[message]]
+id = 770
+name = "generic.deferred_generic_overload_candidate_stable_linkage_identity"
+text = "deferred generic overload candidate '{routineName}' has no stable linkage identity"
+diagnostic_codes = ["BMXC3048"]
+placeholders = [{ name = "routineName", type = "string" }]
+
+[[message]]
+id = 771
+name = "generic.deferred_generic_overload_candidate_requires_non_optional_value_parameters"
+text = "deferred generic overload candidate '{routineName}' requires non-optional value parameters"
+diagnostic_codes = ["BMXC3048"]
+placeholders = [{ name = "routineName", type = "string" }]
+
+[[message]]
+id = 772
+name = "generic.ordinary_routine_called_generic_template_requires_ordinary_c_calling"
+text = "ordinary routine '{routineName}' called from a generic template requires the ordinary C calling convention"
+diagnostic_codes = ["BMXC3048"]
+placeholders = [{ name = "routineName", type = "string" }]
+
+[[message]]
+id = 773
+name = "generic.ordinary_routine_called_generic_template_requires_published_imported_external"
+text = "ordinary routine '{routineName}' called from a generic template requires published, imported, external, or NoMangle linkage"
+diagnostic_codes = ["BMXC3048"]
+placeholders = [{ name = "routineName", type = "string" }]
+
+[[message]]
+id = 774
+name = "generic.ordinary_routine_called_generic_template_unsupported_parameter_mode"
+text = "ordinary routine '{routineName}' called from a generic template has an unsupported parameter mode"
+diagnostic_codes = ["BMXC3048"]
+placeholders = [{ name = "routineName", type = "string" }]
+
+[[message]]
+id = 775
+name = "generic.template_calls_require_bound_instance_receiver"
+text = "generic template calls currently require a bound instance receiver{unsupportedLocation}"
+diagnostic_codes = ["BMXC3037"]
+placeholders = [{ name = "unsupportedLocation", type = "string" }]
+
+[[message]]
+id = 776
+name = "generic.builtin_operation_stable_runtime_linkage_identity"
+text = "builtin {builtinReceiverName} operation '{resultName}' has no stable runtime linkage identity"
+diagnostic_codes = ["BMXC3048"]
+placeholders = [{ name = "builtinReceiverName", type = "string" }, { name = "resultName", type = "string" }]
+
+[[message]]
+id = 777
+name = "generic.builtin_operation_unsupported_parameter_mode"
+text = "builtin {builtinReceiverName} operation '{resultName}' has an unsupported parameter mode"
+diagnostic_codes = ["BMXC3048"]
+placeholders = [{ name = "builtinReceiverName", type = "string" }, { name = "resultName", type = "string" }]
+
+[[message]]
+id = 778
+name = "generic.ordinary_struct_operation_stable_direct_call_linkage_identity"
+text = "ordinary Struct operation '{resultName}' has no stable direct-call linkage identity"
+diagnostic_codes = ["BMXC3048"]
+placeholders = [{ name = "resultName", type = "string" }]
+
+[[message]]
+id = 779
+name = "generic.ordinary_struct_operation_unsupported_parameter_mode"
+text = "ordinary Struct operation '{resultName}' has an unsupported parameter mode"
+diagnostic_codes = ["BMXC3048"]
+placeholders = [{ name = "resultName", type = "string" }]
+
+[[message]]
+id = 780
+name = "generic.ordinary_interface_operation_called_generic_template_unsupported_parameter_mode"
+text = "ordinary Interface operation '{resultName}' called from a generic template has an unsupported parameter mode"
+diagnostic_codes = ["BMXC3057"]
+placeholders = [{ name = "resultName", type = "string" }]
+
+[[message]]
+id = 781
+name = "generic.ordinary_interface_operation_published_descriptor_identity"
+text = "ordinary Interface operation '{resultName}' has no published descriptor identity"
+diagnostic_codes = ["BMXC3057"]
+placeholders = [{ name = "resultName", type = "string" }]
+
+[[message]]
+id = 782
+name = "generic.ordinary_type_operation_called_generic_template_unsupported_parameter_mode"
+text = "ordinary Type operation '{resultName}' called from a generic template has an unsupported parameter mode"
+diagnostic_codes = ["BMXC3059"]
+placeholders = [{ name = "resultName", type = "string" }]
+
+[[message]]
+id = 783
+name = "generic.const_reference_requires_scalar_numeric_compile_time_value"
+text = "generic Const reference '{symbolName}' requires a scalar numeric compile-time value"
+diagnostic_codes = ["BMXC3037"]
+placeholders = [{ name = "symbolName", type = "string" }]
+
+[[message]]
+id = 784
+name = "generic.global_reference_requires_imported_external_published_module_abi"
+text = "generic Global reference '{symbolName}' requires an imported, external, or published module ABI"
+diagnostic_codes = ["BMXC3048"]
+placeholders = [{ name = "symbolName", type = "string" }]
+
+[[message]]
+id = 785
+name = "generic.enum_member_reference_requires_integral_compile_time_value"
+text = "generic Enum member reference '{memberName}' requires an integral compile-time value"
+diagnostic_codes = ["BMXC3037"]
+placeholders = [{ name = "memberName", type = "string" }]
+
+[[message]]
+id = 786
+name = "generic.range_slicing_requires_closed_dimensional_managed_array_string_receiver"
+text = "generic Range slicing requires one closed one-dimensional managed Array or String receiver and one Range value"
+diagnostic_codes = ["BMXC3064"]
+placeholders = []
+
+[[message]]
+id = 787
+name = "generic.range_slicing_requires_stable_receiver_range_value_expressions"
+text = "generic Range slicing currently requires stable receiver and Range value expressions"
+diagnostic_codes = ["BMXC3064"]
+placeholders = []
+
+[[message]]
+id = 788
+name = "generic.element_access_requires_bound_string_managed_array_staticarray_raw"
+text = "generic element access requires a bound String, managed Array, StaticArray, or raw pointer index"
+diagnostic_codes = ["BMXC3063"]
+placeholders = []
+
+[[message]]
+id = 789
+name = "generic.managed_array_element_access_index_count_not_match_rank"
+text = "generic managed Array element access index count does not match its rank"
+diagnostic_codes = ["BMXC3063"]
+placeholders = []
+
+[[message]]
+id = 790
+name = "generic.staticarray_element_access_requires_index"
+text = "generic StaticArray element access requires one index"
+diagnostic_codes = ["BMXC3063"]
+placeholders = []
+
+[[message]]
+id = 791
+name = "generic.raw_pointer_element_access_requires_index_non_void_element"
+text = "generic raw pointer element access requires one index and a non-Void element type"
+diagnostic_codes = ["BMXC3063"]
+placeholders = []
+
+[[message]]
+id = 792
+name = "generic.slicing_requires_string_managed_array_receiver"
+text = "generic slicing requires a String or managed Array receiver"
+diagnostic_codes = ["BMXC3064"]
+placeholders = []
+
+[[message]]
+id = 793
+name = "generic.callable_reference_requires_ordinary_c_compatible_free_routine"
+text = "generic callable reference requires an ordinary-C-compatible free routine"
+diagnostic_codes = ["BMXC3075"]
+placeholders = []
+
+[[message]]
+id = 794
+name = "generic.callable_reference_requires_complete_explicit_type_argument_binding"
+text = "generic callable reference requires a complete explicit type-argument binding"
+diagnostic_codes = ["BMXC3075"]
+placeholders = []
+
+[[message]]
+id = 795
+name = "generic.callable_reference_requires_published_imported_external_nomangle_linkage"
+text = "generic callable reference '{routineName}' requires published, imported, external, or NoMangle linkage"
+diagnostic_codes = ["BMXC3075"]
+placeholders = [{ name = "routineName", type = "string" }]
+
+[[message]]
+id = 796
+name = "generic.omitted_generic_arguments_be_resolved_against_their_optional_parameter"
+text = "omitted generic arguments must be resolved against their optional parameter before artifact publication"
+diagnostic_codes = ["BMXC3075"]
+placeholders = []
+
+[[message]]
+id = 797
+name = "generic.erroneous_unbound_expression_be_retained_canonical_generic_template"
+text = "erroneous or unbound expression cannot be retained in a canonical generic template"
+diagnostic_codes = ["BMXC3075"]
+placeholders = []
+
+[[message]]
+id = 798
+name = "generic.bound_expression_kind_outside_first_generic_template_body_slice"
+text = "bound expression kind {boundKind} is outside the first generic template body slice"
+diagnostic_codes = ["BMXC3037"]
+placeholders = [{ name = "boundKind", type = "integer" }]
+
+[[message]]
+id = 799
+name = "generic.bound_method_reference_requires_complete_managed_closure_signature"
+text = "bound Method reference requires a complete managed Closure signature"
+diagnostic_codes = ["BMXC3075"]
+placeholders = []
+
+[[message]]
+id = 800
+name = "generic.method_reference_requires_complete_explicit_type_argument_binding"
+text = "generic Method reference requires a complete explicit type-argument binding"
+diagnostic_codes = ["BMXC3075"]
+placeholders = []
+
+[[message]]
+id = 801
+name = "generic.computed_method_receiver_field_requires_getter_published_defining_source"
+text = "computed Method receiver field requires a getter published by its defining source unit"
+diagnostic_codes = ["BMXC3075"]
+placeholders = []
+
+[[message]]
+id = 802
+name = "generic.computed_method_receiver_field_stable_owner_accessor_abi"
+text = "computed Method receiver field has no stable owner accessor ABI"
+diagnostic_codes = ["BMXC3075"]
+placeholders = []
+
+[[message]]
+id = 803
+name = "generic.computed_method_receiver_field_canonical_read_accessor_record"
+text = "computed Method receiver field has no canonical read accessor record"
+diagnostic_codes = ["BMXC3075"]
+placeholders = []
+
+[[message]]
+id = 804
+name = "generic.computed_method_reference_bound_invocation_receiver"
+text = "computed Method reference has no bound invocation receiver"
+diagnostic_codes = ["BMXC3075"]
+placeholders = []
+
+[[message]]
+id = 805
+name = "generic.standard_range_bound_resolver_stable_struct_abi"
+text = "standard Range bound resolver '{routineName}' has no stable Struct ABI"
+diagnostic_codes = ["BMXC3064"]
+placeholders = [{ name = "routineName", type = "string" }]
+
+[[message]]
+id = 806
+name = "generic.local_routine_inconsistent_bound_argument_list"
+text = "local routine '{routineName}' has an inconsistent bound argument list"
+diagnostic_codes = ["BMXC3068"]
+placeholders = [{ name = "routineName", type = "string" }]
+
+[[message]]
+id = 807
+name = "generic.local_routine_requires_value_var_parameters"
+text = "local routine '{routineName}' requires value/Var parameters"
+diagnostic_codes = ["BMXC3068"]
+placeholders = [{ name = "routineName", type = "string" }]
+
+[[message]]
+id = 808
+name = "generic.local_routine_closed_canonical_signature"
+text = "local routine '{routineName}' has no closed canonical signature"
+diagnostic_codes = ["BMXC3068"]
+placeholders = [{ name = "routineName", type = "string" }]
+
+[[message]]
+id = 809
+name = "generic.local_routine_bound_semantic_body"
+text = "local routine '{routineName}' has no bound semantic body"
+diagnostic_codes = ["BMXC3068"]
+placeholders = [{ name = "routineName", type = "string" }]
+
+[[message]]
+id = 810
+name = "generic.legacy_generic_interface_bridge_requires_imported_semantic_interface_declaration"
+text = "legacy generic Interface bridge requires an imported semantic Interface declaration"
+diagnostic_codes = ["BMXC3041"]
+placeholders = []
+
+[[message]]
+id = 811
+name = "generic.embedded_generic_specialization_uses_abi_shape_operation_embedded_backend"
+text = "Embedded generic specialization uses an ABI shape or operation that the embedded backend does not yet support: {picoUnsupportedReason}"
+diagnostic_codes = ["BMXC3092"]
+placeholders = [{ name = "picoUnsupportedReason", type = "string" }]
+
+[[message]]
+id = 812
+name = "generic.recursive_generic_declaration_ownership_reached"
+text = "recursive generic declaration ownership reached '{key}'"
+diagnostic_codes = ["BMXC3028"]
+placeholders = [{ name = "key", type = "string" }]
+
+[[message]]
+id = 813
+name = "generic.closed_abstract_generic_method_semantic_requirement_symbol"
+text = "closed abstract generic method has no semantic requirement symbol"
+diagnostic_codes = ["BMXC3082"]
+placeholders = []
+
+[[message]]
+id = 814
+name = "generic.closed_generic_interface_method_semantic_requirement_symbol"
+text = "closed generic Interface method has no semantic requirement symbol"
+diagnostic_codes = ["BMXC3082"]
+placeholders = []
+
+[[message]]
+id = 815
+name = "generic.method_application_visible_concrete_implementation_default_body"
+text = "generic {ownerKind} method '{requirementName}' has no application-visible concrete implementation or default body"
+diagnostic_codes = ["BMXC3083"]
+placeholders = [{ name = "ownerKind", type = "string" }, { name = "requirementName", type = "string" }]
+
+[[message]]
+id = 816
+name = "generic.transitive_generic_routine_call_canonical_template_artifact"
+text = "transitive generic routine call '{referencedSymbol}' has no canonical template artifact"
+diagnostic_codes = ["BMXC3045"]
+placeholders = [{ name = "referencedSymbol", type = "string" }]
+
+[[message]]
+id = 817
+name = "generic.transitive_generic_routine_call_incomplete_canonical_type_argument_binding"
+text = "transitive generic routine call '{nodeName}' has an incomplete canonical type-argument binding"
+diagnostic_codes = ["BMXC3046"]
+placeholders = [{ name = "nodeName", type = "string" }]
+
+[[message]]
+id = 818
+name = "generic.transitive_generic_routine_call_retains_open_type_argument_substitution"
+text = "transitive generic routine call '{nodeName}' retains an open type argument after substitution"
+diagnostic_codes = ["BMXC3046"]
+placeholders = [{ name = "nodeName", type = "string" }]
+
+[[message]]
+id = 819
+name = "generic.transitive_generic_method_call_canonical_receiver_binding"
+text = "transitive generic method call '{nodeName}' has no canonical receiver binding"
+diagnostic_codes = ["BMXC3046"]
+placeholders = [{ name = "nodeName", type = "string" }]
+
+[[message]]
+id = 820
+name = "generic.transitive_generic_method_call_incomplete_containing_type_binding"
+text = "transitive generic method call '{nodeName}' has an incomplete containing-Type binding"
+diagnostic_codes = ["BMXC3046"]
+placeholders = [{ name = "nodeName", type = "string" }]
+
+[[message]]
+id = 821
+name = "generic.specialization_expansion_exceeded_maximum_transitive_depth"
+text = "generic specialization expansion exceeded the maximum transitive depth of {generic_specialization_max_expansion_depth} at '{key}'"
+diagnostic_codes = ["BMXC3090"]
+placeholders = [{ name = "generic_specialization_max_expansion_depth", type = "integer" }, { name = "key", type = "string" }]
+
+[[message]]
+id = 822
+name = "generic.non_convergent_transformed_generic_recursion_reached"
+text = "non-convergent transformed generic recursion reached '{key}'"
+diagnostic_codes = ["BMXC3090"]
+placeholders = [{ name = "key", type = "string" }]
+
+[[message]]
+id = 823
+name = "generic.transitive_generic_reference_canonical_template_artifact"
+text = "transitive generic reference '{substituted}' has no canonical template artifact"
+diagnostic_codes = ["BMXC3045"]
+placeholders = [{ name = "substituted", type = "string" }]
+
+[[message]]
+id = 824
+name = "lp_core.native_declaration_unsupported_wrong_abi"
+text = "LP Core native declaration is unsupported or has the wrong ABI: {abiName}"
+diagnostic_codes = ["BMXC2110"]
+placeholders = [{ name = "abiName", type = "string" }]
+
+[[message]]
+id = 825
+name = "lp_core.modules_require_private_global_storage_use_functions_access_it"
+text = "LP modules require private global storage; use functions to access it"
+diagnostic_codes = ["BMXC2110"]
+placeholders = []
+
+[[message]]
+id = 826
+name = "lp_core.external_globals_require_explicit_shared_memory_declaration"
+text = "LP Core external globals require an explicit shared-memory declaration: {abiName}"
+diagnostic_codes = ["BMXC2110"]
+placeholders = [{ name = "abiName", type = "string" }]
+
+[[message]]
+id = 827
+name = "lp_core.mailbox_callback_requires_ordinary_void_function_uint_value_parameter"
+text = "LP mailbox callback requires one ordinary void Function with one UInt value parameter"
+diagnostic_codes = ["BMXC2110"]
+placeholders = []
+
+[[message]]
+id = 828
+name = "lp_core.interrupt_requires_ordinary_parameterless_void_function_per_source_timer"
+text = "LP interrupt requires one ordinary parameterless void Function per source (timer, gpio, uart, i2c, adc or touch)"
+diagnostic_codes = ["BMXC2110"]
+placeholders = []
+
+[[message]]
+id = 829
+name = "lp_core.recursion_unsupported_because_stack_bound_unknown"
+text = "LP Core recursion is unsupported because its stack bound is unknown"
+diagnostic_codes = ["BMXC2110"]
+placeholders = []
+
+[[message]]
+id = 830
+name = "lp_core.shared_declarations_require_top_level_int_uint_fixed_width"
+text = "LP shared declarations require a top-level Int, UInt, fixed-width integer StaticArray or value Struct Global on ESP32; the HP declaration must have no initializer"
+diagnostic_codes = ["BMXC2110"]
+placeholders = []
+
+[[message]]
+id = 831
+name = "lp_core.duplicate_lp_shared_variable"
+text = "Duplicate LP shared variable: {variableName}"
+diagnostic_codes = ["BMXC2110"]
+placeholders = [{ name = "variableName", type = "string" }]
+
+[[message]]
+id = 832
+name = "lp_core.indirect_calls_unsupported_because_their_stack_bound_unknown"
+text = "LP Core indirect calls are unsupported because their stack bound is unknown"
+diagnostic_codes = ["BMXC2110"]
+placeholders = []
+
+[[message]]
+id = 833
+name = "lp_core.closures_unsupported"
+text = "LP Core closures are unsupported"
+diagnostic_codes = ["BMXC2110"]
+placeholders = []
+
+[[message]]
+id = 834
+name = "lp_core.type_requires_unaudited_arithmetic_helper"
+text = "LP Core type requires an unaudited arithmetic helper: {typeName}"
+diagnostic_codes = ["BMXC2110"]
+placeholders = [{ name = "typeName", type = "string" }]
+
+[[message]]
+id = 835
+name = "lp_core.import_requires_freestanding_module_interface"
+text = "LP Core import requires a freestanding module interface: {targetText}"
+diagnostic_codes = ["BMXC2110"]
+placeholders = [{ name = "targetText", type = "string" }]
+
+[[message]]
+id = 836
+name = "lp_core.managed_type_interface_declarations_unsupported"
+text = "LP Core managed Type and Interface declarations are unsupported"
+diagnostic_codes = ["BMXC2110"]
+placeholders = []
+
+[[message]]
+id = 837
+name = "lp_core.incbin_resources_unsupported"
+text = "LP Core Incbin resources are unsupported"
+diagnostic_codes = ["BMXC2110"]
+placeholders = []
+
+[[message]]
+id = 838
+name = "lp_core.runtime_dependent_statement_unsupported"
+text = "LP Core runtime-dependent statement is unsupported: {nodeKind}"
+diagnostic_codes = ["BMXC2110"]
+placeholders = [{ name = "nodeKind", type = "string" }]
+
+[[message]]
+id = 839
+name = "ir_lowering.bound_statement_body_not_available"
+text = "A bound statement body was not available"
+diagnostic_codes = ["BMXC1000"]
+placeholders = []
+
+[[message]]
+id = 840
+name = "ir_lowering.bound_statement_body_not_available_routine"
+text = "A bound statement body was not available for routine '{currentRoutineSymbolName}'"
+diagnostic_codes = ["BMXC1000"]
+placeholders = [{ name = "currentRoutineSymbolName", type = "string" }]
+
+[[message]]
+id = 841
+name = "ir_lowering.closure_environment_active_parent_environment"
+text = "{activationName} Closure environment has no active parent environment"
+diagnostic_codes = ["BMXC1249"]
+placeholders = [{ name = "activationName", type = "string" }]
+
+[[message]]
+id = 842
+name = "ir_lowering.resolved_operand_type"
+text = "{operatorText} has no resolved operand type"
+diagnostic_codes = ["BMXC1210"]
+placeholders = [{ name = "operatorText", type = "string" }]
+
+
+[[message]]
+id = 843
+name = "generic.closure_literal_self_capture_record_missing"
+text = "generic Closure literal uses Self without a canonical capture record"
+diagnostic_codes = ["BMXC1243"]
+placeholders = []
+
+[[message]]
+id = 844
+name = "generic.closure_literal_outer_value_capture_record_missing"
+text = "generic Closure literal refers to outer value '{capturedName}' without a canonical capture record"
+diagnostic_codes = ["BMXC1243"]
+placeholders = [{ name = "capturedName", type = "string" }]

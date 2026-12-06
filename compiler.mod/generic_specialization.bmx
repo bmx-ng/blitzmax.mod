@@ -8,7 +8,10 @@ Import BRL.StringBuilder
 Import Collections.StringMap
 Import Crypto.SHA256Digest
 Import BlitzMax.Language
+Import BlitzMax.Locale
 Import "abi_naming.bmx"
+Import "bcc_messages.generated.bmx"
+Import "compiler_diagnostic.bmx"
 Import "compiler_target_profile.bmx"
 
 Const GENERIC_SPECIALIZATION_MANIFEST_VERSION:Int = 1
@@ -371,7 +374,7 @@ Type TGenericSpecializationRegistry
 	Field configuration:TCompilerGenericConfiguration
 	Field nodesByKey:TStringMap = New TStringMap
 	Field nodes:TGenericSpecializationNode[] = New TGenericSpecializationNode[0]
-	Field diagnostics:String[] = New String[0]
+	Field diagnostics:TCompilerDiagnostic[] = New TCompilerDiagnostic[0]
 	Field cycleIndexes:TMap
 	Field cycleLowLinks:TMap
 	Field cycleOnStack:TMap
@@ -387,24 +390,24 @@ Type TGenericSpecializationRegistry
 
 	Method Request:TGenericSpecializationNode(artifact:TGenericTemplateArtifact, typeArguments:TTemplateTypeReference[], request:TGenericSpecializationRequestSite, containingTypeArguments:TTemplateTypeReference[] = Null)
 		If Not artifact Or Not artifact.identity Then
-			AddDiagnostic("BMXC3001 generic specialization request has no template artifact")
+			AddDiagnostic("BMXC3001", TBccMessages.GenericSpecializationRequestTemplateArtifact())
 			Return Null
 		End If
 		If artifact.formatVersion < GENERIC_TEMPLATE_MIN_READ_VERSION Or artifact.formatVersion > GENERIC_TEMPLATE_FORMAT_VERSION Then
-			AddDiagnostic("BMXC3002 template '" + artifact.identity.StableName() + "' uses unsupported artifact version " + artifact.formatVersion)
+			AddDiagnostic("BMXC3002", TBccMessages.GenericTemplateUsesUnsupportedArtifactVersion(artifact.identity.StableName(), artifact.formatVersion))
 			Return Null
 		End If
 		If typeArguments.length <> artifact.parameters.length Then
-			AddDiagnostic("BMXC3003 template '" + artifact.identity.StableName() + "' expects " + artifact.parameters.length + " type arguments but received " + typeArguments.length)
+			AddDiagnostic("BMXC3003", TBccMessages.GenericTemplateExpectsTypeArgumentsButReceived(artifact.identity.StableName(), artifact.parameters.length, typeArguments.length))
 			Return Null
 		End If
 		If containingTypeArguments.length <> artifact.containingParameters.length Then
-			AddDiagnostic("BMXC3003 template '" + artifact.identity.StableName() + "' expects " + artifact.containingParameters.length + " containing-Type arguments but received " + containingTypeArguments.length)
+			AddDiagnostic("BMXC3003", TBccMessages.GenericTemplateExpectsContainingTypeArgumentsButReceived(artifact.identity.StableName(), artifact.containingParameters.length, containingTypeArguments.length))
 			Return Null
 		End If
 		For Local argument:TTemplateTypeReference = EachIn typeArguments
 			If Not argument Then
-				AddDiagnostic("BMXC3003 template '" + artifact.identity.StableName() + "' received an unresolved type argument")
+				AddDiagnostic("BMXC3003", TBccMessages.GenericTemplateReceivedUnresolvedTypeArgument(artifact.identity.StableName()))
 				Return Null
 			End If
 		Next
@@ -419,7 +422,7 @@ Type TGenericSpecializationRegistry
 		Local existing:TGenericSpecializationNode = TGenericSpecializationNode(nodesByKey.ValueForKey(canonicalName))
 		If existing Then
 			If existing.artifact.EffectiveContentRevision() <> artifact.EffectiveContentRevision() Then
-				AddDiagnostic("BMXC3004 specialization '" + canonicalName + "' was requested with conflicting template content revisions '" + existing.artifact.EffectiveContentRevision() + "' and '" + artifact.EffectiveContentRevision() + "'")
+				AddDiagnostic("BMXC3004", TBccMessages.GenericSpecializationRequestedConflictingTemplateContentRevisions(canonicalName, existing.artifact.EffectiveContentRevision(), artifact.EffectiveContentRevision()))
 				existing.state = GENERIC_SPECIALIZATION_FAILED
 			End If
 			existing.AddRequest(request)
@@ -453,7 +456,7 @@ Type TGenericSpecializationRegistry
 				Local capabilityName:String = TGenericCapabilityRules.Name(required)
 				Local argumentName:String = "<missing>"
 				If argument Then argumentName = argument.CanonicalName()
-				AddDiagnostic("BMXC3093 template '" + templateName + "' type argument '" + argumentName + "' does not satisfy " + capabilityName + " for '" + parameters[index].name + "'")
+				AddDiagnostic("BMXC3093", TBccMessages.GenericTemplateTypeArgumentNotSatisfy(templateName, argumentName, capabilityName, parameters[index].name))
 				Return False
 			End If
 		Next
@@ -559,13 +562,13 @@ Type TGenericSpecializationRegistry
 		Next
 		Local sccIdentity:String = TCompilerStableDigest.Sha256(identity)
 		If CycleRequiresLayout(members) Then
-			AddDiagnostic("BMXC3008 recursive by-value specialization layout is unsupported: " + identity)
+			AddDiagnostic("BMXC3008", TBccMessages.GenericRecursiveValueSpecializationLayoutUnsupported(identity))
 			For Local member:TGenericSpecializationNode = EachIn members
 				member.state = GENERIC_SPECIALIZATION_FAILED
 			Next
 			cycleValid = False
 		Else If CycleRequiresInitialization(members) Then
-			AddDiagnostic("BMXC3091 cyclic generic static initialization is unsupported: " + identity)
+			AddDiagnostic("BMXC3091", TBccMessages.GenericCyclicGenericStaticInitializationUnsupported(identity))
 			For Local member:TGenericSpecializationNode = EachIn members
 				member.state = GENERIC_SPECIALIZATION_FAILED
 			Next
@@ -821,11 +824,12 @@ Type TGenericSpecializationRegistry
 		nodes[position + 1] = value
 	End Method
 
-	Method AddDiagnostic(message:String)
-		For Local existing:String = EachIn diagnostics
-			If existing = message Then Return
+	Method AddDiagnostic(code:String, message:TLocalisedMessage)
+		Local diagnostic:TCompilerDiagnostic = TCompilerDiagnostic.Create(code, message)
+		For Local existing:TCompilerDiagnostic = EachIn diagnostics
+			If existing.code = code And existing.message = diagnostic.message Then Return
 		Next
-		diagnostics :+ [message]
+		diagnostics :+ [diagnostic]
 	End Method
 End Type
 
@@ -1058,8 +1062,17 @@ Type TCompilerGenericSpecializationLowerer
 	End Function
 
 	Function Lower:TCompilerGenericSpecializationIr(node:TGenericSpecializationNode, diagnostics:String[] Var)
+		Local structured:TCompilerDiagnostic[]
+		Local result:TCompilerGenericSpecializationIr = Lower(node, structured)
+		For Local diagnostic:TCompilerDiagnostic = EachIn structured
+			diagnostics :+ [diagnostic.code + " " + diagnostic.message]
+		Next
+		Return result
+	End Function
+
+	Function Lower:TCompilerGenericSpecializationIr(node:TGenericSpecializationNode, diagnostics:TCompilerDiagnostic[] Var)
 		If Not node Or Not node.artifact Then
-			diagnostics :+ ["BMXC3010 canonical specialization node is required for lowering"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3010", TBccMessages.GenericCanonicalSpecializationNodeRequiredLowering())]
 			Return Null
 		End If
 		Local result:TCompilerGenericSpecializationIr = New TCompilerGenericSpecializationIr
@@ -1084,20 +1097,20 @@ Type TCompilerGenericSpecializationLowerer
 			Local expectedParentCount:Int = node.artifact.interfaces.length
 			If node.artifact.baseType Then expectedParentCount :+ 1
 			If result.inheritedInterfaces.length + DirectRuntimeInterfaceParentCount(node, result) <> expectedParentCount Then
-				diagnostics :+ ["BMXC3017 generic Interface inheritance has no canonical specialization graph target"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3017", TBccMessages.GenericInterfaceInheritanceCanonicalSpecializationGraphTarget())]
 				node.state = GENERIC_SPECIALIZATION_FAILED
 			End If
 			result.methods = EffectiveInterfaceMethods(node, result, diagnostics)
 		Else If result.isStruct Then
 			If node.artifact.baseType Or node.artifact.interfaces.length Then
-				diagnostics :+ ["BMXC3019 generic Struct specialization cannot inherit or implement Interfaces"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3019", TBccMessages.GenericStructSpecializationInheritImplementInterfaces())]
 				node.state = GENERIC_SPECIALIZATION_FAILED
 			End If
 		Else If node.artifact.interfaces.length Then
 			Local directInterfaces:TGenericSpecializationNode[] = InterfaceTargets(node)
 			result.implementedRuntimeInterfaces = DirectRuntimeInterfaceParents(node, result)
 			If directInterfaces.length + DirectRuntimeInterfaceParentCount(node, result) <> node.artifact.interfaces.length Then
-				diagnostics :+ ["BMXC3017 generic Interface implementation has no canonical specialization graph target"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3017", TBccMessages.GenericInterfaceImplementationCanonicalSpecializationGraphTarget())]
 				node.state = GENERIC_SPECIALIZATION_FAILED
 			End If
 			result.implementedInterfaces = InterfaceClosure(directInterfaces, diagnostics)
@@ -1109,7 +1122,7 @@ Type TCompilerGenericSpecializationLowerer
 		If Not result.isRoutine And Not result.isInterface And node.artifact.baseType Then
 			result.baseSpecialization = InheritanceTarget(node)
 			If Not result.baseSpecialization And Not node.ordinaryBase Then
-				diagnostics :+ ["BMXC3018 generic base Type has no canonical specialization graph target"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3018", TBccMessages.GenericBaseTypeCanonicalSpecializationGraphTarget())]
 				node.state = GENERIC_SPECIALIZATION_FAILED
 			End If
 			If result.baseSpecialization Then
@@ -1229,7 +1242,7 @@ Type TCompilerGenericSpecializationLowerer
 		Next
 	End Function
 
-	Function BuildClosureEnvironment(routine:TCompilerGenericMethodIr, ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function BuildClosureEnvironment(routine:TCompilerGenericMethodIr, ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		If Not routine Or Not routine.body Or routine.closureEnvironment Then Return
 		Local captureNodes:TGenericTemplateNode[]
 		CollectClosureCaptureNodes(routine.body, captureNodes)
@@ -1241,7 +1254,7 @@ Type TCompilerGenericSpecializationLowerer
 		environment.localName = "bmx_closure_environment"
 		For Local captureNode:TGenericTemplateNode = EachIn captureNodes
 			If Not captureNode Or captureNode.kind <> TEMPLATE_NODE_DECLARATION Or (captureNode.identity <> "closure-capture-local" And captureNode.identity <> "closure-capture-parameter" And captureNode.identity <> "closure-capture-self" And captureNode.identity <> "closure-capture-bound-receiver") Or Not captureNode.valueText.length Or Not captureNode.semanticType Then
-				diagnostics :+ ["BMXC1243 generic Closure literal has an invalid canonical capture record"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC1243", TBccMessages.GenericClosureLiteralInvalidCanonicalCaptureRecord())]
 				Continue
 			End If
 			Local key:String = captureNode.valueText.ToLower()
@@ -1249,14 +1262,14 @@ Type TCompilerGenericSpecializationLowerer
 			If existing Then
 				Local sameDeclaration:Int = existing.isSelf And captureNode.identity = "closure-capture-self"
 				If Not sameDeclaration Then sameDeclaration = existing.source And captureNode.source And existing.source.start = captureNode.source.start
-				If Not sameDeclaration Or existing.semanticType.CanonicalName() <> captureNode.semanticType.CanonicalName() Or existing.isParameter <> (captureNode.identity = "closure-capture-parameter") Or existing.isSelf <> (captureNode.identity = "closure-capture-self") Then diagnostics :+ ["BMXC1243 generic Closure capture '" + captureNode.valueText + "' is ambiguous across distinct lexical declarations"]
+				If Not sameDeclaration Or existing.semanticType.CanonicalName() <> captureNode.semanticType.CanonicalName() Or existing.isParameter <> (captureNode.identity = "closure-capture-parameter") Or existing.isSelf <> (captureNode.identity = "closure-capture-self") Then diagnostics :+ [TCompilerDiagnostic.Create("BMXC1243", TBccMessages.GenericClosureCaptureAmbiguousAcrossDistinctLexicalDeclarations(captureNode.valueText))]
 				Continue
 			End If
 			' Loop- and Catch-owned cells are planned by the C-unit closure hierarchy,
 			' where the environment can be allocated for each executed activation.
 			If captureNode.identity <> "closure-capture-bound-receiver" And TCompilerGenericCUnitEmitter.InnermostActivationContainingSource(routine.body, captureNode.source) Then Continue
 			If captureNode.semanticType.kind = TEMPLATE_TYPE_STATIC_ARRAY Or Not SupportedType(captureNode.semanticType, ir) Then
-				diagnostics :+ ["BMXC1243 generic Closure capture '" + captureNode.valueText + "' has no supported managed-environment ABI"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC1243", TBccMessages.GenericClosureCaptureSupportedManagedEnvironmentAbi(captureNode.valueText))]
 				Continue
 			End If
 			Local capture:TCompilerGenericClosureCaptureIr = New TCompilerGenericClosureCaptureIr
@@ -1292,15 +1305,15 @@ Type TCompilerGenericSpecializationLowerer
 		Next
 	End Function
 
-	Function LowerRoutine(ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function LowerRoutine(ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		If Not ir Or Not ir.specialization Or ir.specialization.artifact.members.length <> 1 Then
-			diagnostics :+ ["BMXC3010 canonical generic routine artifact must contain exactly one routine record"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3010", TBccMessages.GenericCanonicalGenericRoutineArtifactContainExactlyRoutineRecord())]
 			If ir And ir.specialization Then ir.specialization.state = GENERIC_SPECIALIZATION_FAILED
 			Return
 		End If
 		Local member:TGenericTemplateMember = ir.specialization.artifact.members[0]
 		If member.kind <> TEMPLATE_MEMBER_METHOD Then
-			diagnostics :+ ["BMXC3010 canonical generic routine artifact contains an invalid member record"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3010", TBccMessages.GenericCanonicalGenericRoutineArtifactContainsInvalidMemberRecord())]
 			ir.specialization.state = GENERIC_SPECIALIZATION_FAILED
 			Return
 		End If
@@ -1317,16 +1330,16 @@ Type TCompilerGenericSpecializationLowerer
 		routine.source = member.source
 		routine.declaringSpecialization = ir.specialization
 		If ir.specialization.artifact.isMethod And Not SupportedType(routine.receiverType, ir) Then
-			diagnostics :+ ["BMXC3016 generic method '" + member.name + "' has an unsupported containing-Type receiver ABI"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3016", TBccMessages.GenericMethodUnsupportedContainingTypeReceiverAbi(member.name))]
 			ir.specialization.state = GENERIC_SPECIALIZATION_FAILED
 		End If
 		If Not SupportedType(routine.returnType, ir) Then
-			diagnostics :+ ["BMXC3012 generic routine '" + member.name + "' specializes to unsupported return type '" + routine.returnType.CanonicalName() + "'"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3012", TBccMessages.GenericRoutineSpecializesUnsupportedReturnType(member.name, routine.returnType.CanonicalName()))]
 			ir.specialization.state = GENERIC_SPECIALIZATION_FAILED
 		End If
 		For Local parameter:TGenericTemplateValueParameter = EachIn routine.parameters
 			If Not SupportedCallableParameter(parameter, ir) Then
-				diagnostics :+ ["BMXC3016 generic routine '" + member.name + "' parameters must specialize to supported value ABI types or supported Var ABI types; parameter '" + parameter.name + "' does not"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3016", TBccMessages.GenericRoutineParametersSpecializeSupportedValueAbiTypesSupportedVar(member.name, parameter.name))]
 				ir.specialization.state = GENERIC_SPECIALIZATION_FAILED
 			End If
 		Next
@@ -1539,7 +1552,7 @@ Type TCompilerGenericSpecializationLowerer
 		result :+ [closed]
 	End Function
 
-	Function InterfaceClosure:TGenericSpecializationNode[](directInterfaces:TGenericSpecializationNode[], diagnostics:String[] Var)
+	Function InterfaceClosure:TGenericSpecializationNode[](directInterfaces:TGenericSpecializationNode[], diagnostics:TCompilerDiagnostic[] Var)
 		Local result:TGenericSpecializationNode[] = New TGenericSpecializationNode[0]
 		Local seen:TMap = New TMap
 		Local visiting:TMap = New TMap
@@ -1549,11 +1562,11 @@ Type TCompilerGenericSpecializationLowerer
 		Return result
 	End Function
 
-	Function AppendInterfaceClosure(node:TGenericSpecializationNode, result:TGenericSpecializationNode[] Var, seen:TMap, visiting:TMap, diagnostics:String[] Var)
+	Function AppendInterfaceClosure(node:TGenericSpecializationNode, result:TGenericSpecializationNode[] Var, seen:TMap, visiting:TMap, diagnostics:TCompilerDiagnostic[] Var)
 		If Not node Then Return
 		If seen.Contains(node.key.CanonicalName()) Then Return
 		If visiting.Contains(node.key.CanonicalName()) Then
-			diagnostics :+ ["BMXC3017 recursive generic Interface inheritance reached specialization '" + node.key.CanonicalName() + "'"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3017", TBccMessages.GenericRecursiveGenericInterfaceInheritanceReachedSpecialization(node.key.CanonicalName()))]
 			Return
 		End If
 		visiting.Insert(node.key.CanonicalName(), node)
@@ -1567,7 +1580,7 @@ Type TCompilerGenericSpecializationLowerer
 		End If
 	End Function
 
-	Function EffectiveInterfaceMethods:TCompilerGenericMethodIr[](node:TGenericSpecializationNode, ownerIr:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function EffectiveInterfaceMethods:TCompilerGenericMethodIr[](node:TGenericSpecializationNode, ownerIr:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		Local result:TCompilerGenericMethodIr[] = New TCompilerGenericMethodIr[0]
 		Local seen:TMap = New TMap
 		Local visiting:TMap = New TMap
@@ -1575,11 +1588,11 @@ Type TCompilerGenericSpecializationLowerer
 		Return result
 	End Function
 
-	Function AppendEffectiveInterfaceMethods(node:TGenericSpecializationNode, ownerIr:TCompilerGenericSpecializationIr, result:TCompilerGenericMethodIr[] Var, seen:TMap, visiting:TMap, diagnostics:String[] Var)
+	Function AppendEffectiveInterfaceMethods(node:TGenericSpecializationNode, ownerIr:TCompilerGenericSpecializationIr, result:TCompilerGenericMethodIr[] Var, seen:TMap, visiting:TMap, diagnostics:TCompilerDiagnostic[] Var)
 		If Not node Then Return
 		If seen.Contains(node.key.CanonicalName()) Then Return
 		If visiting.Contains(node.key.CanonicalName()) Then
-			diagnostics :+ ["BMXC3017 recursive generic Interface method layout reached specialization '" + node.key.CanonicalName() + "'"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3017", TBccMessages.GenericRecursiveGenericInterfaceMethodLayoutReachedSpecialization(node.key.CanonicalName()))]
 			If ownerIr And ownerIr.specialization Then ownerIr.specialization.state = GENERIC_SPECIALIZATION_FAILED
 			Return
 		End If
@@ -1589,7 +1602,7 @@ Type TCompilerGenericSpecializationLowerer
 		Next
 		For Local member:TGenericTemplateMember = EachIn node.artifact.members
 			If member.kind <> TEMPLATE_MEMBER_METHOD Then
-				diagnostics :+ ["BMXC3017 generic Interface member '" + member.name + "' is not a method"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3017", TBccMessages.GenericInterfaceMemberNotMethod(member.name))]
 				If ownerIr And ownerIr.specialization Then ownerIr.specialization.state = GENERIC_SPECIALIZATION_FAILED
 				Continue
 			End If
@@ -1608,7 +1621,7 @@ Type TCompilerGenericSpecializationLowerer
 			irMethod.source = member.source
 			irMethod.declaringSpecialization = node
 			If Not SupportedType(irMethod.returnType, ownerIr) Then
-				diagnostics :+ ["BMXC3012 generic Interface method '" + member.name + "' specializes to unsupported return type '" + irMethod.returnType.CanonicalName() + "'"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3012", TBccMessages.GenericInterfaceMethodSpecializesUnsupportedReturnType(member.name, irMethod.returnType.CanonicalName()))]
 				If ownerIr And ownerIr.specialization Then ownerIr.specialization.state = GENERIC_SPECIALIZATION_FAILED
 				Continue
 			End If
@@ -1643,7 +1656,7 @@ Type TCompilerGenericSpecializationLowerer
 					Continue
 				End If
 				If InterfaceReturnConforms(inheritedMethod.returnType, irMethod.returnType, ownerIr) Then Continue
-				diagnostics :+ ["BMXC3081 inherited generic Interface selector '" + irMethod.name + "' has incompatible return types '" + inheritedMethod.returnType.CanonicalName() + "' and '" + irMethod.returnType.CanonicalName() + "'"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3081", TBccMessages.GenericInheritedGenericInterfaceSelectorIncompatibleReturnTypes(irMethod.name, inheritedMethod.returnType.CanonicalName(), irMethod.returnType.CanonicalName()))]
 				If ownerIr And ownerIr.specialization Then ownerIr.specialization.state = GENERIC_SPECIALIZATION_FAILED
 				Continue
 			End If
@@ -1654,7 +1667,7 @@ Type TCompilerGenericSpecializationLowerer
 		seen.Insert(node.key.CanonicalName(), node)
 	End Function
 
-	Function ValidateInterfaceImplementations(ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function ValidateInterfaceImplementations(ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		For Local interfaceNode:TGenericSpecializationNode = EachIn ir.implementedInterfaces
 			Local requirements:TCompilerGenericMethodIr[] = EffectiveInterfaceMethods(interfaceNode, ir, diagnostics)
 			For Local requirement:TCompilerGenericMethodIr = EachIn requirements
@@ -1663,7 +1676,7 @@ Type TCompilerGenericSpecializationLowerer
 					If ImplementationMatchesRequirement(implementation, requirement, ir) Then found = True; Exit
 				Next
 				If Not found Then
-					diagnostics :+ ["BMXC3017 generic Type '" + ir.specialization.artifact.identity.qualifiedName + "' does not implement Interface method '" + requirement.name + "'"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3017", TBccMessages.GenericTypeNotImplementInterfaceMethod(ir.specialization.artifact.identity.qualifiedName, requirement.name))]
 					ir.specialization.state = GENERIC_SPECIALIZATION_FAILED
 				End If
 			Next
@@ -1671,13 +1684,13 @@ Type TCompilerGenericSpecializationLowerer
 		For Local runtimeInterface:TTemplateTypeReference = EachIn ir.implementedRuntimeInterfaces
 			Local reference:TGenericTemplateInheritanceReference = RuntimeInterfaceReferenceForAbi(ir.specialization, runtimeInterface.runtimeAbiName)
 			If Not reference Or (Not reference.runtimeInterfaceLayoutPublished And runtimeInterface.runtimeAbiName.ToLower() <> "brl_blitz_icloseable") Then
-				diagnostics :+ ["BMXC3017 ordinary Interface '" + runtimeInterface.runtimeAbiName + "' has no published slot layout"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3017", TBccMessages.GenericOrdinaryInterfacePublishedSlotLayout(runtimeInterface.runtimeAbiName))]
 				ir.specialization.state = GENERIC_SPECIALIZATION_FAILED
 				Continue
 			End If
 			For Local slot:TGenericTemplateMember = EachIn reference.runtimeInterfaceSlots
 				If Not slot Or slot.kind <> TEMPLATE_MEMBER_METHOD Or Not slot.semanticType Then
-					diagnostics :+ ["BMXC3017 ordinary Interface '" + runtimeInterface.runtimeAbiName + "' has an invalid published slot"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3017", TBccMessages.GenericOrdinaryInterfaceInvalidPublishedSlot(runtimeInterface.runtimeAbiName))]
 					ir.specialization.state = GENERIC_SPECIALIZATION_FAILED
 					Continue
 				End If
@@ -1690,7 +1703,7 @@ Type TCompilerGenericSpecializationLowerer
 					If ImplementationMatchesRequirement(implementation, requirement, ir) Then found = True; Exit
 				Next
 				If Not found Then
-					diagnostics :+ ["BMXC3017 generic Type '" + ir.specialization.artifact.identity.qualifiedName + "' does not implement ordinary Interface method '" + slot.name + "'"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3017", TBccMessages.GenericTypeNotImplementOrdinaryInterfaceMethod(ir.specialization.artifact.identity.qualifiedName, slot.name))]
 					ir.specialization.state = GENERIC_SPECIALIZATION_FAILED
 				End If
 			Next
@@ -1766,9 +1779,9 @@ Type TCompilerGenericSpecializationLowerer
 		Return Null
 	End Function
 
-	Function AppendMembers(ir:TCompilerGenericSpecializationIr, memberNode:TGenericSpecializationNode, inheritancePath:TMap, diagnostics:String[] Var)
+	Function AppendMembers(ir:TCompilerGenericSpecializationIr, memberNode:TGenericSpecializationNode, inheritancePath:TMap, diagnostics:TCompilerDiagnostic[] Var)
 		If inheritancePath.Contains(memberNode.key.CanonicalName()) Then
-			diagnostics :+ ["BMXC3018 recursive generic base layout reached specialization '" + memberNode.key.CanonicalName() + "'"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3018", TBccMessages.GenericRecursiveGenericBaseLayoutReachedSpecialization(memberNode.key.CanonicalName()))]
 			ir.specialization.state = GENERIC_SPECIALIZATION_FAILED
 			Return
 		End If
@@ -1791,7 +1804,7 @@ Type TCompilerGenericSpecializationLowerer
 					If member.isStatic Then existingFields = ir.staticFields
 					For Local existingField:TCompilerGenericFieldIr = EachIn existingFields
 						If existingField.declaringSpecialization = memberNode And existingField.name.ToLower() = member.name.ToLower() Then
-							diagnostics :+ ["BMXC3018 duplicate generic member '" + member.name + "' in specialization '" + memberNode.key.CanonicalName() + "'"]
+							diagnostics :+ [TCompilerDiagnostic.Create("BMXC3018", TBccMessages.GenericDuplicateGenericMemberSpecialization(member.name, memberNode.key.CanonicalName()))]
 							ir.specialization.state = GENERIC_SPECIALIZATION_FAILED
 							Exit
 						End If
@@ -1813,22 +1826,22 @@ Type TCompilerGenericSpecializationLowerer
 					irField.declaringSpecialization = memberNode
 					If (Not SupportedType(irField.semanticType, ir) And Not SupportedStaticArrayType(irField.semanticType, ir)) Or (ir.isStruct And Not SupportedStructType(irField.semanticType, False, ir)) Then
 						If ir.isStruct Then
-							diagnostics :+ ["BMXC3011 generic Struct field '" + member.name + "' has no supported closed value ABI: '" + irField.semanticType.CanonicalName() + "'"]
+							diagnostics :+ [TCompilerDiagnostic.Create("BMXC3011", TBccMessages.GenericStructFieldSupportedClosedValueAbi(member.name, irField.semanticType.CanonicalName()))]
 						Else
-							diagnostics :+ ["BMXC3011 generic field '" + member.name + "' specializes to unsupported type '" + irField.semanticType.CanonicalName() + "'"]
+							diagnostics :+ [TCompilerDiagnostic.Create("BMXC3011", TBccMessages.GenericFieldSpecializesUnsupportedType(member.name, irField.semanticType.CanonicalName()))]
 						End If
 						ir.specialization.state = GENERIC_SPECIALIZATION_FAILED
 					Else
 						Local nestedStruct:TGenericSpecializationNode = ReferencedSpecialization(irField.semanticType, ir)
 						If ir.isStruct And nestedStruct And Not HasZeroArgumentStructConstruction(nestedStruct.artifact) Then
-							diagnostics :+ ["BMXC3015 generic Struct field '" + member.name + "' requires a zero-argument construction path for nested specialization '" + nestedStruct.key.CanonicalName() + "'"]
+							diagnostics :+ [TCompilerDiagnostic.Create("BMXC3015", TBccMessages.GenericStructFieldRequiresZeroArgumentConstructionPathNestedSpecialization(member.name, nestedStruct.key.CanonicalName()))]
 							ir.specialization.state = GENERIC_SPECIALIZATION_FAILED
 							Continue
 						End If
 						If member.isStatic Then ir.staticFields :+ [irField] Else ir.fields :+ [irField]
 					End If
 					If irField.initializer And Not SupportedFieldInitializer(irField.initializer, ir) Then
-						diagnostics :+ ["BMXC3033 generic field initializer on '" + member.name + "' requires a closed supported literal or numeric operator expression"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3033", TBccMessages.GenericFieldInitializerOnRequiresClosedSupportedLiteralNumericOperator(member.name))]
 						ir.specialization.state = GENERIC_SPECIALIZATION_FAILED
 					End If
 				Case TEMPLATE_MEMBER_METHOD
@@ -1855,7 +1868,7 @@ Type TCompilerGenericSpecializationLowerer
 							Local supportedParameter:Int
 							If ir.isStruct Then supportedParameter = SupportedStructConstructorParameter(parameter, ir) Else supportedParameter = SupportedCallableParameter(parameter, ir)
 							If Not supportedParameter Then
-								diagnostics :+ ["BMXC3016 generic constructor parameter '" + parameter.name + "' specializes outside the supported value/Var ABI"]
+								diagnostics :+ [TCompilerDiagnostic.Create("BMXC3016", TBccMessages.GenericConstructorParameterSpecializesOutsideSupportedValueVarAbi(parameter.name))]
 								ir.specialization.state = GENERIC_SPECIALIZATION_FAILED
 								supportedConstructorParameters = False
 							End If
@@ -1869,7 +1882,7 @@ Type TCompilerGenericSpecializationLowerer
 								End If
 							Next
 							If duplicateConstructorSignature Then
-								diagnostics :+ ["BMXC3015 generic constructor overloads collapse to canonical signature '" + constructor.signatureKey + "' after specialization"]
+								diagnostics :+ [TCompilerDiagnostic.Create("BMXC3015", TBccMessages.GenericConstructorOverloadsCollapseCanonicalSignatureSpecialization(constructor.signatureKey))]
 								ir.specialization.state = GENERIC_SPECIALIZATION_FAILED
 							Else
 								ir.constructors :+ [constructor]
@@ -1881,7 +1894,7 @@ Type TCompilerGenericSpecializationLowerer
 					irMethod.name = member.name
 					irMethod.isDestructor = member.name.ToLower() = "delete"
 					If irMethod.isDestructor And ir.isStruct Then
-						diagnostics :+ ["BMXC3016 generic Struct destructor has no supported value-lifetime ABI"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3016", TBccMessages.GenericStructDestructorSupportedValueLifetimeAbi())]
 						ir.specialization.state = GENERIC_SPECIALIZATION_FAILED
 						Continue
 					End If
@@ -1919,7 +1932,7 @@ Type TCompilerGenericSpecializationLowerer
 							irMethod.slotName = existingMethod.slotName
 							Exit
 						Else If existingMethod.declaringSpecialization = memberNode And MethodSignaturesMatch(irMethod, existingMethod) Then
-							diagnostics :+ ["BMXC3014 generic method overloads collapse to canonical signature '" + irMethod.signatureKey + "'"]
+							diagnostics :+ [TCompilerDiagnostic.Create("BMXC3014", TBccMessages.GenericMethodOverloadsCollapseCanonicalSignature(irMethod.signatureKey))]
 							ir.specialization.state = GENERIC_SPECIALIZATION_FAILED
 							methodCollision = True
 							Exit
@@ -1930,13 +1943,13 @@ Type TCompilerGenericSpecializationLowerer
 					Next
 					If methodCollision Then Continue
 					If Not SupportedReturnType(irMethod.returnType, ir) Or (ir.isStruct And Not SupportedStructType(irMethod.returnType, True, ir)) Then
-						diagnostics :+ ["BMXC3012 generic method '" + member.name + "' specializes to unsupported return type '" + irMethod.returnType.CanonicalName() + "'"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3012", TBccMessages.GenericMethodSpecializesUnsupportedReturnType(member.name, irMethod.returnType.CanonicalName()))]
 						ir.specialization.state = GENERIC_SPECIALIZATION_FAILED
 					Else
 						Local supportedParameters:Int = True
 						For Local parameter:TGenericTemplateValueParameter = EachIn irMethod.parameters
 							If Not SupportedParameterType(parameter.semanticType, ir) Or (ir.isStruct And Not SupportedStructType(parameter.semanticType, False, ir)) Then
-								diagnostics :+ ["BMXC3016 generic method '" + member.name + "' parameter '" + parameter.name + "' specializes to unsupported type '" + parameter.semanticType.CanonicalName() + "'"]
+								diagnostics :+ [TCompilerDiagnostic.Create("BMXC3016", TBccMessages.GenericMethodParameterSpecializesUnsupportedType(member.name, parameter.name, parameter.semanticType.CanonicalName()))]
 								ir.specialization.state = GENERIC_SPECIALIZATION_FAILED
 								supportedParameters = False
 							End If
@@ -1946,7 +1959,7 @@ Type TCompilerGenericSpecializationLowerer
 						End If
 					End If
 				Default
-					diagnostics :+ ["BMXC3013 generic member '" + member.name + "' has unsupported template member kind " + member.kind]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3013", TBccMessages.GenericMemberUnsupportedTemplateMemberKind(member.name, member.kind))]
 					ir.specialization.state = GENERIC_SPECIALIZATION_FAILED
 			End Select
 		Next
@@ -2232,7 +2245,7 @@ Type TCompilerGenericSpecializationLowerer
 		Return SupportedCallableParameter(parameter, ir) And SupportedStructType(parameter.semanticType, False, ir)
 	End Function
 
-	Function FinalizeStructConstructors(ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function FinalizeStructConstructors(ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		If Not ir Then Return
 		ir.constructor = Null
 		If ir.constructors.length = 1 Then
@@ -2253,7 +2266,7 @@ Type TCompilerGenericSpecializationLowerer
 		LinkConstructorDelegations(ir, "Struct", diagnostics)
 	End Function
 
-	Function FinalizeTypeConstructor(ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function FinalizeTypeConstructor(ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		If Not ir Then Return
 		For Local constructor:TCompilerGenericMethodIr = EachIn ir.constructors
 			constructor.abiName = ir.specialization.readableAbiName + "_New__A" + constructor.parameters.length + "_" + ConstructorSignatureReadable(constructor.parameters) + "_" + TCompilerStableDigest.Sha256(constructor.signatureKey)[..12]
@@ -2263,7 +2276,7 @@ Type TCompilerGenericSpecializationLowerer
 		LinkConstructorDelegations(ir, "Type", diagnostics)
 	End Function
 
-	Function InheritTypeConstructors(ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function InheritTypeConstructors(ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		If Not ir Or Not ir.baseSpecialization Then Return
 		Local baseIr:TCompilerGenericSpecializationIr = Lower(ir.baseSpecialization, diagnostics)
 		If Not baseIr Or ir.baseSpecialization.state = GENERIC_SPECIALIZATION_FAILED Then
@@ -2299,13 +2312,13 @@ Type TCompilerGenericSpecializationLowerer
 		Next
 	End Function
 
-	Function LinkConstructorDelegations(ir:TCompilerGenericSpecializationIr, declarationName:String, diagnostics:String[] Var)
+	Function LinkConstructorDelegations(ir:TCompilerGenericSpecializationIr, declarationName:String, diagnostics:TCompilerDiagnostic[] Var)
 		For Local constructor:TCompilerGenericMethodIr = EachIn ir.constructors
 			If Not constructor.body Or constructor.body.kind <> TEMPLATE_NODE_BLOCK Or Not constructor.body.children.length Then Continue
 			Local delegation:TGenericTemplateNode = constructor.body.children[0]
 			If delegation.kind <> TEMPLATE_NODE_CONSTRUCTOR_DELEGATION Then Continue
 			If delegation.children.length <> 2 Or delegation.children[0].kind <> TEMPLATE_NODE_BLOCK Or delegation.children[0].valueText <> "signature" Or delegation.children[1].kind <> TEMPLATE_NODE_BLOCK Or delegation.children[1].valueText <> "arguments" Then
-				diagnostics :+ ["BMXC3015 generic " + declarationName + " constructor delegation has an invalid canonical template shape"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3015", TBccMessages.GenericConstructorDelegationInvalidCanonicalTemplateShape(declarationName))]
 				ir.specialization.state = GENERIC_SPECIALIZATION_FAILED
 				Continue
 			End If
@@ -2328,7 +2341,7 @@ Type TCompilerGenericSpecializationLowerer
 			End If
 			If delegatesToBase Then
 				If ir.isStruct Or Not ir.baseSpecialization Then
-					diagnostics :+ ["BMXC3015 generic " + declarationName + " Super.New delegation has no canonical base specialization"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3015", TBccMessages.GenericSuperNewDelegationCanonicalBaseSpecialization(declarationName))]
 					ir.specialization.state = GENERIC_SPECIALIZATION_FAILED
 					Continue
 				End If
@@ -2348,14 +2361,14 @@ Type TCompilerGenericSpecializationLowerer
 					retainedSignatures :+ candidate.signatureKey
 				Next
 				If Not retainedSignatures.length Then retainedSignatures = "<none>"
-				diagnostics :+ ["BMXC3015 generic " + declarationName + " constructor delegation target '" + targetSignature + "' was not retained by specialization; retained constructors: " + retainedSignatures]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3015", TBccMessages.GenericConstructorDelegationTargetNotRetainedSpecializationRetainedConstructors(declarationName, targetSignature, retainedSignatures))]
 				ir.specialization.state = GENERIC_SPECIALIZATION_FAILED
 				Continue
 			End If
 			constructor.delegatedConstructorSpecialization = targetIr.specialization
 			constructor.delegationArguments = delegation.children[1].children
 			If constructor.delegationArguments.length <> constructor.delegatedConstructor.parameters.length Then
-				diagnostics :+ ["BMXC3015 generic " + declarationName + " constructor delegation to '" + targetSignature + "' has " + constructor.delegationArguments.length + " arguments but requires " + constructor.delegatedConstructor.parameters.length]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3015", TBccMessages.GenericConstructorDelegationArgumentsButRequires(declarationName, targetSignature, constructor.delegationArguments.length, constructor.delegatedConstructor.parameters.length))]
 				ir.specialization.state = GENERIC_SPECIALIZATION_FAILED
 				constructor.delegatedConstructor = Null
 				constructor.delegationArguments = New TGenericTemplateNode[0]
@@ -2368,10 +2381,10 @@ Type TCompilerGenericSpecializationLowerer
 		Next
 	End Function
 
-	Function ValidateConstructorDelegation(constructor:TCompilerGenericMethodIr, ir:TCompilerGenericSpecializationIr, declarationName:String, completed:TMap, visiting:TMap, diagnostics:String[] Var)
+	Function ValidateConstructorDelegation(constructor:TCompilerGenericMethodIr, ir:TCompilerGenericSpecializationIr, declarationName:String, completed:TMap, visiting:TMap, diagnostics:TCompilerDiagnostic[] Var)
 		If Not constructor Or completed.Contains(constructor.signatureKey) Then Return
 		If visiting.Contains(constructor.signatureKey) Then
-			diagnostics :+ ["BMXC3015 recursive generic " + declarationName + " constructor delegation involving canonical signature '" + constructor.signatureKey + "'"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3015", TBccMessages.GenericRecursiveGenericConstructorDelegationInvolvingCanonicalSignature(declarationName, constructor.signatureKey))]
 			ir.specialization.state = GENERIC_SPECIALIZATION_FAILED
 			Return
 		End If
@@ -2849,7 +2862,7 @@ Type TCompilerGenericCUnitEmitter
 		Return result + ModuleHeaderInclude(value.moduleName, specialization.configuration)
 	End Function
 
-	Function AppendClassTableDeclaration(result:TStringBuilder, classIr:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function AppendClassTableDeclaration(result:TStringBuilder, classIr:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		If Not result Or Not classIr Or Not classIr.specialization Then Return
 		Local abiName:String = classIr.specialization.readableAbiName
 		result.Append("struct " + abiName + "_class {~n")
@@ -2871,8 +2884,17 @@ Type TCompilerGenericCUnitEmitter
 	End Function
 
 	Function EmitDeclarations:String(ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var, includeReferencedInterfaces:Int = True, includeReferencedStructs:Int = True, emittedClassLayouts:TMap = Null)
+		Local structured:TCompilerDiagnostic[]
+		Local result:String = EmitDeclarations(ir, structured, includeReferencedInterfaces, includeReferencedStructs, emittedClassLayouts)
+		For Local diagnostic:TCompilerDiagnostic = EachIn structured
+			diagnostics :+ [diagnostic.code + " " + diagnostic.message]
+		Next
+		Return result
+	End Function
+
+	Function EmitDeclarations:String(ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var, includeReferencedInterfaces:Int = True, includeReferencedStructs:Int = True, emittedClassLayouts:TMap = Null)
 		If Not ir Or Not ir.specialization Then
-			diagnostics :+ ["BMXC3020 typed generic specialization IR is required for declaration emission"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3020", TBccMessages.GenericTypedGenericSpecializationIrRequiredDeclarationEmission())]
 			Return ""
 		End If
 		Local abiName:String = ir.specialization.readableAbiName
@@ -2930,7 +2952,7 @@ Type TCompilerGenericCUnitEmitter
 			For Local referencedField:TCompilerGenericFieldIr = EachIn referencedClassIr.fields
 				Local referencedFieldType:String = CType(referencedField.semanticType, referencedClassIr)
 				If Not referencedFieldType.length Then
-					diagnostics :+ ["BMXC3022 referenced field '" + referencedField.name + "' has no C ABI type"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3022", TBccMessages.GenericReferencedFieldCAbiType(referencedField.name))]
 					Continue
 				End If
 				result.Append("    " + referencedFieldType + " " + referencedField.abiName + ";~n")
@@ -2962,7 +2984,7 @@ Type TCompilerGenericCUnitEmitter
 			For Local irField:TCompilerGenericFieldIr = EachIn ir.fields
 				Local cFieldType:String = CType(irField.semanticType, ir)
 				If Not cFieldType.length Then
-					diagnostics :+ ["BMXC3022 field '" + irField.name + "' has no C ABI type"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3022", TBccMessages.GenericFieldCAbiType(irField.name))]
 					Continue
 				End If
 				result.Append("    " + CStorageDeclaration(irField.semanticType, irField.abiName, ir) + ";~n")
@@ -2983,7 +3005,7 @@ Type TCompilerGenericCUnitEmitter
 			If irMethod.ordinaryOwner.length Then Continue
 			Local cReturnType:String = CType(irMethod.returnType, ir)
 			If Not cReturnType.length Then
-				diagnostics :+ ["BMXC3021 method '" + irMethod.name + "' has no C ABI type"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3021", TBccMessages.GenericMethodCAbiType(irMethod.name))]
 				Continue
 			End If
 			Local methodOwnerName:String = abiName
@@ -3000,7 +3022,7 @@ Type TCompilerGenericCUnitEmitter
 		Return result.ToString()
 	End Function
 
-	Function EmitEmbeddedTypeDeclarations:String(ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function EmitEmbeddedTypeDeclarations:String(ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		Local result:String
 		Local emittedStructs:TMap = New TMap
 		Local visitingStructs:TMap = New TMap
@@ -3012,7 +3034,7 @@ Type TCompilerGenericCUnitEmitter
 		Return result + EmitEmbeddedTypeDeclarationTree(ir, diagnostics, New TMap, New TMap)
 	End Function
 
-	Function EmitEmbeddedTypeDeclarationTree:String(ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var, emitted:TMap, visiting:TMap)
+	Function EmitEmbeddedTypeDeclarationTree:String(ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var, emitted:TMap, visiting:TMap)
 		If Not ir Or Not ir.specialization Then Return ""
 		Local key:String = ir.specialization.key.CanonicalName()
 		If emitted.Contains(key) Then Return ""
@@ -3029,7 +3051,7 @@ Type TCompilerGenericCUnitEmitter
 		Return result + EmitEmbeddedTypeDeclarationOwn(ir, diagnostics)
 	End Function
 
-	Function EmitEmbeddedTypeDeclarationOwn:String(ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function EmitEmbeddedTypeDeclarationOwn:String(ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		Local abiName:String = ir.specialization.readableAbiName
 		Local guard:String = DeclarationGuard("pico_class", abiName)
 		Local result:String
@@ -3045,7 +3067,7 @@ Type TCompilerGenericCUnitEmitter
 		For Local genericField:TCompilerGenericFieldIr = EachIn ir.fields
 			Local declaration:String = CStorageDeclaration(genericField.semanticType, genericField.abiName, ir)
 			If Not declaration.length Then
-				diagnostics :+ ["BMXC3022 field '" + genericField.name + "' has no Embedded C ABI type"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3022", TBccMessages.GenericFieldEmbeddedCAbiType(genericField.name))]
 				Continue
 			End If
 			result :+ "    " + declaration + ";~n"
@@ -3086,9 +3108,9 @@ Type TCompilerGenericCUnitEmitter
 		Return result
 	End Function
 
-	Function EmitRoutineDeclarations:String(ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function EmitRoutineDeclarations:String(ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		If Not ir Or Not ir.routine Then
-			diagnostics :+ ["BMXC3020 typed generic routine IR is required for declaration emission"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3020", TBccMessages.GenericTypedGenericRoutineIrRequiredDeclarationEmission())]
 			Return ""
 		End If
 		Local parameters:String
@@ -3117,7 +3139,7 @@ Type TCompilerGenericCUnitEmitter
 		Return result
 	End Function
 
-	Function EmitStructDeclarations:String(ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var, includeReferencedStructs:Int = True)
+	Function EmitStructDeclarations:String(ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var, includeReferencedStructs:Int = True)
 		Local emitted:TMap = New TMap
 		Local visiting:TMap = New TMap
 		If Not includeReferencedStructs Then
@@ -3127,12 +3149,12 @@ Type TCompilerGenericCUnitEmitter
 		Return EmitStructDeclarationTree(ir, emitted, visiting, diagnostics)
 	End Function
 
-	Function EmitStructDeclarationTree:String(ir:TCompilerGenericSpecializationIr, emitted:TMap, visiting:TMap, diagnostics:String[] Var)
+	Function EmitStructDeclarationTree:String(ir:TCompilerGenericSpecializationIr, emitted:TMap, visiting:TMap, diagnostics:TCompilerDiagnostic[] Var)
 		If Not ir Or Not ir.specialization Then Return ""
 		Local key:String = ir.specialization.key.CanonicalName()
 		If emitted.Contains(key) Then Return ""
 		If visiting.Contains(key) Then
-			diagnostics :+ ["BMXC3028 recursive generic Struct declaration layout reached '" + key + "'"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3028", TBccMessages.GenericRecursiveGenericStructDeclarationLayoutReached(key))]
 			Return ""
 		End If
 		visiting.Insert(key, ir.specialization)
@@ -3147,7 +3169,7 @@ Type TCompilerGenericCUnitEmitter
 		Return result + EmitStructDeclarationOwn(ir, diagnostics)
 	End Function
 
-	Function EmitStructDeclarationOwn:String(ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function EmitStructDeclarationOwn:String(ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		Local abiName:String = ir.specialization.readableAbiName
 		Local declarationGuard:String = TCompilerGenericCUnitEmitter.DeclarationGuard("struct", abiName)
 		Local result:String = "#ifndef " + declarationGuard + "~n#define " + declarationGuard + "~n"
@@ -3156,7 +3178,7 @@ Type TCompilerGenericCUnitEmitter
 		For Local irField:TCompilerGenericFieldIr = EachIn ir.fields
 			Local cFieldType:String = CType(irField.semanticType, ir)
 			If Not cFieldType.length Then
-				diagnostics :+ ["BMXC3022 generic Struct field '" + irField.name + "' has no C ABI type"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3022", TBccMessages.GenericStructFieldCAbiType(irField.name))]
 				Continue
 			End If
 			result :+ "    " + CStorageDeclaration(irField.semanticType, irField.abiName, ir) + ";~n"
@@ -3186,7 +3208,7 @@ Type TCompilerGenericCUnitEmitter
 		For Local irMethod:TCompilerGenericMethodIr = EachIn ir.methods
 			Local cReturnType:String = CType(irMethod.returnType, ir)
 			If Not cReturnType.length Then
-				diagnostics :+ ["BMXC3021 generic Struct method '" + irMethod.name + "' has no C ABI type"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3021", TBccMessages.GenericStructMethodCAbiType(irMethod.name))]
 				Continue
 			End If
 			Local methodParameters:String
@@ -3201,13 +3223,13 @@ Type TCompilerGenericCUnitEmitter
 		Return result
 	End Function
 
-	Function EmitStaticFieldDeclarations:String(ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function EmitStaticFieldDeclarations:String(ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		If Not ir Then Return ""
 		Local result:String
 		For Local staticField:TCompilerGenericFieldIr = EachIn ir.staticFields
 			Local declaration:String = CStorageDeclaration(staticField.semanticType, staticField.abiName, ir)
 			If Not declaration.length Then
-				diagnostics :+ ["BMXC3022 generic static member '" + staticField.name + "' has no C ABI type"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3022", TBccMessages.GenericStaticMemberCAbiType(staticField.name))]
 				Continue
 			End If
 			Local threadedPrefix:String
@@ -3230,7 +3252,7 @@ Type TCompilerGenericCUnitEmitter
 		Return result
 	End Function
 
-	Function EmitReferencedInterfaceDeclarations:String(node:TGenericSpecializationNode, ownerIr:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function EmitReferencedInterfaceDeclarations:String(node:TGenericSpecializationNode, ownerIr:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		If EmbeddedTarget(ownerIr) Then Return EmitEmbeddedReferencedInterfaceDeclarations(node, ownerIr, diagnostics)
 		Local result:String
 		Local interfaceIr:TCompilerGenericSpecializationIr = TCompilerGenericSpecializationLowerer.Lower(node, diagnostics)
@@ -3249,7 +3271,7 @@ Type TCompilerGenericCUnitEmitter
 		Local methods:TCompilerGenericMethodIr[] = TCompilerGenericSpecializationLowerer.EffectiveInterfaceMethods(node, ownerIr, diagnostics)
 		For Local interfaceMethod:TCompilerGenericMethodIr = EachIn methods
 			Local cReturnType:String = CType(interfaceMethod.returnType, ownerIr)
-			If Not cReturnType.length Then diagnostics :+ ["BMXC3021 generic Interface method '" + interfaceMethod.name + "' has no C ABI type"]; Continue
+			If Not cReturnType.length Then diagnostics :+ [TCompilerDiagnostic.Create("BMXC3021", TBccMessages.GenericInterfaceMethodCAbiType(interfaceMethod.name))]; Continue
 			Local parameters:String = "BBOBJECT"
 			For Local parameter:TGenericTemplateValueParameter = EachIn interfaceMethod.parameters
 				parameters :+ ", " + CValueDeclaration(parameter.semanticType, "", ownerIr, parameter.passingMode)
@@ -3293,7 +3315,7 @@ Type TCompilerGenericCUnitEmitter
 		Return TCompilerAbiNamer.Sanitize(interfaceNode.readableAbiName + "_call_" + interfaceMethod.slotName)
 	End Function
 
-	Function EmitInterfaceDeclarations:String(ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function EmitInterfaceDeclarations:String(ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		If EmbeddedTarget(ir) Then Return EmitEmbeddedInterfaceDeclarations(ir, diagnostics)
 		Local abiName:String = ir.specialization.readableAbiName
 		Local declarationGuard:String = TCompilerGenericCUnitEmitter.DeclarationGuard("interface", abiName + "_methods")
@@ -3314,7 +3336,7 @@ Type TCompilerGenericCUnitEmitter
 		If Not ir.methods.length Then result :+ "    void *reserved;~n"
 		For Local irMethod:TCompilerGenericMethodIr = EachIn ir.methods
 			Local returnType:String = CType(irMethod.returnType, ir)
-			If Not returnType.length Then diagnostics :+ ["BMXC3021 generic Interface method '" + irMethod.name + "' has no C ABI type"]; Continue
+			If Not returnType.length Then diagnostics :+ [TCompilerDiagnostic.Create("BMXC3021", TBccMessages.GenericInterfaceMethodCAbiType(irMethod.name))]; Continue
 			Local parameters:String = "BBOBJECT"
 			For Local parameter:TGenericTemplateValueParameter = EachIn irMethod.parameters
 				parameters :+ ", " + CValueDeclaration(parameter.semanticType, "", ir, parameter.passingMode)
@@ -3354,7 +3376,7 @@ Type TCompilerGenericCUnitEmitter
 		Return result
 	End Function
 
-	Function EmitEmbeddedReferencedInterfaceDeclarations:String(node:TGenericSpecializationNode, ownerIr:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function EmitEmbeddedReferencedInterfaceDeclarations:String(node:TGenericSpecializationNode, ownerIr:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		Local interfaceIr:TCompilerGenericSpecializationIr = TCompilerGenericSpecializationLowerer.Lower(node, diagnostics)
 		If Not interfaceIr Then Return ""
 		Return EmitEmbeddedInterfaceDeclarations(interfaceIr, diagnostics)
@@ -3374,7 +3396,7 @@ Type TCompilerGenericCUnitEmitter
 		Return result + "struct " + value.runtimeAbiName + "_obj;~n"
 	End Function
 
-	Function EmitEmbeddedInterfaceDeclarations:String(ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function EmitEmbeddedInterfaceDeclarations:String(ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		Local abiName:String = ir.specialization.readableAbiName
 		Local guard:String = DeclarationGuard("pico_interface", abiName + "_methods")
 		Local result:String
@@ -3431,12 +3453,12 @@ Type TCompilerGenericCUnitEmitter
 		Return result + "#endif~n"
 	End Function
 
-	Function EmitReferencedCallDeclarations:String(node:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, emitted:TMap, diagnostics:String[] Var)
+	Function EmitReferencedCallDeclarations:String(node:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, emitted:TMap, diagnostics:TCompilerDiagnostic[] Var)
 		If Not node Then Return ""
 		Local result:String
 		If node.kind = TEMPLATE_NODE_MEMBER And node.identity = "ordinary-field-getter" Then
 			If Not node.referencedSymbol Or Not node.referencedSymbol.overloadKey.length Or Not node.semanticType Or node.children.length <> 1 Then
-				diagnostics :+ ["BMXC3075 ordinary field getter has no retained linkage or result type"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3075", TBccMessages.GenericOrdinaryFieldGetterRetainedLinkageResultType())]
 			Else If Not emitted.Contains(node.referencedSymbol.overloadKey) Then
 				result :+ "extern " + CFunctionDeclaration(node.semanticType, node.referencedSymbol.overloadKey, "BBOBJECT receiver", ir) + ";~n"
 				emitted.Insert(node.referencedSymbol.overloadKey, node)
@@ -3444,7 +3466,7 @@ Type TCompilerGenericCUnitEmitter
 		End If
 		If node.kind = TEMPLATE_NODE_NAME And node.identity = "ordinary-callable-reference" Then
 			If Not node.referencedSymbol Or Not node.referencedSymbol.overloadKey.length Or Not node.semanticType Or node.semanticType.kind <> TEMPLATE_TYPE_CALLABLE Then
-				diagnostics :+ ["BMXC3075 ordinary callable reference has no stable signature/linkage record"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3075", TBccMessages.GenericOrdinaryCallableReferenceStableSignatureLinkageRecord())]
 			Else If Not emitted.Contains(node.referencedSymbol.overloadKey) Then
 				result :+ "extern " + CType(node.semanticType.elementType, ir) + " " + node.referencedSymbol.overloadKey + "(" + CallableCParameterList(node.semanticType, ir) + ");~n"
 				emitted.Insert(node.referencedSymbol.overloadKey, node)
@@ -3471,11 +3493,11 @@ Type TCompilerGenericCUnitEmitter
 			If specializationStatic Then
 				' The specialization declaration emitted above is authoritative.
 			Else If Not node.referencedSymbol Or Not node.referencedSymbol.overloadKey.length Then
-				diagnostics :+ ["BMXC3048 ordinary Global dependency '" + node.valueText + "' has no stable linkage identity"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3048", TBccMessages.GenericOrdinaryGlobalDependencyStableLinkageIdentity(node.valueText))]
 			Else If Not emitted.Contains(node.referencedSymbol.overloadKey) Then
 				Local globalType:String = CValueDeclaration(node.semanticType, node.referencedSymbol.overloadKey, ir)
 				If Not globalType.length Then
-					diagnostics :+ ["BMXC3048 ordinary Global dependency '" + node.valueText + "' has no supported value ABI"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3048", TBccMessages.GenericOrdinaryGlobalDependencySupportedValueAbi(node.valueText))]
 				Else
 					result :+ "extern " + globalType + ";~n"
 					emitted.Insert(node.referencedSymbol.overloadKey, node)
@@ -3486,7 +3508,7 @@ Type TCompilerGenericCUnitEmitter
 			If node.identity = "closure-call" Then
 				Local closureType:TTemplateTypeReference = node.children[0].semanticType
 				If Not TCompilerGenericSpecializationLowerer.SupportedClosureType(closureType, ir) Then
-					diagnostics :+ ["BMXC3076 managed Closure call has no supported retained signature"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3076", TBccMessages.GenericManagedClosureCallSupportedRetainedSignature())]
 				Else
 					Local helperName:String = ClosureCallHelperName(closureType)
 					If Not emitted.Contains(helperName) Then
@@ -3523,7 +3545,7 @@ Type TCompilerGenericCUnitEmitter
 				If helperName.length And Not emitted.Contains(helperName) Then
 					Local returnType:String = CType(node.semanticType, ir)
 					If Not returnType.length Then
-						diagnostics :+ ["BMXC3057 ordinary Interface operation '" + node.valueText + "' has no supported closed return ABI"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3057", TBccMessages.GenericOrdinaryInterfaceOperationSupportedClosedReturnAbi(node.valueText))]
 					Else
 						Local declarationParameters:String
 						Local signatureParameters:String
@@ -3540,7 +3562,7 @@ Type TCompilerGenericCUnitEmitter
 							If node.children[index].kind = TEMPLATE_NODE_CONVERSION And (node.children[index].valueText = CONVERSION_VAR_REFERENCE Or node.children[index].valueText = CONVERSION_POINTER_TO_VAR_REFERENCE) Then passingMode = PARAMETER_PASS_VAR
 							Local argumentType:String = CValueDeclaration(node.children[index].semanticType, "", ir, passingMode)
 							If Not argumentType.length Then
-								diagnostics :+ ["BMXC3057 ordinary Interface operation '" + node.valueText + "' argument " + index + " has no supported closed ABI type"]
+								diagnostics :+ [TCompilerDiagnostic.Create("BMXC3057", TBccMessages.GenericOrdinaryInterfaceOperationArgumentSupportedClosedAbiType(node.valueText, index))]
 								supportedArguments = False
 								Exit
 							End If
@@ -3565,13 +3587,13 @@ Type TCompilerGenericCUnitEmitter
 				End If
 			Else If node.children[0].kind = TEMPLATE_NODE_BLOCK And node.children[0].valueText = "ordinary-routine-signature" Then
 				If Not node.referencedSymbol Or Not node.referencedSymbol.overloadKey.length Then
-					diagnostics :+ ["BMXC3048 ordinary routine dependency '" + node.valueText + "' has no stable linkage identity"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3048", TBccMessages.GenericOrdinaryRoutineDependencyStableLinkageIdentity(node.valueText))]
 				Else If Not emitted.Contains(node.referencedSymbol.overloadKey) Then
 					Local signature:TGenericTemplateNode = node.children[0]
 					If signature.identity.length Then
 						Local nativeDeclaration:String = TCompilerNativeDeclaration.Declaration(signature.identity)
 						If Not nativeDeclaration.length Then
-							diagnostics :+ ["BMXC3048 native routine dependency '" + node.valueText + "' has no valid retained C declaration"]
+							diagnostics :+ [TCompilerDiagnostic.Create("BMXC3048", TBccMessages.GenericNativeRoutineDependencyValidRetainedCDeclaration(node.valueText))]
 						Else If Not signature.identity.Trim().EndsWith("!") Then
 							result :+ nativeDeclaration + ";~n"
 						End If
@@ -3579,7 +3601,7 @@ Type TCompilerGenericCUnitEmitter
 					Else
 						Local returnType:String = CType(node.semanticType, ir)
 						If Not returnType.length Then
-							diagnostics :+ ["BMXC3048 ordinary routine dependency '" + node.valueText + "' has no supported return ABI"]
+							diagnostics :+ [TCompilerDiagnostic.Create("BMXC3048", TBccMessages.GenericOrdinaryRoutineDependencySupportedReturnAbi(node.valueText))]
 						Else
 							Local parameters:String
 							If Not signature.children.length Then
@@ -3593,7 +3615,7 @@ Type TCompilerGenericCUnitEmitter
 									If parameter.valueText = "ordinary-struct-receiver" And parameter.semanticType And parameter.semanticType.runtimeKind = TEMPLATE_RUNTIME_STRUCT And parameterType.length Then
 										parameters :+ parameterType + " *"
 									Else If Not parameterType.length Or (Int(parameter.valueText) <> PARAMETER_PASS_VALUE And Int(parameter.valueText) <> PARAMETER_PASS_VAR) Then
-										diagnostics :+ ["BMXC3048 ordinary routine dependency '" + node.valueText + "' parameter " + index + " has no supported value/Var ABI"]
+										diagnostics :+ [TCompilerDiagnostic.Create("BMXC3048", TBccMessages.GenericOrdinaryRoutineDependencyParameterSupportedValueVarAbi(node.valueText, index))]
 										supportedParameters = False
 									Else
 										parameters :+ parameterType
@@ -3624,7 +3646,7 @@ Type TCompilerGenericCUnitEmitter
 					If Not targetMethod Then
 						' TypeOperation supplied the precise diagnostic.
 					Else If Not returnType.length Then
-						diagnostics :+ ["BMXC3027 referenced generic call '" + node.valueText + "' has no supported return ABI"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3027", TBccMessages.GenericReferencedGenericCallSupportedReturnAbi(node.valueText))]
 					Else
 						Local methodOwner:TGenericSpecializationNode = targetMethod.declaringSpecialization
 						If Not methodOwner Then methodOwner = target
@@ -3636,7 +3658,7 @@ Type TCompilerGenericCUnitEmitter
 						For Local index:Int = 0 Until targetMethod.parameters.length
 							Local argumentType:String = CValueDeclaration(targetMethod.parameters[index].semanticType, "", ir, targetMethod.parameters[index].passingMode)
 							If Not argumentType.length Then
-								diagnostics :+ ["BMXC3027 referenced generic call '" + node.valueText + "' argument " + (index + 1) + " has no supported ABI"]
+								diagnostics :+ [TCompilerDiagnostic.Create("BMXC3027", TBccMessages.GenericReferencedGenericCallArgumentSupportedAbi(node.valueText, (index + 1)))]
 								supportedArguments = False
 							Else
 								If parameters.length Then parameters :+ ", "
@@ -3695,9 +3717,9 @@ Type TCompilerGenericCUnitEmitter
 		Next
 	End Function
 
-	Function LocalRoutineIr:TCompilerGenericMethodIr(ownerMethod:TCompilerGenericMethodIr, signature:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function LocalRoutineIr:TCompilerGenericMethodIr(ownerMethod:TCompilerGenericMethodIr, signature:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		If Not ownerMethod Or Not signature Or signature.valueText <> "local-routine-signature" Or Not signature.identity.length Or signature.children.length < 1 Then
-			diagnostics :+ ["BMXC3068 local routine has an invalid canonical helper record"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3068", TBccMessages.GenericLocalRoutineInvalidCanonicalHelperRecord())]
 			Return Null
 		End If
 		Local result:TCompilerGenericMethodIr = New TCompilerGenericMethodIr
@@ -3713,13 +3735,13 @@ Type TCompilerGenericCUnitEmitter
 		If result.source And result.source.line > 0 Then result.coverageName :+ " at line " + result.source.line
 		If result.source And result.source.column > 0 Then result.coverageName :+ " column " + result.source.column
 		If Not TCompilerGenericSpecializationLowerer.SupportedType(result.returnType, ir) Then
-			diagnostics :+ ["BMXC3068 local routine '" + result.name + "' has no supported closed result ABI"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3068", TBccMessages.GenericLocalRoutineSupportedClosedResultAbi(result.name))]
 			Return Null
 		End If
 		For Local index:Int = 0 Until signature.children.length - 1
 			Local parameterNode:TGenericTemplateNode = signature.children[index]
 			If Not parameterNode Or parameterNode.kind <> TEMPLATE_NODE_DECLARATION Or Not parameterNode.valueText.length Then
-				diagnostics :+ ["BMXC3068 local routine '" + result.name + "' has an invalid canonical parameter record"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3068", TBccMessages.GenericLocalRoutineInvalidCanonicalParameterRecord(result.name))]
 				Return Null
 			End If
 			If parameterNode.valueText = "capture:self" Then
@@ -3745,7 +3767,7 @@ Type TCompilerGenericCUnitEmitter
 			parameter.optional = parameterNode.children.length > 0
 			If parameter.optional Then parameter.defaultValue = parameterNode.children[0]
 			If Not TCompilerGenericSpecializationLowerer.SupportedCallableParameter(parameter, ir) Then
-				diagnostics :+ ["BMXC3068 local routine '" + result.name + "' parameter '" + parameter.name + "' has no supported closed value/Var ABI"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3068", TBccMessages.GenericLocalRoutineParameterSupportedClosedValueVarAbi(result.name, parameter.name))]
 				Return Null
 			End If
 			result.parameters :+ [parameter]
@@ -3757,7 +3779,7 @@ Type TCompilerGenericCUnitEmitter
 		CollectDeclaredLocalNames(result.body, localNames)
 		Local capturedName:String = FirstUnknownLocalRoutineName(result.body, localNames)
 		If capturedName.length Then
-			diagnostics :+ ["BMXC3068 local routine '" + result.name + "' captures outer value '" + capturedName + "'; canonical local-routine environments are not yet supported"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3068", TBccMessages.GenericLocalRoutineCapturesOuterValueCanonicalLocalRoutineEnvironments(result.name, capturedName))]
 			Return Null
 		End If
 		Return result
@@ -3846,11 +3868,11 @@ Type TCompilerGenericCUnitEmitter
 		Return TCompilerAbiNamer.Sanitize(ownerName + literalKind + TCompilerStableDigest.Sha256(literal.identity)[..12])
 	End Function
 
-	Function ClosureLiteralIr:TCompilerGenericMethodIr(ownerMethod:TCompilerGenericMethodIr, literal:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function ClosureLiteralIr:TCompilerGenericMethodIr(ownerMethod:TCompilerGenericMethodIr, literal:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		Local managed:Int = literal And literal.semanticType And literal.semanticType.kind = TEMPLATE_TYPE_CLOSURE
 		Local thin:Int = literal And literal.semanticType And literal.semanticType.kind = TEMPLATE_TYPE_CALLABLE
 		If Not literal Or literal.kind <> TEMPLATE_NODE_FUNCTION_LITERAL Or (Not managed And Not thin) Or (literal.children.length <> 2 And literal.children.length <> 3) Then
-			diagnostics :+ ["BMXC1243 generic Function literal has an invalid canonical record"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC1243", TBccMessages.GenericFunctionLiteralInvalidCanonicalRecord())]
 			Return Null
 		End If
 		Local signature:TGenericTemplateNode = literal.children[0]
@@ -3860,15 +3882,15 @@ Type TCompilerGenericCUnitEmitter
 		Local expectedSignature:String = "function-literal-signature"
 		If managed Then expectedSignature = "closure-literal-signature"
 		If Not signature Or signature.kind <> TEMPLATE_NODE_BLOCK Or signature.valueText <> expectedSignature Or (captureBlock And (captureBlock.kind <> TEMPLATE_NODE_BLOCK Or captureBlock.valueText <> "closure-literal-captures")) Or Not literal.children[bodyIndex] Or literal.children[bodyIndex].kind <> TEMPLATE_NODE_BLOCK Then
-			diagnostics :+ ["BMXC1243 generic Function literal has an invalid signature or body"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC1243", TBccMessages.GenericFunctionLiteralInvalidSignatureBody())]
 			Return Null
 		End If
 		If (managed And Not TCompilerGenericSpecializationLowerer.SupportedClosureType(literal.semanticType, ir)) Or (thin And Not TCompilerGenericSpecializationLowerer.SupportedCallableType(literal.semanticType, ir)) Then
-			diagnostics :+ ["BMXC1243 generic Function literal has no supported closed ABI"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC1243", TBccMessages.GenericFunctionLiteralSupportedClosedAbi())]
 			Return Null
 		End If
 		If thin And captureBlock Then
-			diagnostics :+ ["BMXC1240 thin Function literal cannot retain a canonical capture environment"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC1240", TBccMessages.GenericThinFunctionLiteralRetainCanonicalCaptureEnvironment())]
 			Return Null
 		End If
 		Local result:TCompilerGenericMethodIr = New TCompilerGenericMethodIr
@@ -3895,7 +3917,7 @@ Type TCompilerGenericCUnitEmitter
 		result.isClosureInvoke = managed
 		For Local parameterNode:TGenericTemplateNode = EachIn signature.children
 			If Not parameterNode Or parameterNode.kind <> TEMPLATE_NODE_DECLARATION Then
-				diagnostics :+ ["BMXC1243 generic Function literal has an invalid parameter record"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC1243", TBccMessages.GenericFunctionLiteralInvalidParameterRecord())]
 				Return Null
 			End If
 			Local parameter:TGenericTemplateValueParameter = New TGenericTemplateValueParameter
@@ -3904,7 +3926,7 @@ Type TCompilerGenericCUnitEmitter
 			parameter.passingMode = Int(parameterNode.identity)
 			parameter.source = parameterNode.source
 			If Not TCompilerGenericSpecializationLowerer.SupportedCallableParameter(parameter, ir) Then
-				diagnostics :+ ["BMXC1243 generic Function literal parameter '" + parameter.name + "' has no supported closed ABI"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC1243", TBccMessages.GenericFunctionLiteralParameterSupportedClosedAbi(parameter.name))]
 				Return Null
 			End If
 			result.parameters :+ [parameter]
@@ -3913,11 +3935,11 @@ Type TCompilerGenericCUnitEmitter
 		If captureBlock Then
 			For Local captureNode:TGenericTemplateNode = EachIn captureBlock.children
 				If Not captureNode Or captureNode.kind <> TEMPLATE_NODE_DECLARATION Or (captureNode.identity <> "closure-capture-local" And captureNode.identity <> "closure-capture-parameter" And captureNode.identity <> "closure-capture-self" And captureNode.identity <> "closure-capture-bound-receiver") Or Not captureNode.valueText.length Or Not captureNode.semanticType Then
-					diagnostics :+ ["BMXC1243 generic Closure literal has an invalid capture record"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC1243", TBccMessages.GenericClosureLiteralInvalidCaptureRecord())]
 					Return Null
 				End If
 				If captureNode.semanticType.kind = TEMPLATE_TYPE_STATIC_ARRAY Or Not TCompilerGenericSpecializationLowerer.SupportedType(captureNode.semanticType, ir) Then
-					diagnostics :+ ["BMXC1243 generic Closure capture '" + captureNode.valueText + "' has no supported managed-environment ABI"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC1243", TBccMessages.GenericClosureCaptureSupportedManagedEnvironmentAbi(captureNode.valueText))]
 					Return Null
 				End If
 				Local capture:TCompilerGenericClosureCaptureIr = New TCompilerGenericClosureCaptureIr
@@ -3936,7 +3958,7 @@ Type TCompilerGenericCUnitEmitter
 			Next
 		End If
 		If (ContainsTemplateSelf(result.body, "self") Or ContainsImplicitSelfMember(result.body)) And Not capturesSelf Then
-			If thin Then diagnostics :+ ["BMXC1240 thin Function literal cannot capture Self"] Else diagnostics :+ ["BMXC1243 generic Closure literal uses Self without a canonical capture record"]
+			If thin Then diagnostics :+ [TCompilerDiagnostic.Create("BMXC1240", TBccMessages.GenericThinFunctionLiteralCaptureSelf())] Else diagnostics :+ [TCompilerDiagnostic.Create("BMXC1243", TBccMessages.GenericClosureLiteralSelfCaptureRecordMissing())]
 			Return Null
 		End If
 		Local localNames:TMap = New TMap
@@ -3949,7 +3971,7 @@ Type TCompilerGenericCUnitEmitter
 		Next
 		Local capturedName:String = FirstUnknownLocalRoutineName(result.body, localNames)
 		If capturedName.length Then
-			If thin Then diagnostics :+ ["BMXC1240 thin Function literal refers to outer value '" + capturedName + "'"] Else diagnostics :+ ["BMXC1243 generic Closure literal refers to outer value '" + capturedName + "' without a canonical capture record"]
+			If thin Then diagnostics :+ [TCompilerDiagnostic.Create("BMXC1240", TBccMessages.GenericThinFunctionLiteralRefersOuterValue(capturedName))] Else diagnostics :+ [TCompilerDiagnostic.Create("BMXC1243", TBccMessages.GenericClosureLiteralOuterValueCaptureRecordMissing(capturedName))]
 			Return Null
 		End If
 		Return result
@@ -3977,7 +3999,7 @@ Type TCompilerGenericCUnitEmitter
 		Return ""
 	End Function
 
-	Function BuildClosureEnvironment:TCompilerGenericClosureEnvironmentIr(ownerMethod:TCompilerGenericMethodIr, routines:TCompilerGenericMethodIr[], ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function BuildClosureEnvironment:TCompilerGenericClosureEnvironmentIr(ownerMethod:TCompilerGenericMethodIr, routines:TCompilerGenericMethodIr[], ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		If Not ownerMethod Then Return Null
 		Local result:TCompilerGenericClosureEnvironmentIr = ownerMethod.closureEnvironment
 		If result Then
@@ -4022,7 +4044,7 @@ Type TCompilerGenericCUnitEmitter
 		Next
 		If needsParent Then
 			If Not ownerMethod.incomingClosureEnvironment Then
-				diagnostics :+ ["BMXC1243 nested generic Closure capture has no enclosing specialization environment"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC1243", TBccMessages.GenericNestedGenericClosureCaptureEnclosingSpecializationEnvironment())]
 				Return Null
 			End If
 			If Not result Then
@@ -4217,17 +4239,17 @@ Type TCompilerGenericCUnitEmitter
 		Return Null
 	End Function
 
-	Function EmitBoundMethodReceiverSupport:String(ownerMethod:TCompilerGenericMethodIr, literal:TGenericTemplateNode, routine:TCompilerGenericMethodIr, ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function EmitBoundMethodReceiverSupport:String(ownerMethod:TCompilerGenericMethodIr, literal:TGenericTemplateNode, routine:TCompilerGenericMethodIr, ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		Local captureNode:TGenericTemplateNode = BoundMethodReceiverCaptureNode(literal)
 		If Not captureNode Then Return ""
 		Local environment:TCompilerGenericClosureEnvironmentIr = ClosureEnvironmentForCaptures(ownerMethod, routine.closureCaptures)
 		If Not environment Then
-			diagnostics :+ ["BMXC1243 computed Method receiver has no specialization-owned closure environment"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC1243", TBccMessages.GenericComputedMethodReceiverSpecializationOwnedClosureEnvironment())]
 			Return ""
 		End If
 		Local boundCapture:TCompilerGenericClosureCaptureIr = TCompilerGenericClosureCaptureIr(environment.capturesByName.ValueForKey(captureNode.valueText.ToLower()))
 		If Not boundCapture Then
-			diagnostics :+ ["BMXC1243 computed Method receiver has no canonical closure field"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC1243", TBccMessages.GenericComputedMethodReceiverCanonicalClosureField())]
 			Return ""
 		End If
 		Local result:String = "static BBClosure *" + routine.abiName + "_bind(" + CValueDeclaration(boundCapture.semanticType, "receiver", ir) + ", struct " + environment.abiName + "_obj *source) {~n"
@@ -4244,7 +4266,7 @@ Type TCompilerGenericCUnitEmitter
 		Return result
 	End Function
 
-	Function EmitClosureLiteralSupport:String(ownerMethod:TCompilerGenericMethodIr, body:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function EmitClosureLiteralSupport:String(ownerMethod:TCompilerGenericMethodIr, body:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		Local literals:TGenericTemplateNode[]
 		Local literalParents:TMap = New TMap
 		CollectClosureLiteralHierarchy(body, Null, New TMap, literals, literalParents)
@@ -4377,20 +4399,20 @@ Type TCompilerGenericCUnitEmitter
 		Return "bmx_routine_global_" + node.identity["routine-global:".length..]
 	End Function
 
-	Function EmitRoutineGlobalStorage:String(node:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var, seen:TMap)
+	Function EmitRoutineGlobalStorage:String(node:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var, seen:TMap)
 		If Not node Then Return ""
 		Local result:String
 		If node.kind = TEMPLATE_NODE_DECLARATION And IsRoutineGlobal(node) And Not seen.Contains(node.identity) Then
 			seen.Insert(node.identity, node)
 			Local value:TTemplateTypeReference = node.semanticType
 			If Not TCompilerGenericSpecializationLowerer.SupportedType(value, ir) And Not TCompilerGenericSpecializationLowerer.SupportedStaticArrayType(value, ir) Then
-				diagnostics :+ ["BMXC3049 generic routine Global '" + node.valueText + "' has no supported closed value ABI"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3049", TBccMessages.GenericRoutineGlobalValueAbiUnsupported(node.valueText))]
 				Return ""
 			End If
 			Local managedType:TTemplateTypeReference = value
 			If value.kind = TEMPLATE_TYPE_STATIC_ARRAY Then managedType = value.elementType
 			If EmbeddedTarget(ir) And (ManagedReferenceType(managedType, ir) Or EmbeddedGenericStructValueType(managedType, ir)) Then
-				diagnostics :+ ["BMXC3049 managed generic routine Global '" + node.valueText + "' requires persistent roots on the embedded target"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3049", TBccMessages.GenericEmbeddedRoutineGlobalRequiresPersistentRoots(node.valueText))]
 				Return ""
 			End If
 			result = "static " + CStorageDeclaration(value, RoutineGlobalStorageName(node), ir)
@@ -4403,13 +4425,13 @@ Type TCompilerGenericCUnitEmitter
 		Return result
 	End Function
 
-	Function EmitRoutineGlobalInitialization:String(node:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:String[] Var, locals:TMap, indent:String)
+	Function EmitRoutineGlobalInitialization:String(node:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:TCompilerDiagnostic[] Var, locals:TMap, indent:String)
 		Local name:String = RoutineGlobalStorageName(node)
 		Local stepIndent:String = indent + "    "
 		Local initialization:String
 		If node.semanticType.kind = TEMPLATE_TYPE_STATIC_ARRAY Then
 			If node.children.length Then
-				diagnostics :+ ["BMXC3049 generic StaticArray Global '" + node.valueText + "' cannot have an aggregate initializer"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3049", TBccMessages.GenericRoutineGlobalStaticArrayInitializerUnsupported(node.valueText))]
 				Return ""
 			End If
 			initialization = EmitGenericStaticArrayInitialization(node.semanticType, name, ir, stepIndent)
@@ -4423,7 +4445,7 @@ Type TCompilerGenericCUnitEmitter
 		Return indent + "static int " + guard + ";~n" + indent + "if (!" + guard + ") {~n" + stepIndent + guard + " = 1;~n" + initialization + indent + "}~n"
 	End Function
 
-	Function EmitLocalRoutineSupport:String(ownerMethod:TCompilerGenericMethodIr, body:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function EmitLocalRoutineSupport:String(ownerMethod:TCompilerGenericMethodIr, body:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		Local signatures:TGenericTemplateNode[]
 		CollectLocalRoutineSignatures(body, New TMap, signatures)
 		Local routines:TCompilerGenericMethodIr[] = New TCompilerGenericMethodIr[signatures.length]
@@ -4471,10 +4493,10 @@ Type TCompilerGenericCUnitEmitter
 		Return result + EmitClosureLiteralSupport(ownerMethod, body, ir, diagnostics)
 	End Function
 
-	Function MethodPointerDeclaration:String(irMethod:TCompilerGenericMethodIr, ownerName:String, ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function MethodPointerDeclaration:String(irMethod:TCompilerGenericMethodIr, ownerName:String, ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		Local cReturnType:String = CType(irMethod.returnType, ir)
 		If Not cReturnType.length Then
-			diagnostics :+ ["BMXC3021 method '" + irMethod.name + "' has no C ABI type"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3021", TBccMessages.GenericMethodCAbiType(irMethod.name))]
 			cReturnType = "void"
 		End If
 		Local parameters:String
@@ -4488,8 +4510,17 @@ Type TCompilerGenericCUnitEmitter
 	End Function
 
 	Function EmitImplementationUnit:String(ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var, declarationText:String = "")
+		Local structured:TCompilerDiagnostic[]
+		Local result:String = EmitImplementationUnit(ir, structured, declarationText)
+		For Local diagnostic:TCompilerDiagnostic = EachIn structured
+			diagnostics :+ [diagnostic.code + " " + diagnostic.message]
+		Next
+		Return result
+	End Function
+
+	Function EmitImplementationUnit:String(ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var, declarationText:String = "")
 		If Not ir Or Not ir.specialization Then
-			diagnostics :+ ["BMXC3020 typed generic specialization IR is required for implementation emission"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3020", TBccMessages.GenericTypedGenericSpecializationIrRequiredImplementationEmission())]
 			Return ""
 		End If
 		ResetGenericCoverage(ir)
@@ -4696,7 +4727,7 @@ Type TCompilerGenericCUnitEmitter
 		Return result.ToString()
 	End Function
 
-	Function EmitEmbeddedTypeImplementationUnit:String(ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var, declarationText:String = "")
+	Function EmitEmbeddedTypeImplementationUnit:String(ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var, declarationText:String = "")
 		Local abiName:String = ir.specialization.readableAbiName
 		Local result:TStringBuilder = New TStringBuilder(8192)
 		result.Append(UnitPreamble(ir, True))
@@ -4835,7 +4866,7 @@ Type TCompilerGenericCUnitEmitter
 						Else If requirement.interfaceMethodKind = TEMPLATE_INTERFACE_METHOD_DEFAULT Then
 							result.Append("    (BMXEmbeddedMethod)" + requirement.abiName + ",~n")
 						Else
-							diagnostics :+ ["BMXC3017 generic Embedded Type '" + ir.specialization.artifact.identity.qualifiedName + "' has no implementation for Interface method '" + requirement.name + "'"]
+							diagnostics :+ [TCompilerDiagnostic.Create("BMXC3017", TBccMessages.GenericEmbeddedTypeImplementationInterfaceMethod(ir.specialization.artifact.identity.qualifiedName, requirement.name))]
 							result.Append("    0,~n")
 						End If
 					Next
@@ -4858,7 +4889,7 @@ Type TCompilerGenericCUnitEmitter
 					If implementation Then
 						result.Append("static const BMXEmbeddedMethod " + interfaceMethods + "[1] = { (BMXEmbeddedMethod)" + implementation.abiName + " };~n")
 					Else
-						diagnostics :+ ["BMXC3017 generic Embedded Type '" + ir.specialization.artifact.identity.qualifiedName + "' does not implement ICloseable.Close"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3017", TBccMessages.GenericEmbeddedTypeNotImplementIcloseableClose(ir.specialization.artifact.identity.qualifiedName))]
 					End If
 					Continue
 				End If
@@ -4887,7 +4918,7 @@ Type TCompilerGenericCUnitEmitter
 					Else If slot.interfaceMethodKind = TEMPLATE_INTERFACE_METHOD_DEFAULT And slot.linkageName.length Then
 						result.Append("    (BMXEmbeddedMethod)" + slot.linkageName + ",~n")
 					Else
-						diagnostics :+ ["BMXC3017 generic Embedded Type '" + ir.specialization.artifact.identity.qualifiedName + "' has no implementation for ordinary Interface method '" + slot.name + "'"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3017", TBccMessages.GenericEmbeddedTypeImplementationOrdinaryInterfaceMethod(ir.specialization.artifact.identity.qualifiedName, slot.name))]
 						result.Append("    0,~n")
 					End If
 				Next
@@ -5100,7 +5131,7 @@ Type TCompilerGenericCUnitEmitter
 		Return result
 	End Function
 
-	Function EmitTypeConstructorHelper:String(ir:TCompilerGenericSpecializationIr, constructor:TCompilerGenericMethodIr, diagnostics:String[] Var)
+	Function EmitTypeConstructorHelper:String(ir:TCompilerGenericSpecializationIr, constructor:TCompilerGenericMethodIr, diagnostics:TCompilerDiagnostic[] Var)
 		Local abiName:String = ir.specialization.readableAbiName
 		Local allocator:String = "bbObjectAtomicNew"
 		If HasManagedFields(ir) Then allocator = "bbObjectNew"
@@ -5115,7 +5146,7 @@ Type TCompilerGenericCUnitEmitter
 		Return result
 	End Function
 
-	Function EmitTypeConstructorInitializer:String(ir:TCompilerGenericSpecializationIr, constructor:TCompilerGenericMethodIr, diagnostics:String[] Var)
+	Function EmitTypeConstructorInitializer:String(ir:TCompilerGenericSpecializationIr, constructor:TCompilerGenericMethodIr, diagnostics:TCompilerDiagnostic[] Var)
 		Local abiName:String = ir.specialization.readableAbiName
 		Local result:String = EmitGenericGdbLineDirective(constructor.source, ir, "") + "void " + constructor.abiName + "_init(struct " + abiName + "_obj *self" + TypeConstructorParameters(constructor, ir, True) + ") {~n"
 		For Local parameter:TGenericTemplateValueParameter = EachIn constructor.parameters
@@ -5141,9 +5172,9 @@ Type TCompilerGenericCUnitEmitter
 		Return result
 	End Function
 
-	Function EmitTypeConstructorBody:String(body:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, constructor:TCompilerGenericMethodIr, diagnostics:String[] Var)
+	Function EmitTypeConstructorBody:String(body:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, constructor:TCompilerGenericMethodIr, diagnostics:TCompilerDiagnostic[] Var)
 		If Not body Or body.kind <> TEMPLATE_NODE_BLOCK Then
-			diagnostics :+ ["BMXC3023 generic Type constructor body is not a bound template block"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3023", TBccMessages.GenericTypeConstructorBodyNotBoundTemplateBlock())]
 			Return ""
 		End If
 		Local filtered:TGenericTemplateNode = New TGenericTemplateNode
@@ -5158,7 +5189,7 @@ Type TCompilerGenericCUnitEmitter
 		Return EmitBody(filtered, ir, constructor, diagnostics)
 	End Function
 
-	Function EmitRoutineImplementationUnit:String(ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var, declarationText:String = "")
+	Function EmitRoutineImplementationUnit:String(ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var, declarationText:String = "")
 		Local result:TStringBuilder = New TStringBuilder(4096)
 		result.Append(UnitPreamble(ir))
 		Local emittedRuntimeTypes:TMap = New TMap
@@ -5472,7 +5503,7 @@ Type TCompilerGenericCUnitEmitter
 		Return "loop_" + TCompilerAbiNamer.Sanitize(identity)
 	End Function
 
-	Function CollectGenericIteratorInterfaces(node:TGenericSpecializationNode, ownerIr:TCompilerGenericSpecializationIr, interfaces:TGenericSpecializationNode[] Var, seen:TMap, hasClose:Int Var, diagnostics:String[] Var)
+	Function CollectGenericIteratorInterfaces(node:TGenericSpecializationNode, ownerIr:TCompilerGenericSpecializationIr, interfaces:TGenericSpecializationNode[] Var, seen:TMap, hasClose:Int Var, diagnostics:TCompilerDiagnostic[] Var)
 		If Not node Or seen.Contains(node.key.CanonicalName()) Then Return
 		Local interfaceIr:TCompilerGenericSpecializationIr = TCompilerGenericSpecializationLowerer.Lower(node, diagnostics)
 		If Not interfaceIr Or Not interfaceIr.isInterface Then Return
@@ -5486,10 +5517,10 @@ Type TCompilerGenericCUnitEmitter
 		interfaces :+ [node]
 	End Function
 
-	Function EmitGenericIteratorRoutineImplementation:String(ir:TCompilerGenericSpecializationIr, routine:TCompilerGenericMethodIr, routineParameters:String, diagnostics:String[] Var, factoryPrefix:String = "")
+	Function EmitGenericIteratorRoutineImplementation:String(ir:TCompilerGenericSpecializationIr, routine:TCompilerGenericMethodIr, routineParameters:String, diagnostics:TCompilerDiagnostic[] Var, factoryPrefix:String = "")
 		Local iteratorInterface:TGenericSpecializationNode = TCompilerGenericSpecializationLowerer.ReferencedSpecialization(routine.returnType, ir)
 		If Not iteratorInterface Or iteratorInterface.artifact.typeDeclarationKind <> GENERIC_TYPE_DECLARATION_INTERFACE Then
-			diagnostics :+ ["BMXC3085 generic yielding routine requires a closed generic iterator Interface return type"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3085", TBccMessages.GenericYieldingRoutineRequiresClosedGenericIteratorInterfaceReturnType())]
 			Return ""
 		End If
 		Local iteratorMethods:TCompilerGenericMethodIr[] = TCompilerGenericSpecializationLowerer.EffectiveInterfaceMethods(iteratorInterface, ir, diagnostics)
@@ -5498,12 +5529,12 @@ Type TCompilerGenericCUnitEmitter
 			If requirement.name.ToLower() = "current" Then currentMethod = requirement
 		Next
 		If Not currentMethod Or Not currentMethod.returnType Then
-			diagnostics :+ ["BMXC3085 generic iterator Interface has no Current value contract"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3085", TBccMessages.GenericIteratorInterfaceCurrentValueContract())]
 			Return ""
 		End If
 		For Local parameter:TGenericTemplateValueParameter = EachIn routine.parameters
 			If parameter.passingMode = PARAMETER_PASS_VAR Then
-				diagnostics :+ ["BMXC3085 generic yielding routines cannot retain Var parameters"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3085", TBccMessages.GenericYieldingRoutinesRetainVarParameters())]
 				Return ""
 			End If
 		Next
@@ -5797,11 +5828,11 @@ Type TCompilerGenericCUnitEmitter
 		Return ir.routine.abiName + "_dynamic_adapter_" + dispatcher.identityDigest[..16]
 	End Function
 
-	Function EmitDynamicImplementationRegistrations:String(ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function EmitDynamicImplementationRegistrations:String(ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		If Not ir Or Not ir.routine Or Not ir.dynamicDispatchers.length Then Return ""
 		Local ownerAbi:String = RoutineReceiverOwnerAbiName(ir)
 		If Not ownerAbi.length Or Not ir.routine.receiverType Then
-			diagnostics :+ ["BMXC3084 generic method implementation '" + ir.specialization.artifact.identity.StableName() + "' has no stable runtime class identity"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3084", TBccMessages.GenericMethodImplementationStableRuntimeClassIdentity(ir.specialization.artifact.identity.StableName()))]
 			Return ""
 		End If
 		Local result:TStringBuilder = New TStringBuilder(2048)
@@ -5816,7 +5847,7 @@ Type TCompilerGenericCUnitEmitter
 		For Local dispatcher:TGenericSpecializationNode = EachIn ir.dynamicDispatchers
 			Local dispatcherIr:TCompilerGenericSpecializationIr = TCompilerGenericSpecializationLowerer.Lower(dispatcher, diagnostics)
 			If Not dispatcherIr Or Not dispatcherIr.routine Or Not DynamicMethodDispatcher(dispatcherIr) Then
-				diagnostics :+ ["BMXC3085 generic method implementation registration has no closed dispatcher ABI"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3085", TBccMessages.GenericMethodImplementationRegistrationClosedDispatcherAbi())]
 				Continue
 			End If
 			Local callbackName:String = DynamicDispatcherCallbackName(dispatcherIr)
@@ -5849,9 +5880,9 @@ Type TCompilerGenericCUnitEmitter
 		Return result.ToString()
 	End Function
 
-	Function EmitMethodDispatcher:String(ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function EmitMethodDispatcher:String(ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		If Not ir Or Not ir.routine Or (Not ir.dispatcherImplementations.length And Not ir.routine.body) Then
-			diagnostics :+ ["BMXC3083 generic method dispatcher has no concrete implementation target"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3083", TBccMessages.GenericMethodDispatcherConcreteImplementationTarget())]
 			Return ""
 		End If
 		Local result:TStringBuilder = New TStringBuilder(2048)
@@ -5909,7 +5940,7 @@ Type TCompilerGenericCUnitEmitter
 			Local targetRoutine:TCompilerGenericMethodIr = targetIr.routine
 			Local ownerAbi:String = RoutineReceiverOwnerAbiName(targetIr)
 			If Not ownerAbi.length Then
-				diagnostics :+ ["BMXC3084 generic method implementation '" + target.artifact.identity.StableName() + "' has no stable runtime class identity"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3084", TBccMessages.GenericMethodImplementationStableRuntimeClassIdentity(target.artifact.identity.StableName()))]
 				Continue
 			End If
 			result.Append("        if (clas == (BBClass *)&" + ownerAbi + ") { ")
@@ -5997,7 +6028,7 @@ Type TCompilerGenericCUnitEmitter
 		Return result
 	End Function
 
-	Function EmitRoutineOwnerDeclaration:String(ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function EmitRoutineOwnerDeclaration:String(ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		If Not ir Or Not ir.routine Or Not ir.routine.receiverType Or ir.routine.receiverType.runtimeKind = TEMPLATE_RUNTIME_NONE Then Return ""
 		' A quoted application source owns its ordinary Type layout in the sibling
 		' generated runtime header already included by UnitPreamble. Re-emitting the
@@ -6018,7 +6049,7 @@ Type TCompilerGenericCUnitEmitter
 			Local fieldType:TTemplateTypeReference = TTemplateTypeSubstitution.Apply(ownerField.semanticType, ir.specialization.key.containingTypeArguments, ir.specialization.key.typeArguments)
 			Local cFieldType:String = CType(fieldType, ir)
 			If Not cFieldType.length Then
-				diagnostics :+ ["BMXC3065 generic method owner field '" + ownerField.name + "' has no supported canonical ABI"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3065", TBccMessages.GenericMethodOwnerFieldSupportedCanonicalAbi(ownerField.name))]
 				Continue
 			End If
 			Local fieldLinkageName:String = ownerField.linkageName
@@ -6028,7 +6059,7 @@ Type TCompilerGenericCUnitEmitter
 		Return result + "};~n#endif~n"
 	End Function
 
-	Function EmitOrdinaryRuntimeTypeDeclarations:String(node:TGenericTemplateNode, emitted:TMap, diagnostics:String[] Var, ir:TCompilerGenericSpecializationIr = Null)
+	Function EmitOrdinaryRuntimeTypeDeclarations:String(node:TGenericTemplateNode, emitted:TMap, diagnostics:TCompilerDiagnostic[] Var, ir:TCompilerGenericSpecializationIr = Null)
 		If Not node Then Return ""
 		Local result:String = EmitOrdinaryRuntimeTypeDeclaration(node.semanticType, emitted, diagnostics, ir)
 		If node.kind = TEMPLATE_NODE_NEW Then result :+ EmitOrdinaryObjectNewDeclaration(node, emitted, diagnostics, ir)
@@ -6038,7 +6069,7 @@ Type TCompilerGenericCUnitEmitter
 		Return result
 	End Function
 
-	Function EmitOrdinaryObjectNewDeclaration:String(node:TGenericTemplateNode, emitted:TMap, diagnostics:String[] Var, ir:TCompilerGenericSpecializationIr = Null)
+	Function EmitOrdinaryObjectNewDeclaration:String(node:TGenericTemplateNode, emitted:TMap, diagnostics:TCompilerDiagnostic[] Var, ir:TCompilerGenericSpecializationIr = Null)
 		If Not node Or Not node.semanticType Or node.semanticType.runtimeKind <> TEMPLATE_RUNTIME_CLASS Or Not node.semanticType.runtimeAbiName.length Then Return ""
 		If Not node.children.length And node.identity <> "ordinary-constructor-signature" Then
 			Local zeroArgumentAbiName:String = "_" + node.semanticType.runtimeAbiName + "_New_ObjectNew"
@@ -6049,7 +6080,7 @@ Type TCompilerGenericCUnitEmitter
 		End If
 		If Not node.referencedSymbol Then Return ""
 		If Not node.referencedSymbol Or Not node.referencedSymbol.overloadKey.length Or TCompilerAbiNamer.Sanitize(node.referencedSymbol.overloadKey) <> node.referencedSymbol.overloadKey Then
-			diagnostics :+ ["BMXC3062 parameterized ordinary Type construction has no stable published allocation ABI"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3062", TBccMessages.GenericParameterizedOrdinaryTypeConstructionStablePublishedAllocationAbi())]
 			Return ""
 		End If
 		Local key:String = "object-new:" + node.referencedSymbol.overloadKey.ToLower()
@@ -6063,7 +6094,7 @@ Type TCompilerGenericCUnitEmitter
 			Local parameter:TGenericTemplateNode = signature.children[index]
 			Local parameterType:String = CValueDeclaration(parameter.semanticType, "", ir, Int(parameter.valueText))
 			If Not parameterType.length Then
-				diagnostics :+ ["BMXC3062 parameterized ordinary Type constructor argument " + index + " has no supported value ABI"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3062", TBccMessages.GenericParameterizedOrdinaryTypeConstructorArgumentSupportedValueAbi(index))]
 				Return ""
 			End If
 			If index Or Not EmbeddedTarget(ir) Then result :+ ", "
@@ -6073,7 +6104,7 @@ Type TCompilerGenericCUnitEmitter
 		Return result + ");~n"
 	End Function
 
-	Function EmitOrdinaryRuntimeTypeDeclarationsForMembers:String(ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function EmitOrdinaryRuntimeTypeDeclarationsForMembers:String(ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		Local emitted:TMap = New TMap
 		Local result:String
 		For Local runtimeInterface:TTemplateTypeReference = EachIn ir.implementedRuntimeInterfaces
@@ -6103,7 +6134,7 @@ Type TCompilerGenericCUnitEmitter
 		Return result
 	End Function
 
-	Function EmitOrdinaryRuntimeSignatureTypeDeclarations:String(value:TTemplateTypeReference, ir:TCompilerGenericSpecializationIr, emitted:TMap, diagnostics:String[] Var)
+	Function EmitOrdinaryRuntimeSignatureTypeDeclarations:String(value:TTemplateTypeReference, ir:TCompilerGenericSpecializationIr, emitted:TMap, diagnostics:TCompilerDiagnostic[] Var)
 		If Not value Then Return ""
 		Local result:String
 		If value.elementType Then result :+ EmitOrdinaryRuntimeSignatureTypeDeclarations(value.elementType, ir, emitted, diagnostics)
@@ -6117,7 +6148,7 @@ Type TCompilerGenericCUnitEmitter
 		Return result + EmitOrdinaryRuntimeTypeDeclaration(value, emitted, diagnostics, ir)
 	End Function
 
-	Function EmitOrdinaryRuntimeTypeDeclaration:String(value:TTemplateTypeReference, emitted:TMap, diagnostics:String[] Var, ir:TCompilerGenericSpecializationIr = Null)
+	Function EmitOrdinaryRuntimeTypeDeclaration:String(value:TTemplateTypeReference, emitted:TMap, diagnostics:TCompilerDiagnostic[] Var, ir:TCompilerGenericSpecializationIr = Null)
 		If Not value Then Return ""
 		Local result:String
 		If value.elementType Then result :+ EmitOrdinaryRuntimeTypeDeclaration(value.elementType, emitted, diagnostics, ir)
@@ -6131,7 +6162,7 @@ Type TCompilerGenericCUnitEmitter
 		' specialization header rather than an ordinary language-linkage symbol.
 		If Not abiName.length And value.arguments.length Then Return result
 		If Not abiName.length Or TCompilerAbiNamer.Sanitize(abiName) <> abiName Then
-			diagnostics :+ ["BMXC3060 ordinary runtime identity for '" + value.CanonicalName() + "' has an unsupported language-linkage name '" + abiName + "'"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3060", TBccMessages.GenericOrdinaryRuntimeIdentityUnsupportedLanguageLinkageName(value.CanonicalName(), abiName))]
 			Return result
 		End If
 		Local key:String = value.runtimeKind + ":" + abiName.ToLower()
@@ -6157,12 +6188,12 @@ Type TCompilerGenericCUnitEmitter
 				' Arrays also retain the defining Enum's runtime descriptor.
 				If Not EmbeddedTarget(ir) Then result :+ "extern BBEnum *" + abiName + "_BBEnum_impl;~n"
 			Default
-				diagnostics :+ ["BMXC3060 ordinary runtime identity for '" + value.CanonicalName() + "' has unknown kind " + value.runtimeKind]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3060", TBccMessages.GenericOrdinaryRuntimeIdentityUnknownKind(value.CanonicalName(), value.runtimeKind))]
 		End Select
 		Return result
 	End Function
 
-	Function EmitStructImplementationUnit:String(ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var, declarationText:String = "")
+	Function EmitStructImplementationUnit:String(ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var, declarationText:String = "")
 		If EmbeddedTarget(ir) Then Return EmitEmbeddedStructImplementationUnit(ir, diagnostics, declarationText)
 		Local abiName:String = ir.specialization.readableAbiName
 		Local result:String = UnitPreamble(ir, True)
@@ -6232,7 +6263,7 @@ Type TCompilerGenericCUnitEmitter
 		Return result
 	End Function
 
-	Function EmitEmbeddedStructImplementationUnit:String(ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var, declarationText:String = "")
+	Function EmitEmbeddedStructImplementationUnit:String(ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var, declarationText:String = "")
 		Local abiName:String = ir.specialization.readableAbiName
 		Local result:String = UnitPreamble(ir, True)
 		If Not declarationText.length Then declarationText = EmitStructDeclarations(ir, diagnostics)
@@ -6378,7 +6409,7 @@ Type TCompilerGenericCUnitEmitter
 		Return result
 	End Function
 
-	Function EmitTypeReflectionSupport:String(ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function EmitTypeReflectionSupport:String(ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		If Not ir Or Not ir.specialization Then Return ""
 		Local abiName:String = ir.specialization.readableAbiName
 		Local result:String
@@ -6493,7 +6524,7 @@ Type TCompilerGenericCUnitEmitter
 		Return constructor.abiName + "_init_ReflectionWrapper"
 	End Function
 
-	Function EmitStructReflectionSupport:String(ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function EmitStructReflectionSupport:String(ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		If Not ir Or Not ir.specialization Then Return ""
 		Local abiName:String = ir.specialization.readableAbiName
 		Local result:String
@@ -6847,7 +6878,7 @@ Type TCompilerGenericCUnitEmitter
 		Return ""
 	End Function
 
-	Function EmitStructConstructorHelper:String(ir:TCompilerGenericSpecializationIr, constructor:TCompilerGenericMethodIr, diagnostics:String[] Var, helperNameOverride:String = "")
+	Function EmitStructConstructorHelper:String(ir:TCompilerGenericSpecializationIr, constructor:TCompilerGenericMethodIr, diagnostics:TCompilerDiagnostic[] Var, helperNameOverride:String = "")
 		If EmbeddedTarget(ir) Then Return EmitEmbeddedStructConstructorHelper(ir, constructor, diagnostics, helperNameOverride)
 		Local abiName:String = ir.specialization.readableAbiName
 		Local helperName:String = abiName + "_New"
@@ -6895,7 +6926,7 @@ Type TCompilerGenericCUnitEmitter
 		Return result
 	End Function
 
-	Function EmitEmbeddedStructConstructorHelper:String(ir:TCompilerGenericSpecializationIr, constructor:TCompilerGenericMethodIr, diagnostics:String[] Var, helperNameOverride:String = "")
+	Function EmitEmbeddedStructConstructorHelper:String(ir:TCompilerGenericSpecializationIr, constructor:TCompilerGenericMethodIr, diagnostics:TCompilerDiagnostic[] Var, helperNameOverride:String = "")
 		Local abiName:String = ir.specialization.readableAbiName
 		Local helperName:String = abiName + "_New"
 		If constructor Then helperName = constructor.abiName
@@ -6925,19 +6956,19 @@ Type TCompilerGenericCUnitEmitter
 		Return result
 	End Function
 
-	Function FieldInitializerValue:String(irField:TCompilerGenericFieldIr, ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function FieldInitializerValue:String(irField:TCompilerGenericFieldIr, ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		If Not irField Or Not irField.initializer Then Return DefaultValue(irField.semanticType, ir)
 		Return EmitExpression(irField.initializer, ir, Null, diagnostics)
 	End Function
 
-	Function EmitStaticFieldDefinitions:String(ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function EmitStaticFieldDefinitions:String(ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		If Not ir Then Return ""
 		Local result:String
 		For Local staticField:TCompilerGenericFieldIr = EachIn ir.staticFields
 			If staticField.declaringSpecialization And staticField.declaringSpecialization <> ir.specialization Then Continue
 			Local declaration:String = CStorageDeclaration(staticField.semanticType, staticField.abiName, ir)
 			If Not declaration.length Then
-				diagnostics :+ ["BMXC3022 generic static member '" + staticField.name + "' has no C ABI storage declaration"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3022", TBccMessages.GenericStaticMemberCAbiStorageDeclaration(staticField.name))]
 				Continue
 			End If
 			Local threadedPrefix:String
@@ -6967,7 +6998,7 @@ Type TCompilerGenericCUnitEmitter
 		Return ir.specialization.readableAbiName + "_thread_initialized"
 	End Function
 
-	Function EmitThreadedStaticInitialization:String(ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var, debugScopeName:String)
+	Function EmitThreadedStaticInitialization:String(ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var, debugScopeName:String)
 		If Not HasThreadedStaticFields(ir) Then Return ""
 		Local result:String
 		If ir.baseSpecialization Then result :+ "void " + ir.baseSpecialization.readableAbiName + "_thread_init(void);~n"
@@ -7013,7 +7044,7 @@ Type TCompilerGenericCUnitEmitter
 		Return result
 	End Function
 
-	Function EmitStaticFieldInitializers:String(ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var, indent:String, threadedOnly:Int = False)
+	Function EmitStaticFieldInitializers:String(ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var, indent:String, threadedOnly:Int = False)
 		If Not ir Then Return ""
 		Local result:String
 		Local temporaries:TMap = New TMap
@@ -7038,9 +7069,9 @@ Type TCompilerGenericCUnitEmitter
 		Return result
 	End Function
 
-	Function EmitConstructorBody:String(body:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, constructor:TCompilerGenericMethodIr, diagnostics:String[] Var)
+	Function EmitConstructorBody:String(body:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, constructor:TCompilerGenericMethodIr, diagnostics:TCompilerDiagnostic[] Var)
 		If Not body Or body.kind <> TEMPLATE_NODE_BLOCK Then
-			diagnostics :+ ["BMXC3023 generic Struct constructor body is not a bound template block"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3023", TBccMessages.GenericStructConstructorBodyNotBoundTemplateBlock())]
 			Return ""
 		End If
 		Local temporaries:TMap = New TMap
@@ -7049,18 +7080,18 @@ Type TCompilerGenericCUnitEmitter
 			If child.kind = TEMPLATE_NODE_CONSTRUCTOR_DELEGATION Then Continue
 			If child.kind = TEMPLATE_NODE_ASSIGNMENT And child.children.length = 2 And child.valueText = "=" Then
 				If child.children[0].kind <> TEMPLATE_NODE_MEMBER Then
-					diagnostics :+ ["BMXC3029 generic Struct constructor assignment target must be a direct field"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3029", TBccMessages.GenericStructConstructorAssignmentTargetBeDirectField())]
 					Continue
 				End If
 				result :+ "    " + EmitConstructorExpression(child.children[0], ir, constructor, diagnostics) + " = " + EmitConstructorExpression(child.children[1], ir, constructor, diagnostics) + ";~n"
 			Else
-				diagnostics :+ ["BMXC3029 generic Struct constructor contains unsupported bound node kind " + child.kind]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3029", TBccMessages.GenericStructConstructorContainsUnsupportedBoundNodeKind(child.kind))]
 			End If
 		Next
 		Return result
 	End Function
 
-	Function EmitConstructorExpression:String(node:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, constructor:TCompilerGenericMethodIr, diagnostics:String[] Var)
+	Function EmitConstructorExpression:String(node:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, constructor:TCompilerGenericMethodIr, diagnostics:TCompilerDiagnostic[] Var)
 		If Not node Then Return "0"
 		If node.kind = TEMPLATE_NODE_NAME Then
 			For Local parameter:TGenericTemplateValueParameter = EachIn constructor.parameters
@@ -7075,16 +7106,16 @@ Type TCompilerGenericCUnitEmitter
 			For Local irField:TCompilerGenericFieldIr = EachIn ir.fields
 				If irField.name.ToLower() = node.valueText.ToLower() Then Return "bmx_value." + irField.abiName
 			Next
-			diagnostics :+ ["BMXC3025 generic Struct constructor refers to unknown field '" + node.valueText + "'"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3025", TBccMessages.GenericStructConstructorRefersUnknownField(node.valueText))]
 			Return "0"
 		End If
 		Return EmitExpression(node, ir, constructor, diagnostics)
 	End Function
 
-	Function EmitStructConstructorCallArgument:String(argument:TGenericTemplateNode, parameter:TGenericTemplateValueParameter, ir:TCompilerGenericSpecializationIr, constructor:TCompilerGenericMethodIr, diagnostics:String[] Var)
+	Function EmitStructConstructorCallArgument:String(argument:TGenericTemplateNode, parameter:TGenericTemplateValueParameter, ir:TCompilerGenericSpecializationIr, constructor:TCompilerGenericMethodIr, diagnostics:TCompilerDiagnostic[] Var)
 		If Not parameter Or parameter.passingMode = PARAMETER_PASS_VALUE Then Return EmitConstructorExpression(argument, ir, constructor, diagnostics)
 		If parameter.passingMode <> PARAMETER_PASS_VAR Then
-			diagnostics :+ ["BMXC3070 generic Struct constructor call parameter has an unknown passing mode"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3070", TBccMessages.GenericStructConstructorCallParameterUnknownPassingMode())]
 			Return "0"
 		End If
 		If argument And argument.kind = TEMPLATE_NODE_CONVERSION And argument.children.length = 1 Then
@@ -7094,7 +7125,7 @@ Type TCompilerGenericCUnitEmitter
 			End If
 			If argument.valueText = CONVERSION_VAR_REFERENCE Then Return "(&(" + EmitConstructorExpression(operand, ir, constructor, diagnostics) + "))"
 		End If
-		diagnostics :+ ["BMXC3070 generic Struct constructor Var argument requires a retained addressable reference conversion"]
+		diagnostics :+ [TCompilerDiagnostic.Create("BMXC3070", TBccMessages.GenericStructConstructorVarArgumentRequiresRetainedAddressableReferenceConversion())]
 		Return "0"
 	End Function
 
@@ -7102,7 +7133,7 @@ Type TCompilerGenericCUnitEmitter
 		Return "bmx_ctor_" + TCompilerAbiNamer.Sanitize(name)
 	End Function
 
-	Function EmitOwnedInterfaceTable:String(ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function EmitOwnedInterfaceTable:String(ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		Local abiName:String = ir.specialization.readableAbiName
 		Local vdefName:String = abiName + "_interface_vdef"
 		Local result:String
@@ -7214,11 +7245,11 @@ Type TCompilerGenericCUnitEmitter
 				If implementation Then
 					result :+ "    { (void (*)(BBOBJECT))" + implementation.abiName + " },~n"
 				Else
-					diagnostics :+ ["BMXC3017 generic Type '" + ir.specialization.artifact.identity.qualifiedName + "' does not implement ICloseable.Close"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3017", TBccMessages.GenericTypeNotImplementIcloseableClose(ir.specialization.artifact.identity.qualifiedName))]
 					result :+ "    { 0 },~n"
 				End If
 			Else
-				diagnostics :+ ["BMXC3017 generic Type runtime Interface table emission is not implemented for '" + runtimeInterface.runtimeAbiName + "'"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3017", TBccMessages.GenericTypeRuntimeInterfaceTableEmissionNotImplemented(runtimeInterface.runtimeAbiName))]
 				result :+ "    { 0 },~n"
 			End If
 		Next
@@ -7227,7 +7258,7 @@ Type TCompilerGenericCUnitEmitter
 		Return result
 	End Function
 
-	Function EmitInterfaceImplementationUnit:String(ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var, declarationText:String = "")
+	Function EmitInterfaceImplementationUnit:String(ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var, declarationText:String = "")
 		If EmbeddedTarget(ir) Then Return EmitEmbeddedInterfaceImplementationUnit(ir, diagnostics, declarationText)
 		Local abiName:String = ir.specialization.readableAbiName
 		Local result:String = UnitPreamble(ir)
@@ -7294,7 +7325,7 @@ Type TCompilerGenericCUnitEmitter
 		Return result
 	End Function
 
-	Function EmitEmbeddedInterfaceImplementationUnit:String(ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var, declarationText:String = "")
+	Function EmitEmbeddedInterfaceImplementationUnit:String(ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var, declarationText:String = "")
 		Local abiName:String = ir.specialization.readableAbiName
 		Local result:String = UnitPreamble(ir)
 		If Not declarationText.length Then declarationText = EmitEmbeddedInterfaceDeclarations(ir, diagnostics)
@@ -7382,7 +7413,7 @@ Type TCompilerGenericCUnitEmitter
 		Return -1
 	End Function
 
-	Function EmitGenericDataSupport:String(ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function EmitGenericDataSupport:String(ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		Local definitions:TGenericTemplateNode[] = GenericDataDefinitions(ir)
 		If Not definitions.length Then Return ""
 		Local itemCount:Int
@@ -7409,7 +7440,7 @@ Type TCompilerGenericCUnitEmitter
 				Local tag:String = GenericDataTypeTag(typeName)
 				Local unionField:String = GenericDataUnionField(typeName)
 				If Not tag.length Or Not unionField.length Then
-					diagnostics :+ ["BMXC3075 generic DefData value type '" + typeName + "' has no runtime representation"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3075", TBccMessages.GenericDefdataValueTypeRuntimeRepresentation(typeName))]
 					Continue
 				End If
 				result :+ "    " + prefix + "_items[" + itemIndex + "].type = (char *)~q" + tag + "~q;~n"
@@ -7570,14 +7601,14 @@ Type TCompilerGenericCUnitEmitter
 		Return "?"
 	End Function
 
-	Function CheckedGenericDebugTypeTag:String(value:TTemplateTypeReference, ir:TCompilerGenericSpecializationIr, variableName:String, diagnostics:String[] Var)
+	Function CheckedGenericDebugTypeTag:String(value:TTemplateTypeReference, ir:TCompilerGenericSpecializationIr, variableName:String, diagnostics:TCompilerDiagnostic[] Var)
 		Local tag:String = GenericDebugTypeTag(value, ir)
 		If tag <> "?" Then Return tag
-		diagnostics :+ ["BMXC2084 Debug variable '" + variableName + "' has no complete typetag in generic specialization '" + ir.specialization.key.CanonicalName() + "'"]
+		diagnostics :+ [TCompilerDiagnostic.Create("BMXC2084", TBccMessages.GenericDebugVariableCompleteTypetagGenericSpecialization(variableName, ir.specialization.key.CanonicalName()))]
 		Return ""
 	End Function
 
-	Function EmitGenericDebugFunctionScope:String(body:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, declarations:TGenericTemplateNode[] Var, indent:String, diagnostics:String[] Var)
+	Function EmitGenericDebugFunctionScope:String(body:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, declarations:TGenericTemplateNode[] Var, indent:String, diagnostics:TCompilerDiagnostic[] Var)
 		If Not ir Or Not ir.specialization Or Not ir.specialization.debugInstrumentation Or Not ownerMethod Then Return ""
 		CollectGenericDebugLocals(body, declarations, New TMap)
 		Local currentDeclarations:TGenericTemplateNode[] = declarations
@@ -7744,9 +7775,9 @@ Type TCompilerGenericCUnitEmitter
 		Return ""
 	End Function
 
-	Function EmitBody:String(body:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:String[] Var)
+	Function EmitBody:String(body:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:TCompilerDiagnostic[] Var)
 		If Not body Or body.kind <> TEMPLATE_NODE_BLOCK Then
-			diagnostics :+ ["BMXC3023 specialization method body is not a bound template block"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3023", TBccMessages.GenericSpecializationMethodBodyNotBoundTemplateBlock())]
 			If VoidType(ownerMethod.returnType) Then Return "    return;~n"
 			Return "    return " + DefaultValue(ownerMethod.returnType, ir) + ";~n"
 		End If
@@ -7777,7 +7808,7 @@ Type TCompilerGenericCUnitEmitter
 				Local fieldExpression:String = ClosureEnvironmentField(environment, capture)
 				locals.Insert(capture.name.ToLower(), fieldExpression)
 				If capture.isSelf Then
-					If Not ownerMethod.receiverType Then diagnostics :+ ["BMXC1243 generic Closure Self capture requires an instance method receiver"] Else result :+ "    " + fieldExpression + " = self;~n"
+					If Not ownerMethod.receiverType Then diagnostics :+ [TCompilerDiagnostic.Create("BMXC1243", TBccMessages.GenericClosureSelfCaptureRequiresInstanceMethodReceiver())] Else result :+ "    " + fieldExpression + " = self;~n"
 				Else If capture.isParameter Then
 					result :+ "    " + fieldExpression + " = " + TCompilerAbiNamer.Sanitize(capture.name) + ";~n"
 				End If
@@ -7884,9 +7915,9 @@ Type TCompilerGenericCUnitEmitter
 		Return value And value.kind = TEMPLATE_TYPE_BUILTIN And value.symbolName.ToLower() = "void"
 	End Function
 
-	Function EmitSequentialBlock:String(body:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:String[] Var, locals:TMap, indent:String, debugPath:String = "root")
+	Function EmitSequentialBlock:String(body:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:TCompilerDiagnostic[] Var, locals:TMap, indent:String, debugPath:String = "root")
 		If Not body Or body.kind <> TEMPLATE_NODE_BLOCK Then
-			diagnostics :+ ["BMXC3050 generic branch body is not a bound template block"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3050", TBccMessages.GenericBranchBodyNotBoundTemplateBlock())]
 			Return ""
 		End If
 		Local result:String
@@ -7904,7 +7935,7 @@ Type TCompilerGenericCUnitEmitter
 			Select child.kind
 				Case TEMPLATE_NODE_BLOCK
 					If child.valueText <> "local-declarations" And child.valueText <> "conditional-active" Then
-						diagnostics :+ ["BMXC3049 generic sequential body contains an unexpected nested block"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3049", TBccMessages.GenericSequentialBodyUnexpectedNestedBlock())]
 						Continue
 					End If
 					' Multiple declarators share their surrounding lexical scope and
@@ -7919,7 +7950,7 @@ Type TCompilerGenericCUnitEmitter
 					Local localType:String = CType(child.semanticType, ir)
 					Local localKey:String = child.valueText.ToLower()
 					If Not localType.length Or (Not TCompilerGenericSpecializationLowerer.SupportedType(child.semanticType, ir) And Not TCompilerGenericSpecializationLowerer.SupportedStaticArrayType(child.semanticType, ir)) Then
-						diagnostics :+ ["BMXC3049 generic local '" + child.valueText + "' has no supported closed value ABI"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3049", TBccMessages.GenericLocalValueAbiUnsupported(child.valueText))]
 						Continue
 					End If
 					Local activeLocal:String
@@ -7928,7 +7959,7 @@ Type TCompilerGenericCUnitEmitter
 						If Not activeLocal.length Then activeLocal = ownerMethod.iteratorStateExpression + "->" + GenericIteratorLocalFieldName(child)
 						If child.semanticType.kind = TEMPLATE_TYPE_STATIC_ARRAY Then
 							If child.children.length Then
-								diagnostics :+ ["BMXC3049 generic StaticArray local '" + child.valueText + "' cannot have an aggregate initializer"]
+								diagnostics :+ [TCompilerDiagnostic.Create("BMXC3049", TBccMessages.GenericLocalStaticArrayInitializerUnsupported(child.valueText))]
 								Continue
 							End If
 							result :+ EmitGenericStaticArrayInitialization(child.semanticType, activeLocal, ir, indent)
@@ -7962,13 +7993,13 @@ Type TCompilerGenericCUnitEmitter
 						Continue
 					End If
 					If locals.Contains(localKey) Then
-						diagnostics :+ ["BMXC3049 generic local '" + child.valueText + "' is declared more than once in one specialization scope"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3049", TBccMessages.GenericDuplicateLocal(child.valueText))]
 						Continue
 					End If
 					Local localName:String = GenericLocalName(child, ir)
 					If child.semanticType.kind = TEMPLATE_TYPE_STATIC_ARRAY Then
 						If child.children.length Then
-							diagnostics :+ ["BMXC3049 generic StaticArray local '" + child.valueText + "' cannot have an aggregate initializer"]
+							diagnostics :+ [TCompilerDiagnostic.Create("BMXC3049", TBccMessages.GenericLocalStaticArrayInitializerUnsupported(child.valueText))]
 							Continue
 						End If
 						If Not ir.specialization.debugInstrumentation Then result :+ indent + CStorageDeclaration(child.semanticType, localName, ir) + " = {0};~n"
@@ -7998,28 +8029,28 @@ Type TCompilerGenericCUnitEmitter
 					locals.Insert(localKey, localName)
 				Case TEMPLATE_NODE_ASSIGNMENT
 					If child.children.length <> 2 Then
-						diagnostics :+ ["BMXC3049 generic sequential assignment must contain one target and one value"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3049", TBccMessages.GenericSequentialAssignmentRequiresTargetAndValue())]
 						Continue
 					End If
 					Local assignmentOperator:String = CAssignmentOperator(child.valueText)
 					If Not assignmentOperator.length Then
-						diagnostics :+ ["BMXC3049 generic sequential assignment operator '" + child.valueText + "' has no C lowering"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3049", TBccMessages.GenericSequentialAssignmentHasNoCLowering(child.valueText))]
 						Continue
 					End If
 					If child.valueText = ":+" And child.children[0].semanticType And child.children[1].semanticType And child.children[0].semanticType.kind = TEMPLATE_TYPE_ARRAY And child.children[1].semanticType.kind = TEMPLATE_TYPE_ARRAY Then
 						Local targetType:TTemplateTypeReference = child.children[0].semanticType
 						Local valueType:TTemplateTypeReference = child.children[1].semanticType
 						If targetType.rank <> 1 Or targetType.CanonicalName() <> valueType.CanonicalName() Or Not TCompilerGenericSpecializationLowerer.SupportedManagedArrayType(targetType, ir) Then
-							diagnostics :+ ["BMXC3049 generic Array compound assignment requires matching closed one-dimensional managed Array operands"]
+							diagnostics :+ [TCompilerDiagnostic.Create("BMXC3049", TBccMessages.GenericArrayCompoundAssignmentOperandsIncompatible())]
 							Continue
 						End If
 						If Not StableArrayCompoundTarget(child.children[0]) Then
-							diagnostics :+ ["BMXC3049 generic Array compound assignment currently requires a stable Local, field, or Self field target"]
+							diagnostics :+ [TCompilerDiagnostic.Create("BMXC3049", TBccMessages.GenericArrayCompoundAssignmentTargetUnsupported())]
 							Continue
 						End If
 						Local elementEncoding:String = ArrayElementEncoding(targetType.elementType, ir)
 						If Not elementEncoding.length Then
-							diagnostics :+ ["BMXC3049 generic Array compound assignment element type has no runtime encoding"]
+							diagnostics :+ [TCompilerDiagnostic.Create("BMXC3049", TBccMessages.GenericArrayCompoundAssignmentElementEncodingMissing())]
 							Continue
 						End If
 						Local targetExpression:String = EmitExpression(child.children[0], ir, ownerMethod, diagnostics, locals)
@@ -8032,13 +8063,13 @@ Type TCompilerGenericCUnitEmitter
 						Continue
 					End If
 					If child.valueText <> "=" And (Not ScalarNumericType(child.children[0].semanticType) Or Not ScalarNumericType(child.children[1].semanticType)) Then
-						diagnostics :+ ["BMXC3049 generic compound assignment operator '" + child.valueText + "' requires closed scalar numeric operands"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3049", TBccMessages.GenericCompoundAssignmentRequiresNumericOperands(child.valueText))]
 						Continue
 					End If
 					result :+ indent + EmitExpression(child.children[0], ir, ownerMethod, diagnostics, locals) + " " + assignmentOperator + " " + EmitExpression(child.children[1], ir, ownerMethod, diagnostics, locals) + ";~n"
 				Case TEMPLATE_NODE_EXPRESSION_STATEMENT
 					If child.children.length <> 1 Then
-						diagnostics :+ ["BMXC3065 generic expression statement requires one retained expression"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3065", TBccMessages.GenericExpressionStatementRequiresRetainedExpression())]
 						Continue
 					End If
 					result :+ indent + "(void)" + EmitExpression(child.children[0], ir, ownerMethod, diagnostics, locals) + ";~n"
@@ -8102,7 +8133,7 @@ Type TCompilerGenericCUnitEmitter
 					End If
 				Case TEMPLATE_NODE_THROW
 					If child.children.length <> 1 Or Not ManagedReferenceType(child.children[0].semanticType, ir) Then
-						diagnostics :+ ["BMXC3066 generic Throw requires one closed managed object expression"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3066", TBccMessages.GenericThrowRequiresClosedManagedObjectExpression())]
 						Continue
 					End If
 					If EmbeddedTarget(ir) Then
@@ -8119,7 +8150,7 @@ Type TCompilerGenericCUnitEmitter
 					End If
 				Case TEMPLATE_NODE_YIELD
 					If Not ownerMethod.isIteratorRoutine Or child.children.length < 1 Or child.children.length > 2 Then
-						diagnostics :+ ["BMXC3085 generic Yield reached ordinary specialization emission"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3085", TBccMessages.GenericYieldReachedOrdinarySpecializationEmission())]
 						Continue
 					End If
 					result :+ indent + ownerMethod.iteratorStateExpression + "->current = " + EmitExpression(child.children[0], ir, ownerMethod, diagnostics, locals) + ";~n"
@@ -8136,7 +8167,7 @@ Type TCompilerGenericCUnitEmitter
 					result :+ indent + "bmx_iterator_resume_" + child.valueText + ": ;~n"
 				Case TEMPLATE_NODE_ASSERT
 					If child.children.length < 1 Or child.children.length > 2 Or Not TruthTypeSupported(child.children[0].semanticType, ir) Then
-						diagnostics :+ ["BMXC3067 generic Assert requires a closed truth-compatible condition and optional String message"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3067", TBccMessages.GenericAssertRequiresClosedTruthCompatibleConditionOptionalStringMessage())]
 						Continue
 					End If
 					If ir.specialization.configuration.buildMode.ToLower() = "debug" Then
@@ -8148,7 +8179,7 @@ Type TCompilerGenericCUnitEmitter
 						End If
 						If child.children.length = 2 Then
 							If Not child.children[1].semanticType Or child.children[1].semanticType.kind <> TEMPLATE_TYPE_BUILTIN Or child.children[1].semanticType.symbolName.ToLower() <> "string" Then
-								diagnostics :+ ["BMXC3067 generic Assert message requires a closed String expression"]
+								diagnostics :+ [TCompilerDiagnostic.Create("BMXC3067", TBccMessages.GenericAssertMessageRequiresClosedStringExpression())]
 								Continue
 							End If
 							assertMessage = EmitExpression(child.children[1], ir, ownerMethod, diagnostics, locals)
@@ -8159,7 +8190,7 @@ Type TCompilerGenericCUnitEmitter
 					End If
 				Case TEMPLATE_NODE_RELEASE
 					If child.children.length <> 1 Or Not ScalarIntegralType(child.children[0].semanticType) Or (child.children[0].kind <> TEMPLATE_NODE_NAME And child.children[0].kind <> TEMPLATE_NODE_MEMBER And child.children[0].kind <> TEMPLATE_NODE_ARRAY_ELEMENT) Then
-						diagnostics :+ ["BMXC3077 generic Release requires one retained addressable integer expression"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3077", TBccMessages.GenericReleaseRequiresRetainedAddressableIntegerExpression())]
 						Continue
 					End If
 					result :+ indent + "bbHandleRelease((size_t)(" + EmitExpression(child.children[0], ir, ownerMethod, diagnostics, locals) + "));~n"
@@ -8177,22 +8208,22 @@ Type TCompilerGenericCUnitEmitter
 					result :+ EmitTemplateDataStatement(child, ir, ownerMethod, diagnostics, locals, indent)
 				Case TEMPLATE_NODE_LOOP_CONTROL
 					If child.valueText <> "exit" And child.valueText <> "continue" Then
-						diagnostics :+ ["BMXC3053 generic loop control kind '" + child.valueText + "' is unsupported"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3053", TBccMessages.GenericLoopControlKindUnsupported(child.valueText))]
 					Else If Not child.identity.length Then
-						diagnostics :+ ["BMXC3053 generic " + child.valueText + " has no canonical loop target"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3053", TBccMessages.GenericCanonicalLoopTarget(child.valueText))]
 					Else
 						If child.children.length = 1 Then result :+ EmitTemplateCleanupEdges(child.children[0], ir, ownerMethod, diagnostics, locals, indent)
 						result :+ indent + "goto " + LoopControlLabel(child.identity, child.valueText) + ";~n"
 					End If
 				Default
-					diagnostics :+ ["BMXC3024 specialization method contains unsupported bound node kind " + child.kind]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3024", TBccMessages.GenericSpecializationMethodContainsUnsupportedBoundNodeKind(child.kind))]
 			End Select
 			childIndex :+ 1
 		Next
 		Return result
 	End Function
 
-	Function EmitTemplateDataStatement:String(node:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:String[] Var, locals:TMap, indent:String)
+	Function EmitTemplateDataStatement:String(node:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:TCompilerDiagnostic[] Var, locals:TMap, indent:String)
 		If Not node Then Return ""
 		Local prefix:String = ir.specialization.readableAbiName + "_data"
 		Select node.identity
@@ -8201,7 +8232,7 @@ Type TCompilerGenericCUnitEmitter
 			Case "restore"
 				Local itemIndex:Int = GenericDataDefinitionIndex(ir, node.valueText)
 				If itemIndex < 0 Then
-					diagnostics :+ ["BMXC3075 generic RestoreData target is outside its canonical specialization data section"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3075", TBccMessages.GenericRestoredataTargetOutsideCanonicalSpecializationDataSection())]
 					Return ""
 				End If
 				Return indent + prefix + "_ensure();~n" + indent + prefix + "_offset = &" + prefix + "_items[" + itemIndex + "];~n"
@@ -8209,12 +8240,12 @@ Type TCompilerGenericCUnitEmitter
 				Local result:String = indent + prefix + "_ensure();~n"
 				For Local target:TGenericTemplateNode = EachIn node.children
 					If Not target Or target.kind <> TEMPLATE_NODE_BLOCK Or target.children.length <> 1 Then
-						diagnostics :+ ["BMXC3075 generic ReadData target has an invalid canonical record"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3075", TBccMessages.GenericReaddataTargetInvalidCanonicalRecord())]
 						Continue
 					End If
 					Local conversionName:String = TemplateDataReadConversion(Int(target.valueText))
 					If Not conversionName.length Then
-						diagnostics :+ ["BMXC3075 generic ReadData target has an unsupported conversion"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3075", TBccMessages.GenericReaddataTargetUnsupportedConversion())]
 						Continue
 					End If
 					result :+ indent + "if ((BBSIZET)(" + prefix + "_offset - " + prefix + "_items) >= " + prefix + "_count) brl_blitz_OutOfDataError();~n"
@@ -8222,7 +8253,7 @@ Type TCompilerGenericCUnitEmitter
 				Next
 				Return result
 		End Select
-		diagnostics :+ ["BMXC3075 generic Data node has unknown operation '" + node.identity + "'"]
+		diagnostics :+ [TCompilerDiagnostic.Create("BMXC3075", TBccMessages.GenericDataNodeUnknownOperation(node.identity))]
 		Return ""
 	End Function
 
@@ -8429,9 +8460,9 @@ Type TCompilerGenericCUnitEmitter
 		Return hash
 	End Function
 
-	Function EmitTemplateCleanupEdges:String(edges:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:String[] Var, locals:TMap, indent:String)
+	Function EmitTemplateCleanupEdges:String(edges:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:TCompilerDiagnostic[] Var, locals:TMap, indent:String)
 		If Not edges Or edges.kind <> TEMPLATE_NODE_BLOCK Or edges.valueText <> "cleanup-edges" Then
-			diagnostics :+ ["BMXC3072 generic cleanup transfer has no canonical cleanup-edge record"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3072", TBccMessages.GenericCleanupTransferCanonicalCleanupEdgeRecord())]
 			Return ""
 		End If
 		Local result:String
@@ -8457,7 +8488,7 @@ Type TCompilerGenericCUnitEmitter
 				If retainedIteratorCleanup Then closeableName = ownerMethod.iteratorStateExpression + "->loop_" + TCompilerAbiNamer.Sanitize(cleanupStep.identity) + "_closeable"
 				result :+ EmitGenericIteratorCleanup(closeableName, ir, indent, retainedIteratorCleanup)
 			Else
-				diagnostics :+ ["BMXC3072 generic cleanup transfer contains an unsupported cleanup record"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3072", TBccMessages.GenericCleanupTransferContainsUnsupportedCleanupRecord())]
 			End If
 		Next
 		Return result
@@ -8468,7 +8499,7 @@ Type TCompilerGenericCUnitEmitter
 		Return SourceIdentity(cleanupStep).Trim()
 	End Function
 
-	Function EmitGenericIteratorCloseCleanupEdges:String(edges:TGenericTemplateNode, index:Int, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:String[] Var, locals:TMap, indent:String)
+	Function EmitGenericIteratorCloseCleanupEdges:String(edges:TGenericTemplateNode, index:Int, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:TCompilerDiagnostic[] Var, locals:TMap, indent:String)
 		If Not edges Or edges.kind <> TEMPLATE_NODE_BLOCK Or edges.valueText <> "cleanup-edges" Then Return ""
 		While index < edges.children.length
 			Local candidate:TGenericTemplateNode = edges.children[index]
@@ -8514,7 +8545,7 @@ Type TCompilerGenericCUnitEmitter
 		Return result + indent + "}~n"
 	End Function
 
-	Function EmitGenericIteratorOwnedCleanup:String(cleanups:TGenericTemplateNode[], ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:String[] Var, locals:TMap, indent:String)
+	Function EmitGenericIteratorOwnedCleanup:String(cleanups:TGenericTemplateNode[], ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:TCompilerDiagnostic[] Var, locals:TMap, indent:String)
 		Local result:String
 		For Local index:Int = cleanups.length - 1 To 0 Step -1
 			Local cleanup:TGenericTemplateNode = cleanups[index]
@@ -8568,9 +8599,9 @@ Type TCompilerGenericCUnitEmitter
 		Return result
 	End Function
 
-	Function EmitTemplateTryFinally:String(node:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:String[] Var, locals:TMap, indent:String)
+	Function EmitTemplateTryFinally:String(node:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:TCompilerDiagnostic[] Var, locals:TMap, indent:String)
 		If Not node Or Not node.children.length Then
-			diagnostics :+ ["BMXC3072 generic Try requires a protected body"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3072", TBccMessages.GenericTryRequiresProtectedBody())]
 			Return ""
 		End If
 		Local catches:TGenericTemplateNode[]
@@ -8584,16 +8615,16 @@ Type TCompilerGenericCUnitEmitter
 		' Catch routing introduced the explicit wrapper record in format 21.
 		If node.valueText = "finally" And Not finallyBody And node.children.length = 2 Then finallyBody = node.children[1]
 		If GenericNodeContainsYield(finallyBody) Then
-			diagnostics :+ ["BMXC1252 Yield inside Finally is not supported; Yield from the protected Try or Catch body instead"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC1252", TBccMessages.IrLoweringYieldInsideFinallyUnsupported())]
 			Return ""
 		End If
 		If node.valueText = "catch" Then Return EmitTemplateTryCatch(node.children[0], catches, ir, ownerMethod, diagnostics, locals, indent, SourceIdentity(node), node)
 		If node.valueText <> "finally" And node.valueText <> "catch-finally" Then
-			diagnostics :+ ["BMXC3072 generic Try has unknown routing identity '" + node.valueText + "'"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3072", TBccMessages.GenericTryUnknownRoutingIdentity(node.valueText))]
 			Return ""
 		End If
 		If Not finallyBody Then
-			diagnostics :+ ["BMXC3072 generic Try/Finally has no Finally body record"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3072", TBccMessages.GenericTryFinallyFinallyBodyRecord())]
 			Return ""
 		End If
 		If ownerMethod And ownerMethod.isIteratorRoutine And GenericTryRetained(node) Then Return EmitGenericIteratorTryFinally(node, catches, finallyBody, ir, ownerMethod, diagnostics, locals, indent)
@@ -8641,9 +8672,9 @@ Type TCompilerGenericCUnitEmitter
 		Return result + indent + "}~n"
 	End Function
 
-	Function EmitTemplateTryCatch:String(body:TGenericTemplateNode, catches:TGenericTemplateNode[], ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:String[] Var, locals:TMap, indent:String, identity:String, tryNode:TGenericTemplateNode = Null)
+	Function EmitTemplateTryCatch:String(body:TGenericTemplateNode, catches:TGenericTemplateNode[], ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:TCompilerDiagnostic[] Var, locals:TMap, indent:String, identity:String, tryNode:TGenericTemplateNode = Null)
 		If Not body Or Not catches.length Then
-			diagnostics :+ ["BMXC3072 generic Try/Catch requires a protected body and Catch clauses"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3072", TBccMessages.GenericTryCatchRequiresProtectedBodyCatchClauses())]
 			Return ""
 		End If
 		If ownerMethod And ownerMethod.isIteratorRoutine And tryNode And GenericTryRetained(tryNode) Then Return EmitGenericIteratorTryCatch(body, catches, ir, ownerMethod, diagnostics, locals, indent, identity, tryNode)
@@ -8682,7 +8713,7 @@ Type TCompilerGenericCUnitEmitter
 		For Local index:Int = 0 Until catches.length
 			Local catchNode:TGenericTemplateNode = catches[index]
 			If Not catchNode Or catchNode.children.length <> 2 Or catchNode.children[0].kind <> TEMPLATE_NODE_DECLARATION Then
-				diagnostics :+ ["BMXC3072 generic Catch clause has an invalid canonical record"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3072", TBccMessages.GenericCatchClauseInvalidCanonicalRecord())]
 				Continue
 			End If
 			Local declaration:TGenericTemplateNode = catchNode.children[0]
@@ -8714,7 +8745,7 @@ Type TCompilerGenericCUnitEmitter
 		Return result + indent + "}~n"
 	End Function
 
-	Function EmitGenericIteratorTryFinally:String(node:TGenericTemplateNode, catches:TGenericTemplateNode[], finallyBody:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:String[] Var, locals:TMap, indent:String)
+	Function EmitGenericIteratorTryFinally:String(node:TGenericTemplateNode, catches:TGenericTemplateNode[], finallyBody:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:TCompilerDiagnostic[] Var, locals:TMap, indent:String)
 		Local prefix:String = GenericIteratorTryPrefix(node)
 		Local stateExpression:String = ownerMethod.iteratorStateExpression + "->state"
 		Local exceptionExpression:String = ownerMethod.iteratorStateExpression + "->" + prefix + "_exception"
@@ -8755,7 +8786,7 @@ Type TCompilerGenericCUnitEmitter
 		Return result + indent + "}~n"
 	End Function
 
-	Function EmitGenericIteratorTryCatch:String(body:TGenericTemplateNode, catches:TGenericTemplateNode[], ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:String[] Var, locals:TMap, indent:String, identity:String, tryNode:TGenericTemplateNode)
+	Function EmitGenericIteratorTryCatch:String(body:TGenericTemplateNode, catches:TGenericTemplateNode[], ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:TCompilerDiagnostic[] Var, locals:TMap, indent:String, identity:String, tryNode:TGenericTemplateNode)
 		Local stateExpression:String = ownerMethod.iteratorStateExpression + "->state"
 		Local exceptionName:String = "bmx_try_" + TCompilerAbiNamer.Sanitize(identity) + "_exception"
 		Local result:String = indent + GenericIteratorTryCatchEntryLabel(tryNode) + ": ;~n"
@@ -8801,7 +8832,7 @@ Type TCompilerGenericCUnitEmitter
 		Return result + indent + "}~n"
 	End Function
 
-	Function TemplateCatchCondition:String(value:TTemplateTypeReference, exceptionName:String, ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function TemplateCatchCondition:String(value:TTemplateTypeReference, exceptionName:String, ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		If Not value Then Return "0"
 		If EmbeddedTarget(ir) Then
 			If value.kind = TEMPLATE_TYPE_BUILTIN Then
@@ -8816,7 +8847,7 @@ Type TCompilerGenericCUnitEmitter
 				If picoReferenced.artifact.typeDeclarationKind = GENERIC_TYPE_DECLARATION_INTERFACE Then Return exceptionName + ".kind == BMX_EMBEDDED_EXCEPTION_OBJECT && bmx_embedded_interface_cast(" + exceptionName + ".value, &" + picoReferenced.readableAbiName + "_ifc) != &bmx_embedded_null_object"
 				If picoReferenced.artifact.typeDeclarationKind = GENERIC_TYPE_DECLARATION_CLASS Then Return exceptionName + ".kind == BMX_EMBEDDED_EXCEPTION_OBJECT && bmx_embedded_object_cast(" + exceptionName + ".value, &" + picoReferenced.readableAbiName + "_type) != &bmx_embedded_null_object"
 			End If
-			diagnostics :+ ["BMXC3072 Embedded generic Catch type '" + value.CanonicalName() + "' has no published compact runtime descriptor"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3072", TBccMessages.GenericEmbeddedGenericCatchTypePublishedCompactRuntimeDescriptor(value.CanonicalName()))]
 			Return "0"
 		End If
 		If value.kind = TEMPLATE_TYPE_BUILTIN Then
@@ -8835,16 +8866,16 @@ Type TCompilerGenericCUnitEmitter
 			If value.runtimeKind = TEMPLATE_RUNTIME_INTERFACE Then Return "bbInterfaceDowncast((BBObject *)" + exceptionName + ", (BBInterface *)&" + value.runtimeAbiName + "_ifc) != &bbNullObject"
 			If value.runtimeKind = TEMPLATE_RUNTIME_CLASS Then Return "bbObjectDowncast((BBOBJECT)" + exceptionName + ", (BBClass *)&" + value.runtimeAbiName + ") != &bbNullObject"
 		End If
-		diagnostics :+ ["BMXC3072 generic Catch type '" + value.CanonicalName() + "' has no runtime matcher"]
+		diagnostics :+ [TCompilerDiagnostic.Create("BMXC3072", TBccMessages.GenericCatchTypeRuntimeMatcher(value.CanonicalName()))]
 		Return "0"
 	End Function
 
-	Function EmitTemplateUsingCleanup:String(resources:TGenericTemplateNode[], ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:String[] Var, locals:TMap, indent:String, clearResources:Int = False)
+	Function EmitTemplateUsingCleanup:String(resources:TGenericTemplateNode[], ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:TCompilerDiagnostic[] Var, locals:TMap, indent:String, clearResources:Int = False)
 		Local result:String
 		For Local index:Int = resources.length - 1 To 0 Step -1
 			Local resource:TGenericTemplateNode = resources[index]
 			If Not resource Or resource.kind <> TEMPLATE_NODE_BLOCK Or resource.valueText <> "using-resource" Or resource.children.length <> 2 Then
-				diagnostics :+ ["BMXC3073 generic Using cleanup contains an invalid resource record"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3073", TBccMessages.GenericUsingCleanupContainsInvalidResourceRecord())]
 				Continue
 			End If
 			Local declaration:TGenericTemplateNode = resource.children[0]
@@ -8882,9 +8913,9 @@ Type TCompilerGenericCUnitEmitter
 		Return result
 	End Function
 
-	Function EmitTemplateUsing:String(node:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:String[] Var, locals:TMap, indent:String)
+	Function EmitTemplateUsing:String(node:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:TCompilerDiagnostic[] Var, locals:TMap, indent:String)
 		If Not node Or node.children.length < 2 Then
-			diagnostics :+ ["BMXC3073 generic Using requires resource records and a body"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3073", TBccMessages.GenericUsingRequiresResourceRecordsBody())]
 			Return ""
 		End If
 		Local usingLocals:TMap = CloneLocals(locals)
@@ -8895,18 +8926,18 @@ Type TCompilerGenericCUnitEmitter
 		Local failedName:String = usingName + "_failed"
 		Local persistentUsing:Int = ownerMethod.isIteratorRoutine And GenericNodeContainsYield(body)
 		If EmbeddedTarget(ir) And persistentUsing Then
-			diagnostics :+ ["BMXC3073 Embedded generic Using does not yet retain a resource across Yield"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3073", TBccMessages.GenericEmbeddedGenericUsingNotYetRetainResourceAcrossYield())]
 			Return ""
 		End If
 		Local result:String = indent + "{~n"
 		For Local resource:TGenericTemplateNode = EachIn resources
 			If Not resource Or resource.kind <> TEMPLATE_NODE_BLOCK Or resource.valueText <> "using-resource" Or resource.children.length <> 2 Then
-				diagnostics :+ ["BMXC3073 generic Using contains an invalid resource record"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3073", TBccMessages.GenericUsingContainsInvalidResourceRecord())]
 				Continue
 			End If
 			Local declaration:TGenericTemplateNode = resource.children[0]
 			If Not ManagedReferenceType(declaration.semanticType, ir) Then
-				diagnostics :+ ["BMXC3073 generic Using resource '" + declaration.valueText + "' requires a closed managed ICloseable reference"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3073", TBccMessages.GenericUsingResourceRequiresClosedManagedIcloseableReference(declaration.valueText))]
 				Continue
 			End If
 			Local resourceType:String = CType(declaration.semanticType, ir)
@@ -8967,9 +8998,9 @@ Type TCompilerGenericCUnitEmitter
 		Return result + indent + "}~n"
 	End Function
 
-	Function EmitBranch:String(node:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:String[] Var, locals:TMap, indent:String)
+	Function EmitBranch:String(node:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:TCompilerDiagnostic[] Var, locals:TMap, indent:String)
 		If Not node Or node.children.length < 2 Then
-			diagnostics :+ ["BMXC3050 generic If node requires at least one condition and body"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3050", TBccMessages.GenericIfNodeRequiresLeastConditionBody())]
 			Return ""
 		End If
 		Local conditionedChildren:Int = node.children.length
@@ -8977,7 +9008,7 @@ Type TCompilerGenericCUnitEmitter
 		Local result:String
 		For Local index:Int = 0 Until conditionedChildren Step 2
 			If Not TruthTypeSupported(node.children[index].semanticType, ir) Then
-				diagnostics :+ ["BMXC3050 generic If condition requires a closed scalar truth value"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3050", TBccMessages.GenericIfConditionRequiresClosedScalarTruthValue())]
 				Return ""
 			End If
 			If index Then
@@ -8997,7 +9028,7 @@ Type TCompilerGenericCUnitEmitter
 		Return result + "~n"
 	End Function
 
-	Function EmitSelectComparison:String(selectorName:String, selectorType:TTemplateTypeReference, value:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:String[] Var, locals:TMap)
+	Function EmitSelectComparison:String(selectorName:String, selectorType:TTemplateTypeReference, value:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:TCompilerDiagnostic[] Var, locals:TMap)
 		Local valueExpression:String = EmitExpression(value, ir, ownerMethod, diagnostics, locals)
 		If StringTemplateType(selectorType) Then
 			If EmbeddedTarget(ir) Then Return "bmx_embedded_string_equals(" + selectorName + ", " + valueExpression + ") != 0"
@@ -9005,18 +9036,18 @@ Type TCompilerGenericCUnitEmitter
 		End If
 		If ScalarNumericType(selectorType) Or (selectorType And selectorType.kind = TEMPLATE_TYPE_NAMED And selectorType.runtimeKind = TEMPLATE_RUNTIME_ENUM) Then Return selectorName + " == " + valueExpression
 		If ManagedReferenceType(selectorType, ir) Then Return "(BBOBJECT)" + selectorName + " == (BBOBJECT)" + valueExpression
-		diagnostics :+ ["BMXC3071 generic Select selector '" + selectorType.CanonicalName() + "' has no supported closed equality ABI"]
+		diagnostics :+ [TCompilerDiagnostic.Create("BMXC3071", TBccMessages.GenericSelectSelectorSupportedClosedEqualityAbi(selectorType.CanonicalName()))]
 		Return "0"
 	End Function
 
-	Function EmitSelect:String(node:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:String[] Var, locals:TMap, indent:String)
+	Function EmitSelect:String(node:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:TCompilerDiagnostic[] Var, locals:TMap, indent:String)
 		If Not node Or Not node.children.length Or Not node.semanticType Then
-			diagnostics :+ ["BMXC3071 generic Select requires a retained selector and closed selector type"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3071", TBccMessages.GenericSelectRequiresRetainedSelectorClosedSelectorType())]
 			Return ""
 		End If
 		Local selectorType:String = CType(node.semanticType, ir)
 		If Not selectorType.length Then
-			diagnostics :+ ["BMXC3071 generic Select selector has no closed C ABI"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3071", TBccMessages.GenericSelectSelectorClosedCAbi())]
 			Return ""
 		End If
 		Local selectorName:String = "bmx_" + TCompilerAbiNamer.Sanitize(node.identity) + "_value"
@@ -9027,7 +9058,7 @@ Type TCompilerGenericCUnitEmitter
 		For Local index:Int = 1 Until node.children.length
 			Local caseNode:TGenericTemplateNode = node.children[index]
 			If caseNode.kind <> TEMPLATE_NODE_BLOCK Then
-				diagnostics :+ ["BMXC3071 generic Select contains an invalid case record"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3071", TBccMessages.GenericSelectContainsInvalidCaseRecord())]
 				Continue
 			End If
 			If caseNode.valueText = "select-default" Then
@@ -9035,7 +9066,7 @@ Type TCompilerGenericCUnitEmitter
 				Continue
 			End If
 			If caseNode.valueText <> "select-case" Or caseNode.children.length < 2 Then
-				diagnostics :+ ["BMXC3071 generic Select case requires one or more values and a body"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3071", TBccMessages.GenericSelectCaseRequiresValuesBody())]
 				Continue
 			End If
 			If emittedCase Then result :+ " else " Else result :+ indent + "    "
@@ -9087,24 +9118,24 @@ Type TCompilerGenericCUnitEmitter
 		Return result
 	End Function
 
-	Function EmitLoop:String(node:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:String[] Var, locals:TMap, indent:String)
+	Function EmitLoop:String(node:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:TCompilerDiagnostic[] Var, locals:TMap, indent:String)
 		If Not node Then
-			diagnostics :+ ["BMXC3051 generic loop node is missing"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3051", TBccMessages.GenericLoopNodeMissing())]
 			Return ""
 		End If
 		If Not node.identity.length Then
-			diagnostics :+ ["BMXC3053 generic loop has no canonical identity"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3053", TBccMessages.GenericLoopCanonicalIdentity())]
 			Return ""
 		End If
 		Local hasContinue:Int = HasLoopControl(node, node.identity, "continue")
 		Local hasExit:Int = HasLoopControl(node, node.identity, "exit")
 		If node.valueText = "while" Then
 			If node.children.length <> 2 Then
-				diagnostics :+ ["BMXC3051 generic While node requires one condition and body"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3051", TBccMessages.GenericNodeRequiresConditionBody())]
 				Return ""
 			End If
 			If Not TruthTypeSupported(node.children[0].semanticType, ir) Then
-				diagnostics :+ ["BMXC3051 generic While condition requires a closed scalar truth value"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3051", TBccMessages.GenericConditionRequiresClosedScalarTruthValue())]
 				Return ""
 			End If
 			Local bodyLocals:TMap = CloneLocals(locals)
@@ -9118,7 +9149,7 @@ Type TCompilerGenericCUnitEmitter
 		End If
 		If node.valueText = "repeat-forever" Then
 			If node.children.length <> 1 Then
-				diagnostics :+ ["BMXC3051 generic Repeat Forever node requires one body"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3051", TBccMessages.GenericRepeatForeverNodeRequiresBody())]
 				Return ""
 			End If
 			Local bodyLocals:TMap = CloneLocals(locals)
@@ -9132,11 +9163,11 @@ Type TCompilerGenericCUnitEmitter
 		End If
 		If node.valueText = "repeat-until" Then
 			If node.children.length <> 2 Then
-				diagnostics :+ ["BMXC3051 generic Repeat Until node requires one body and condition"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3051", TBccMessages.GenericRepeatUntilNodeRequiresBodyCondition())]
 				Return ""
 			End If
 			If Not TruthTypeSupported(node.children[1].semanticType, ir) Then
-				diagnostics :+ ["BMXC3051 generic Repeat Until condition requires a closed scalar truth value"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3051", TBccMessages.GenericRepeatUntilConditionRequiresClosedScalarTruthValue())]
 				Return ""
 			End If
 			Local bodyLocals:TMap = CloneLocals(locals)
@@ -9150,17 +9181,17 @@ Type TCompilerGenericCUnitEmitter
 		End If
 		If node.valueText = "eachin-string" Then
 			If node.children.length <> 3 Or Not LoopTargetNode(node.children[0]) Then
-				diagnostics :+ ["BMXC3054 generic String EachIn node requires a loop declaration or target, collection, and body"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3054", TBccMessages.GenericStringEachinNodeRequiresLoopDeclarationTargetCollectionBody())]
 				Return ""
 			End If
 			Local targetNode:TGenericTemplateNode = node.children[0]
 			Local collectionNode:TGenericTemplateNode = node.children[1]
 			If Not ScalarNumericType(targetNode.semanticType) Then
-				diagnostics :+ ["BMXC3054 generic String EachIn requires a closed scalar numeric loop variable"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3054", TBccMessages.GenericStringEachinRequiresClosedScalarNumericLoopVariable())]
 				Return ""
 			End If
 			If Not collectionNode.semanticType Or collectionNode.semanticType.kind <> TEMPLATE_TYPE_BUILTIN Or collectionNode.semanticType.symbolName.ToLower() <> "string" Then
-				diagnostics :+ ["BMXC3054 generic String EachIn requires a closed String collection"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3054", TBccMessages.GenericStringEachinRequiresClosedStringCollection())]
 				Return ""
 			End If
 			Local localType:String = CType(targetNode.semanticType, ir)
@@ -9210,17 +9241,17 @@ Type TCompilerGenericCUnitEmitter
 		End If
 		If node.valueText = "eachin-array" Then
 			If node.children.length <> 3 Or Not LoopTargetNode(node.children[0]) Then
-				diagnostics :+ ["BMXC3055 generic managed Array EachIn node requires a loop declaration or target, collection, and body"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3055", TBccMessages.GenericManagedArrayEachinNodeRequiresLoopDeclarationTargetCollection())]
 				Return ""
 			End If
 			Local targetNode:TGenericTemplateNode = node.children[0]
 			Local collectionNode:TGenericTemplateNode = node.children[1]
 			If Not TCompilerGenericSpecializationLowerer.SupportedManagedArrayType(collectionNode.semanticType, ir) Then
-				diagnostics :+ ["BMXC3055 generic managed Array EachIn requires a closed supported element ABI"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3055", TBccMessages.GenericManagedArrayEachinRequiresClosedSupportedElementAbi())]
 				Return ""
 			End If
 			If Not targetNode.semanticType Or Not TCompilerGenericSpecializationLowerer.SupportedType(targetNode.semanticType, ir) Then
-				diagnostics :+ ["BMXC3055 generic managed Array EachIn target has no closed supported ABI"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3055", TBccMessages.GenericManagedArrayEachinTargetClosedSupportedAbi())]
 				Return ""
 			End If
 			Local elementType:String = CType(collectionNode.semanticType.elementType, ir)
@@ -9271,7 +9302,7 @@ Type TCompilerGenericCUnitEmitter
 				If targetNode.semanticType.kind = TEMPLATE_TYPE_BUILTIN And targetNode.semanticType.symbolName.ToLower() = "object" And (collectionNode.semanticType.elementType.kind = TEMPLATE_TYPE_ARRAY Or ManagedReferenceType(collectionNode.semanticType.elementType, ir)) Then
 					convertedElement = "((BBOBJECT)" + elementName + ")"
 				Else
-					diagnostics :+ ["BMXC3055 generic managed Array EachIn cannot adapt element '" + collectionNode.semanticType.elementType.CanonicalName() + "' to target '" + targetNode.semanticType.CanonicalName() + "'"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3055", TBccMessages.GenericManagedArrayEachinAdaptElementTarget(collectionNode.semanticType.elementType.CanonicalName(), targetNode.semanticType.CanonicalName()))]
 					Return ""
 				End If
 			End If
@@ -9291,19 +9322,19 @@ Type TCompilerGenericCUnitEmitter
 		End If
 		If node.valueText = "eachin-static-array" Then
 			If node.children.length <> 3 Or Not LoopTargetNode(node.children[0]) Then
-				diagnostics :+ ["BMXC3056 generic StaticArray EachIn node requires a loop declaration or target, collection, and body"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3056", TBccMessages.GenericStaticarrayEachinNodeRequiresLoopDeclarationTargetCollectionBody())]
 				Return ""
 			End If
 			Local targetNode:TGenericTemplateNode = node.children[0]
 			Local collectionNode:TGenericTemplateNode = node.children[1]
 			If Not TCompilerGenericSpecializationLowerer.SupportedStaticArrayType(collectionNode.semanticType, ir) Then
-				diagnostics :+ ["BMXC3056 generic StaticArray EachIn requires a positive fixed extent and closed supported element ABI"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3056", TBccMessages.GenericStaticarrayEachinRequiresPositiveFixedExtentClosedSupportedElement())]
 				Return ""
 			End If
 			Local numericStaticConversion:Int = ScalarNumericType(collectionNode.semanticType.elementType) And ScalarNumericType(targetNode.semanticType)
 			Local exactStaticConversion:Int = targetNode.semanticType And targetNode.semanticType.CanonicalName() = collectionNode.semanticType.elementType.CanonicalName()
 			If Not numericStaticConversion And Not exactStaticConversion Then
-				diagnostics :+ ["BMXC3056 generic StaticArray EachIn requires an exact element target or numeric conversion"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3056", TBccMessages.GenericStaticarrayEachinRequiresExactElementTargetNumericConversion())]
 				Return ""
 			End If
 			Local elementType:String = CType(collectionNode.semanticType.elementType, ir)
@@ -9354,7 +9385,7 @@ Type TCompilerGenericCUnitEmitter
 		End If
 		If node.valueText = "eachin-iterable" Or node.valueText = "eachin-iterator" Then
 			If node.children.length <> 7 Or Not LoopTargetNode(node.children[0]) Then
-				diagnostics :+ ["BMXC3057 generic Interface EachIn node requires a loop target, collection, iterator type, factory marker, advance/current operations, and body"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3057", TBccMessages.GenericInterfaceEachinNodeRequiresLoopTargetCollectionIteratorType())]
 				Return ""
 			End If
 			Local targetNode:TGenericTemplateNode = node.children[0]
@@ -9376,11 +9407,11 @@ Type TCompilerGenericCUnitEmitter
 				If iteratorType Then iteratorInterface = ImplementedInterfaceForOperation(iteratorType, advanceNode, ir, diagnostics)
 			End If
 			If Not collectionInterface Or Not iteratorInterface Then
-				diagnostics :+ ["BMXC3057 generic IIterable/IIterator EachIn currently requires canonical generic Interface receiver types"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3057", TBccMessages.GenericIiterableIiteratorEachinRequiresCanonicalGenericInterfaceReceiverTypes())]
 				Return ""
 			End If
 			If Not IteratorElementTypeSupported(currentNode.semanticType, ir) Or Not targetNode.semanticType Or targetNode.semanticType.CanonicalName() <> currentNode.semanticType.CanonicalName() Then
-				diagnostics :+ ["BMXC3057 generic IIterable/IIterator EachIn requires an exactly matching closed supported value or managed-reference element target"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3057", TBccMessages.GenericIiterableIiteratorEachinRequiresExactlyMatchingClosedSupportedValue())]
 				Return ""
 			End If
 			Local advanceMethod:TCompilerGenericMethodIr = InterfaceOperation(iteratorInterface, advanceNode, ir, diagnostics)
@@ -9416,7 +9447,7 @@ Type TCompilerGenericCUnitEmitter
 			Local result:String = indent + "{~n"
 			If EmbeddedTarget(ir) Then
 				If persistentEach Then
-					diagnostics :+ ["BMXC3057 Embedded generic Interface EachIn does not yet retain an iterator across Yield"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3057", TBccMessages.GenericEmbeddedGenericInterfaceEachinNotYetRetainIteratorAcross())]
 					Return ""
 				End If
 				result :+ indent + "    BMXEmbeddedObject *" + collectionName + " = (BMXEmbeddedObject *)(" + EmitExpression(collectionNode, ir, ownerMethod, diagnostics, locals) + ");~n"
@@ -9496,7 +9527,7 @@ Type TCompilerGenericCUnitEmitter
 		End If
 		If node.valueText = "eachin-object-enumerator" Then
 			If node.children.length <> 8 Or Not LoopTargetNode(node.children[0]) Then
-				diagnostics :+ ["BMXC3058 generic ObjectEnumerator EachIn node requires a loop target, collection, iterator type, factory, advance/current operations, adaptation, and body"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3058", TBccMessages.GenericObjectenumeratorEachinNodeRequiresLoopTargetCollectionIteratorType())]
 				Return ""
 			End If
 			Local targetNode:TGenericTemplateNode = node.children[0]
@@ -9511,15 +9542,15 @@ Type TCompilerGenericCUnitEmitter
 			Local ordinaryCollection:Int = collectionNode.semanticType And collectionNode.semanticType.runtimeKind = TEMPLATE_RUNTIME_CLASS And collectionNode.semanticType.runtimeAbiName.length > 0
 			Local ordinaryIterator:Int = iteratorTypeNode.semanticType And iteratorTypeNode.semanticType.runtimeKind = TEMPLATE_RUNTIME_CLASS And iteratorTypeNode.semanticType.runtimeAbiName.length > 0
 			If (Not collectionType And Not ordinaryCollection) Or (Not iteratorType And Not ordinaryIterator) Then
-				diagnostics :+ ["BMXC3058 generic ObjectEnumerator EachIn requires canonical generic or published ordinary Type collection and iterator receivers"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3058", TBccMessages.GenericObjectenumeratorEachinRequiresCanonicalGenericPublishedOrdinaryTypeCollection())]
 				Return ""
 			End If
 			If Not IsObjectType(currentNode.semanticType) Then
-				diagnostics :+ ["BMXC3058 generic ObjectEnumerator NextObject operation must retain its Object result"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3058", TBccMessages.GenericObjectenumeratorNextobjectOperationRetainObjectResult())]
 				Return ""
 			End If
 			If Not adaptationNode.semanticType Or Not targetNode.semanticType Or adaptationNode.semanticType.CanonicalName() <> targetNode.semanticType.CanonicalName() Then
-				diagnostics :+ ["BMXC3058 generic ObjectEnumerator adaptation does not match its closed loop-target type"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3058", TBccMessages.GenericObjectenumeratorAdaptationNotMatchClosedLoopTargetType())]
 				Return ""
 			End If
 			Local targetClass:TGenericSpecializationNode
@@ -9529,12 +9560,12 @@ Type TCompilerGenericCUnitEmitter
 			Select adaptationNode.valueText
 				Case "object-direct"
 					If Not IsObjectType(targetNode.semanticType) Then
-						diagnostics :+ ["BMXC3058 generic ObjectEnumerator direct adaptation requires an Object loop target"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3058", TBccMessages.GenericObjectenumeratorDirectAdaptationRequiresObjectLoopTarget())]
 						Return ""
 					End If
 				Case "object-string"
 					If Not StringTemplateType(targetNode.semanticType) Then
-						diagnostics :+ ["BMXC3058 generic ObjectEnumerator String adaptation requires a String loop target"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3058", TBccMessages.GenericObjectenumeratorStringAdaptationRequiresStringLoopTarget())]
 						Return ""
 					End If
 				Case "object-checked-cast"
@@ -9544,12 +9575,12 @@ Type TCompilerGenericCUnitEmitter
 						ordinaryTargetKind = adaptationNode.semanticType.runtimeKind
 						ordinaryTargetAbiName = adaptationNode.semanticType.runtimeAbiName
 						If ordinaryTargetKind = TEMPLATE_RUNTIME_NONE Or Not ordinaryTargetAbiName.length Then
-							diagnostics :+ ["BMXC3058 generic ObjectEnumerator target '" + adaptationNode.semanticType.CanonicalName() + "' has no canonical generic or published ordinary Type/Interface runtime cast identity"]
+							diagnostics :+ [TCompilerDiagnostic.Create("BMXC3058", TBccMessages.GenericObjectenumeratorTargetCanonicalGenericPublishedOrdinaryTypeInterfaceRuntime(adaptationNode.semanticType.CanonicalName()))]
 							Return ""
 						End If
 					End If
 				Default
-					diagnostics :+ ["BMXC3058 generic ObjectEnumerator has unknown adaptation record '" + adaptationNode.valueText + "'"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3058", TBccMessages.GenericObjectenumeratorUnknownAdaptationRecord(adaptationNode.valueText))]
 					Return ""
 			End Select
 			Local factoryMethod:TCompilerGenericMethodIr
@@ -9562,11 +9593,11 @@ Type TCompilerGenericCUnitEmitter
 			End If
 			If (collectionType And Not factoryMethod) Or (iteratorType And (Not advanceMethod Or Not currentMethod)) Then Return ""
 			If ordinaryCollection And factoryNode.runtimeDispatchKind <> TEMPLATE_DISPATCH_ORDINARY_CLASS Then
-				diagnostics :+ ["BMXC3059 ordinary ObjectEnumerator factory operation has no published virtual-slot ordinal"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3059", TBccMessages.GenericOrdinaryObjectenumeratorFactoryOperationPublishedVirtualSlotOrdinal())]
 				Return ""
 			End If
 			If ordinaryIterator And (advanceNode.runtimeDispatchKind <> TEMPLATE_DISPATCH_ORDINARY_CLASS Or currentNode.runtimeDispatchKind <> TEMPLATE_DISPATCH_ORDINARY_CLASS) Then
-				diagnostics :+ ["BMXC3059 ordinary ObjectEnumerator iterator operations have no published virtual-slot ordinals"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3059", TBccMessages.GenericOrdinaryObjectenumeratorIteratorOperationsPublishedVirtualSlotOrdinals())]
 				Return ""
 			End If
 			Local targetName:String
@@ -9596,7 +9627,7 @@ Type TCompilerGenericCUnitEmitter
 			Local collectionCType:String = CType(collectionNode.semanticType, ir)
 			Local iteratorCType:String = CType(iteratorTypeNode.semanticType, ir)
 			If Not collectionCType.length Or Not iteratorCType.length Then
-				diagnostics :+ ["BMXC3059 ordinary ObjectEnumerator receiver has no closed C ABI reference type"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3059", TBccMessages.GenericOrdinaryObjectenumeratorReceiverClosedCAbiReferenceType())]
 				Return ""
 			End If
 			Local factoryExpression:String
@@ -9644,7 +9675,7 @@ Type TCompilerGenericCUnitEmitter
 			Else If ordinaryTargetKind = TEMPLATE_RUNTIME_INTERFACE Then
 				convertedElement = "((BBOBJECT)bbInterfaceDowncast((BBOBJECT)" + elementName + "_object, (BBINTERFACE)&" + ordinaryTargetAbiName + "_ifc))"
 			Else If adaptationNode.valueText = "object-checked-cast"
-				diagnostics :+ ["BMXC3058 generic ObjectEnumerator target '" + adaptationNode.semanticType.CanonicalName() + "' has unknown ordinary runtime cast kind " + ordinaryTargetKind]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3058", TBccMessages.GenericObjectenumeratorTargetUnknownOrdinaryRuntimeCastKind(adaptationNode.semanticType.CanonicalName(), ordinaryTargetKind))]
 				Return ""
 			End If
 			result :+ loopIndent + "    " + targetType + " " + elementName + " = " + convertedElement + ";~n"
@@ -9681,16 +9712,16 @@ Type TCompilerGenericCUnitEmitter
 		End If
 		If node.valueText.StartsWith("for-") Then
 			If node.valueText <> "for-to" And node.valueText <> "for-to-down" And node.valueText <> "for-until" And node.valueText <> "for-until-down" Then
-				diagnostics :+ ["BMXC3052 generic range For has unknown range identity '" + node.valueText + "'"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3052", TBccMessages.GenericRangeUnknownRangeIdentity(node.valueText))]
 				Return ""
 			End If
 			If node.children.length <> 5 Or Not LoopTargetNode(node.children[0]) Then
-				diagnostics :+ ["BMXC3052 generic range For node requires a loop declaration or target, initializer, limit, step, and body"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3052", TBccMessages.GenericRangeNodeRequiresLoopDeclarationTargetInitializerLimitStep())]
 				Return ""
 			End If
 			Local targetNode:TGenericTemplateNode = node.children[0]
 			If Not ScalarNumericType(targetNode.semanticType) Or Not ScalarNumericType(node.children[1].semanticType) Or Not ScalarNumericType(node.children[2].semanticType) Or Not ScalarNumericType(node.children[3].semanticType) Then
-				diagnostics :+ ["BMXC3052 generic range For requires closed scalar numeric variable, initializer, limit, and step types"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3052", TBccMessages.GenericRangeRequiresClosedScalarNumericVariableInitializerLimitStep())]
 				Return ""
 			End If
 			Local localType:String = CType(targetNode.semanticType, ir)
@@ -9723,7 +9754,7 @@ Type TCompilerGenericCUnitEmitter
 			If hasExit Then result :+ indent + LoopControlLabel(node.identity, "exit") + ": ;~n"
 			Return result
 		End If
-		diagnostics :+ ["BMXC3051 generic loop kind '" + node.valueText + "' is unsupported"]
+		diagnostics :+ [TCompilerDiagnostic.Create("BMXC3051", TBccMessages.GenericLoopKindUnsupported(node.valueText))]
 		Return ""
 	End Function
 
@@ -9753,9 +9784,9 @@ Type TCompilerGenericCUnitEmitter
 		Return value.runtimeAbiName
 	End Function
 
-	Function InterfaceOperation:TCompilerGenericMethodIr(interfaceNode:TGenericSpecializationNode, operation:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function InterfaceOperation:TCompilerGenericMethodIr(interfaceNode:TGenericSpecializationNode, operation:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		If Not interfaceNode Or Not operation Or Not operation.referencedSymbol Then
-			diagnostics :+ ["BMXC3057 generic Interface operation has no canonical symbolic identity"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3057", TBccMessages.GenericInterfaceOperationCanonicalSymbolicIdentity())]
 			Return Null
 		End If
 		Local methods:TCompilerGenericMethodIr[] = TCompilerGenericSpecializationLowerer.EffectiveInterfaceMethods(interfaceNode, ir, diagnostics)
@@ -9772,16 +9803,16 @@ Type TCompilerGenericCUnitEmitter
 			Next
 			If Not signatureMatches Then Continue
 			If result Then
-				diagnostics :+ ["BMXC3057 generic Interface operation '" + operation.valueText + "' is ambiguous after specialization"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3057", TBccMessages.GenericInterfaceOperationAmbiguousSpecialization(operation.valueText))]
 				Return Null
 			End If
 			result = candidateMethod
 		Next
-		If Not result Then diagnostics :+ ["BMXC3057 generic Interface operation '" + operation.valueText + "' has no emitted canonical slot"]
+		If Not result Then diagnostics :+ [TCompilerDiagnostic.Create("BMXC3057", TBccMessages.GenericInterfaceOperationEmittedCanonicalSlot(operation.valueText))]
 		Return result
 	End Function
 
-	Function ImplementedInterfaceForOperation:TGenericSpecializationNode(typeNode:TGenericSpecializationNode, operation:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function ImplementedInterfaceForOperation:TGenericSpecializationNode(typeNode:TGenericSpecializationNode, operation:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		If Not typeNode Or Not operation Then Return Null
 		Local result:TGenericSpecializationNode
 		Local current:TGenericSpecializationNode = typeNode
@@ -9789,25 +9820,25 @@ Type TCompilerGenericCUnitEmitter
 			Local typeIr:TCompilerGenericSpecializationIr = TCompilerGenericSpecializationLowerer.Lower(current, diagnostics)
 			If Not typeIr Then Return Null
 			For Local candidate:TGenericSpecializationNode = EachIn typeIr.implementedInterfaces
-				Local candidateDiagnostics:String[]
+				Local candidateDiagnostics:TCompilerDiagnostic[]
 				Local candidateMethod:TCompilerGenericMethodIr = InterfaceOperation(candidate, operation, ir, candidateDiagnostics)
 				If Not candidateMethod Then Continue
 				Local declaringInterface:TGenericSpecializationNode = candidateMethod.declaringSpecialization
 				If Not declaringInterface Then declaringInterface = candidate
 				If result And result.key.CanonicalName() = declaringInterface.key.CanonicalName() Then Continue
 				If result Then
-					diagnostics :+ ["BMXC3057 generic Type EachIn operation '" + operation.valueText + "' is supplied by more than one implemented Interface"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3057", TBccMessages.GenericTypeEachinOperationSuppliedImplementedInterface(operation.valueText))]
 					Return Null
 				End If
 				result = declaringInterface
 			Next
 			current = typeIr.baseSpecialization
 		Wend
-		If Not result Then diagnostics :+ ["BMXC3057 generic Type EachIn operation '" + operation.valueText + "' has no canonical implemented Interface"]
+		If Not result Then diagnostics :+ [TCompilerDiagnostic.Create("BMXC3057", TBccMessages.GenericTypeEachinOperationCanonicalImplementedInterface(operation.valueText))]
 		Return result
 	End Function
 
-	Function EmitInterfaceOperation:String(interfaceNode:TGenericSpecializationNode, operation:TGenericTemplateNode, operationMethod:TCompilerGenericMethodIr, receiver:String, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:String[] Var, locals:TMap)
+	Function EmitInterfaceOperation:String(interfaceNode:TGenericSpecializationNode, operation:TGenericTemplateNode, operationMethod:TCompilerGenericMethodIr, receiver:String, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:TCompilerDiagnostic[] Var, locals:TMap)
 		Local receiverPrefix:String
 		receiver = StabilizeCallReceiver(operation, receiver, receiverPrefix)
 		If EmbeddedTarget(ir) Then
@@ -9824,7 +9855,7 @@ Type TCompilerGenericCUnitEmitter
 		Return WrapStabilizedCall(result + ")", receiverPrefix)
 	End Function
 
-	Function EmitInterfaceCall:String(interfaceNode:TGenericSpecializationNode, operation:TGenericTemplateNode, operationMethod:TCompilerGenericMethodIr, receiver:String, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:String[] Var, locals:TMap)
+	Function EmitInterfaceCall:String(interfaceNode:TGenericSpecializationNode, operation:TGenericTemplateNode, operationMethod:TCompilerGenericMethodIr, receiver:String, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:TCompilerDiagnostic[] Var, locals:TMap)
 		Local receiverPrefix:String
 		receiver = StabilizeCallReceiver(operation, receiver, receiverPrefix)
 		Local result:String = InterfaceCallHelperName(interfaceNode, operationMethod) + "("
@@ -9841,9 +9872,9 @@ Type TCompilerGenericCUnitEmitter
 		Return Null
 	End Function
 
-	Function TypeOperation:TCompilerGenericMethodIr(typeNode:TGenericSpecializationNode, operation:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function TypeOperation:TCompilerGenericMethodIr(typeNode:TGenericSpecializationNode, operation:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		If Not typeNode Or Not operation Or Not operation.referencedSymbol Then
-			diagnostics :+ ["BMXC3058 generic Type operation has no canonical symbolic identity"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3058", TBccMessages.GenericTypeOperationCanonicalSymbolicIdentity())]
 			Return Null
 		End If
 		Local typeIr:TCompilerGenericSpecializationIr = TCompilerGenericSpecializationLowerer.Lower(typeNode, diagnostics)
@@ -9868,12 +9899,12 @@ Type TCompilerGenericCUnitEmitter
 			Next
 			If Not signatureMatches Then Continue
 			If result Then
-				diagnostics :+ ["BMXC3058 generic Type operation '" + operation.valueText + "' is ambiguous after specialization"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3058", TBccMessages.GenericTypeOperationAmbiguousSpecialization(operation.valueText))]
 				Return Null
 			End If
 			result = candidateMethod
 		Next
-		If Not result Then diagnostics :+ ["BMXC3058 generic Type operation '" + operation.valueText + "' has no emitted canonical class slot"]
+		If Not result Then diagnostics :+ [TCompilerDiagnostic.Create("BMXC3058", TBccMessages.GenericTypeOperationEmittedCanonicalClassSlot(operation.valueText))]
 		Return result
 	End Function
 
@@ -9889,7 +9920,7 @@ Type TCompilerGenericCUnitEmitter
 		Return callExpression
 	End Function
 
-	Function EmbeddedGenericMethodSlotIndex:Int(typeNode:TGenericSpecializationNode, genericMethod:TCompilerGenericMethodIr, diagnostics:String[] Var)
+	Function EmbeddedGenericMethodSlotIndex:Int(typeNode:TGenericSpecializationNode, genericMethod:TCompilerGenericMethodIr, diagnostics:TCompilerDiagnostic[] Var)
 		If Not typeNode Or Not genericMethod Then Return -1
 		Local typeIr:TCompilerGenericSpecializationIr = TCompilerGenericSpecializationLowerer.Lower(typeNode, diagnostics)
 		If Not typeIr Then Return -1
@@ -9902,7 +9933,7 @@ Type TCompilerGenericCUnitEmitter
 		Return -1
 	End Function
 
-	Function EmbeddedGenericMethodCount:Int(typeNode:TGenericSpecializationNode, diagnostics:String[] Var)
+	Function EmbeddedGenericMethodCount:Int(typeNode:TGenericSpecializationNode, diagnostics:TCompilerDiagnostic[] Var)
 		If Not typeNode Then Return 0
 		Local typeIr:TCompilerGenericSpecializationIr = TCompilerGenericSpecializationLowerer.Lower(typeNode, diagnostics)
 		If Not typeIr Then Return 0
@@ -9925,7 +9956,7 @@ Type TCompilerGenericCUnitEmitter
 		Return CFunctionPointerDeclaration(genericMethod.returnType, "", parameters, ir)
 	End Function
 
-	Function EmitTypeOperation:String(typeNode:TGenericSpecializationNode, operation:TGenericTemplateNode, operationMethod:TCompilerGenericMethodIr, receiver:String, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:String[] Var, locals:TMap)
+	Function EmitTypeOperation:String(typeNode:TGenericSpecializationNode, operation:TGenericTemplateNode, operationMethod:TCompilerGenericMethodIr, receiver:String, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:TCompilerDiagnostic[] Var, locals:TMap)
 		Local ownerNode:TGenericSpecializationNode = typeNode
 		If operationMethod And operationMethod.declaringSpecialization Then ownerNode = operationMethod.declaringSpecialization
 		Local staticOperation:Int = operation.children.length And operation.children[0].kind = TEMPLATE_NODE_BLOCK And operation.children[0].valueText = "static-type-receiver"
@@ -9944,7 +9975,7 @@ Type TCompilerGenericCUnitEmitter
 			Local methodCount:Int = EmbeddedGenericMethodCount(typeNode, diagnostics)
 			Local pointerType:String = EmbeddedGenericMethodPointerType(operationMethod, ownerNode, ir)
 			If slotIndex < 0 Or Not methodCount Or Not pointerType.length Then
-				diagnostics :+ ["BMXC3058 Embedded generic Type operation '" + operation.valueText + "' has no embedded virtual slot"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3058", TBccMessages.GenericEmbeddedGenericTypeOperationEmbeddedVirtualSlot(operation.valueText))]
 				Return DefaultValue(operation.semanticType, ir)
 			End If
 			Local picoResult:String = "((" + pointerType + ")bmx_embedded_type_methods((void *)" + receiver + ", &" + typeNode.readableAbiName + "_type, " + methodCount + ")[" + slotIndex + "])("
@@ -9966,7 +9997,7 @@ Type TCompilerGenericCUnitEmitter
 		Return WrapStabilizedCall(result + ")", receiverPrefix)
 	End Function
 
-	Function EmitStructOperation:String(structNode:TGenericSpecializationNode, operation:TGenericTemplateNode, operationMethod:TCompilerGenericMethodIr, receiver:String, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:String[] Var, locals:TMap)
+	Function EmitStructOperation:String(structNode:TGenericSpecializationNode, operation:TGenericTemplateNode, operationMethod:TCompilerGenericMethodIr, receiver:String, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:TCompilerDiagnostic[] Var, locals:TMap)
 		If Not structNode Or Not operationMethod Then Return DefaultValue(operation.semanticType, ir)
 		Local result:String = operationMethod.abiName + "("
 		If operationMethod.isStatic Or operationMethod.isTypeFunction Then
@@ -9985,15 +10016,15 @@ Type TCompilerGenericCUnitEmitter
 		Return WrapStabilizedCall(result + ")", receiverPrefix)
 	End Function
 
-	Function EmitOrdinaryClassOperation:String(operation:TGenericTemplateNode, receiver:String, ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var, ownerMethod:TCompilerGenericMethodIr = Null, locals:TMap = Null)
+	Function EmitOrdinaryClassOperation:String(operation:TGenericTemplateNode, receiver:String, ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var, ownerMethod:TCompilerGenericMethodIr = Null, locals:TMap = Null)
 		If Not operation Or operation.runtimeDispatchKind <> TEMPLATE_DISPATCH_ORDINARY_CLASS Or operation.runtimeDispatchIndex < 0 Or operation.runtimeDispatchIndex >= 40 Or Not operation.children.length Then
-			diagnostics :+ ["BMXC3059 ordinary ObjectEnumerator operation has no valid runtime virtual-slot ordinal"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3059", TBccMessages.GenericOrdinaryObjectenumeratorOperationValidRuntimeVirtualSlotOrdinal())]
 			Return ""
 		End If
 		Local returnType:String = CType(operation.semanticType, ir)
 		Local receiverType:String = CType(operation.children[0].semanticType, ir)
 		If Not returnType.length Or Not receiverType.length Then
-			diagnostics :+ ["BMXC3059 ordinary ObjectEnumerator operation '" + operation.valueText + "' has no supported closed ABI signature"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3059", TBccMessages.GenericOrdinaryObjectenumeratorOperationSupportedClosedAbiSignature(operation.valueText))]
 			Return ""
 		End If
 		Local signatureParameters:String = receiverType
@@ -10002,7 +10033,7 @@ Type TCompilerGenericCUnitEmitter
 			If operation.children[index].kind = TEMPLATE_NODE_CONVERSION And (operation.children[index].valueText = CONVERSION_VAR_REFERENCE Or operation.children[index].valueText = CONVERSION_POINTER_TO_VAR_REFERENCE) Then passingMode = PARAMETER_PASS_VAR
 			Local argumentType:String = CValueDeclaration(operation.children[index].semanticType, "", ir, passingMode)
 			If Not argumentType.length Then
-				diagnostics :+ ["BMXC3059 ordinary Type operation '" + operation.valueText + "' argument " + index + " has no supported closed ABI type"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3059", TBccMessages.GenericOrdinaryTypeOperationArgumentSupportedClosedAbiType(operation.valueText, index))]
 				Return ""
 			End If
 			signatureParameters :+ ", " + argumentType
@@ -10029,9 +10060,9 @@ Type TCompilerGenericCUnitEmitter
 		Return WrapStabilizedCall(result + ")", receiverPrefix)
 	End Function
 
-	Function EmitOrdinaryObjectSlotOperation:String(operation:TGenericTemplateNode, receiver:String, ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var, ownerMethod:TCompilerGenericMethodIr = Null, locals:TMap = Null)
+	Function EmitOrdinaryObjectSlotOperation:String(operation:TGenericTemplateNode, receiver:String, ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var, ownerMethod:TCompilerGenericMethodIr = Null, locals:TMap = Null)
 		If Not operation Or Not operation.identity.StartsWith("ordinary-object-slot") Or Not operation.children.length Then
-			diagnostics :+ ["BMXC3059 ordinary Object operation has no stable runtime slot identity"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3059", TBccMessages.GenericOrdinaryObjectOperationStableRuntimeSlotIdentity())]
 			Return ""
 		End If
 		Local receiverPrefix:String
@@ -10057,7 +10088,7 @@ Type TCompilerGenericCUnitEmitter
 			If slotName.length Then result = "((BBObject *)" + receiver + ")->clas->" + slotName + "((BBOBJECT)" + receiver
 		End If
 		If Not result.length Then
-			diagnostics :+ ["BMXC3059 ordinary Object operation '" + operation.valueText + "' has no supported runtime slot"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3059", TBccMessages.GenericOrdinaryObjectOperationSupportedRuntimeSlot(operation.valueText))]
 			Return ""
 		End If
 		For Local index:Int = 1 Until operation.children.length
@@ -10067,26 +10098,26 @@ Type TCompilerGenericCUnitEmitter
 		Return WrapStabilizedCall(result + ")", receiverPrefix)
 	End Function
 
-	Function EmitOrdinaryInterfaceOperation:String(operation:TGenericTemplateNode, receiver:String, ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var, ownerMethod:TCompilerGenericMethodIr = Null, locals:TMap = Null)
+	Function EmitOrdinaryInterfaceOperation:String(operation:TGenericTemplateNode, receiver:String, ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var, ownerMethod:TCompilerGenericMethodIr = Null, locals:TMap = Null)
 		If Not operation Or operation.runtimeDispatchKind <> TEMPLATE_DISPATCH_ORDINARY_CLASS Or operation.runtimeDispatchIndex < 0 Or Not operation.children.length Or Not operation.referencedSymbol Or Not operation.referencedSymbol.overloadKey.length Then
-			diagnostics :+ ["BMXC3057 ordinary Interface operation has no stable descriptor and slot identity"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3057", TBccMessages.GenericOrdinaryInterfaceOperationStableDescriptorSlotIdentity())]
 			Return ""
 		End If
 		Local returnType:String = CType(operation.semanticType, ir)
 		If Not returnType.length Then
-			diagnostics :+ ["BMXC3057 ordinary Interface operation '" + operation.valueText + "' has no supported closed return ABI"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3057", TBccMessages.GenericOrdinaryInterfaceOperationSupportedClosedReturnAbi(operation.valueText))]
 			Return ""
 		End If
 		For Local index:Int = 1 Until operation.children.length
 			Local argumentType:String = CType(operation.children[index].semanticType, ir)
 			If Not argumentType.length Then
-				diagnostics :+ ["BMXC3057 ordinary Interface operation '" + operation.valueText + "' argument " + index + " has no supported closed ABI type"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3057", TBccMessages.GenericOrdinaryInterfaceOperationArgumentSupportedClosedAbiType(operation.valueText, index))]
 				Return ""
 			End If
 		Next
 		Local helperName:String = OrdinaryInterfaceHelperName(operation)
 		If Not helperName.length Then
-			diagnostics :+ ["BMXC3057 ordinary Interface operation '" + operation.valueText + "' has no deterministic call helper identity"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3057", TBccMessages.GenericOrdinaryInterfaceOperationDeterministicCallHelperIdentity(operation.valueText))]
 			Return ""
 		End If
 		Local receiverPrefix:String
@@ -10161,7 +10192,7 @@ Type TCompilerGenericCUnitEmitter
 		Return TCompilerGenericSpecializationLowerer.SupportedType(value, ir)
 	End Function
 
-	Function EmitConditionExpression:String(node:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:String[] Var, locals:TMap)
+	Function EmitConditionExpression:String(node:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:TCompilerDiagnostic[] Var, locals:TMap)
 		Local result:String = EmitExpression(node, ir, ownerMethod, diagnostics, locals)
 		If node And node.semanticType Then
 			result = DebugManagedValue(result, node.semanticType, ir)
@@ -10187,7 +10218,7 @@ Type TCompilerGenericCUnitEmitter
 		Return result
 	End Function
 
-	Function EmitExpression:String(node:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:String[] Var, locals:TMap = Null)
+	Function EmitExpression:String(node:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:TCompilerDiagnostic[] Var, locals:TMap = Null)
 		If Not node Then Return "0"
 		Select node.kind
 			Case TEMPLATE_NODE_FUNCTION_LITERAL
@@ -10197,7 +10228,7 @@ Type TCompilerGenericCUnitEmitter
 				If literalRoutine.closureCaptures.length Then
 					Local literalEnvironment:TCompilerGenericClosureEnvironmentIr = ClosureEnvironmentForCaptures(ownerMethod, literalRoutine.closureCaptures)
 					If Not literalEnvironment Then
-						diagnostics :+ ["BMXC1243 generic capturing Closure literal has no specialization-owned environment"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC1243", TBccMessages.GenericCapturingClosureLiteralSpecializationOwnedEnvironment())]
 						Return DefaultValue(node.semanticType, ir)
 					End If
 					Local boundReceiver:TGenericTemplateNode = BoundMethodReceiverCaptureNode(node)
@@ -10210,13 +10241,13 @@ Type TCompilerGenericCUnitEmitter
 				If node.identity = "generic-routine-callable-reference" Then
 					Local routineTarget:TGenericSpecializationNode = ReferencedRoutineCall(node, ir)
 					If routineTarget Then Return routineTarget.readableAbiName
-					diagnostics :+ ["BMXC3027 generic routine reference '" + node.valueText + "' has no canonical referenced specialization"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3027", TBccMessages.GenericRoutineReferenceCanonicalReferencedSpecialization(node.valueText))]
 					Return DefaultValue(node.semanticType, ir)
 				End If
 				If node.identity = "specialization-static" Then
 					Local staticField:TCompilerGenericFieldIr = StaticFieldForNode(node, ir, diagnostics)
 					If staticField Then Return staticField.abiName
-					diagnostics :+ ["BMXC3025 specialization body refers to unknown static member '" + node.valueText + "'"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3025", TBccMessages.GenericSpecializationBodyRefersUnknownStaticMember(node.valueText))]
 					Return DefaultValue(node.semanticType, ir)
 				End If
 				If node.identity = "ordinary-global" Then
@@ -10233,14 +10264,14 @@ Type TCompilerGenericCUnitEmitter
 						Return parameterName
 					End If
 				Next
-				diagnostics :+ ["BMXC3025 specialization body refers to unknown parameter or local '" + node.valueText + "'"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3025", TBccMessages.GenericSpecializationBodyRefersUnknownParameterLocal(node.valueText))]
 			Case TEMPLATE_NODE_SELF
 				Local receiverType:String = CType(node.semanticType, ir)
 				If ownerMethod And ownerMethod.isIteratorRoutine And ownerMethod.iteratorSelfExpression.length Then Return "((" + receiverType + ")" + ownerMethod.iteratorSelfExpression + ")"
 				Local capturedSelf:TCompilerGenericClosureCaptureIr = ClosureCaptureForName(ownerMethod, "Self")
 				If capturedSelf Then Return "((" + receiverType + ")" + ClosureCaptureExpression(ownerMethod, capturedSelf) + ")"
 				If Not receiverType.length Then
-					diagnostics :+ ["BMXC3061 generic " + node.valueText + " receiver has no canonical ABI"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3061", TBccMessages.GenericReceiverCanonicalAbi(node.valueText))]
 					Return DefaultValue(node.semanticType, ir)
 				End If
 				If ownerMethod And ownerMethod.receiverIsStruct Then Return "(*((" + receiverType + " *)self))"
@@ -10307,26 +10338,26 @@ Type TCompilerGenericCUnitEmitter
 						Next
 					End If
 				End If
-				diagnostics :+ ["BMXC3025 specialization body refers to unknown field '" + node.valueText + "'"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3025", TBccMessages.GenericSpecializationBodyRefersUnknownField(node.valueText))]
 			Case TEMPLATE_NODE_ARRAY_LENGTH
 				If node.children.length = 1 And StringTemplateType(node.children[0].semanticType) Then
 					Return "(" + DebugManagedValue(EmitExpression(node.children[0], ir, ownerMethod, diagnostics, locals), node.children[0].semanticType, ir) + "->length)"
 				End If
 				If node.children.length <> 1 Or Not TCompilerGenericSpecializationLowerer.SupportedManagedArrayType(node.children[0].semanticType, ir) Then
-					diagnostics :+ ["BMXC3063 generic length requires a String or closed one-dimensional Array receiver"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3063", TBccMessages.GenericLengthRequiresStringClosedDimensionalArrayReceiver())]
 					Return "0"
 				End If
 				If EmbeddedTarget(ir) Then Return "(" + DebugManagedValue(EmitExpression(node.children[0], ir, ownerMethod, diagnostics, locals), node.children[0].semanticType, ir) + "->length)"
 				Return "(" + DebugManagedValue(EmitExpression(node.children[0], ir, ownerMethod, diagnostics, locals), node.children[0].semanticType, ir) + "->scales[0])"
 			Case TEMPLATE_NODE_ARRAY_ELEMENT
 				If node.children.length < 2 Or Not node.children[0].semanticType Then
-					diagnostics :+ ["BMXC3063 generic Array element access requires a closed receiver and integral indexes"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3063", TBccMessages.GenericArrayElementAccessRequiresClosedReceiverIntegralIndexes())]
 					Return DefaultValue(node.semanticType, ir)
 				End If
 				If node.children[0].semanticType.kind = TEMPLATE_TYPE_POINTER Then
 					Local pointerType:TTemplateTypeReference = node.children[0].semanticType
 					If node.children.length <> 2 Or Not pointerType.elementType Or VoidType(pointerType.elementType) Or Not TCompilerGenericSpecializationLowerer.SupportedPointerType(pointerType) Or Not ScalarIntegralType(node.children[1].semanticType) Then
-						diagnostics :+ ["BMXC3063 generic raw pointer element access requires one integral index and a supported non-Void element type"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3063", TBccMessages.GenericRawPointerElementAccessRequiresIntegralIndexSupportedNon())]
 						Return DefaultValue(node.semanticType, ir)
 					End If
 					Local pointerReceiver:String = EmitExpression(node.children[0], ir, ownerMethod, diagnostics, locals)
@@ -10339,7 +10370,7 @@ Type TCompilerGenericCUnitEmitter
 				End If
 				If StringTemplateType(node.children[0].semanticType) Then
 					If node.children.length <> 2 Or Not ScalarIntegralType(node.children[1].semanticType) Then
-						diagnostics :+ ["BMXC3063 generic String element access requires one integral index"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3063", TBccMessages.GenericStringElementAccessRequiresIntegralIndex())]
 						Return DefaultValue(node.semanticType, ir)
 					End If
 					Local stringReceiver:String = DebugManagedValue(EmitExpression(node.children[0], ir, ownerMethod, diagnostics, locals), node.children[0].semanticType, ir)
@@ -10355,24 +10386,24 @@ Type TCompilerGenericCUnitEmitter
 				End If
 				If node.children[0].semanticType.kind = TEMPLATE_TYPE_STATIC_ARRAY Then
 					If node.children.length <> 2 Or Not TCompilerGenericSpecializationLowerer.SupportedStaticArrayType(node.children[0].semanticType, ir) Or Not ScalarIntegralType(node.children[1].semanticType) Then
-						diagnostics :+ ["BMXC3063 generic StaticArray element access requires one integral index"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3063", TBccMessages.GenericStaticarrayElementAccessRequiresIntegralIndex())]
 						Return DefaultValue(node.semanticType, ir)
 					End If
 					Return EmitExpression(node.children[0], ir, ownerMethod, diagnostics, locals) + "[" + EmitExpression(node.children[1], ir, ownerMethod, diagnostics, locals) + "]"
 				End If
 				If Not TCompilerGenericSpecializationLowerer.SupportedManagedArrayType(node.children[0].semanticType, ir) Or node.children.length <> node.children[0].semanticType.rank + 1 Then
-					diagnostics :+ ["BMXC3063 generic managed Array element access index count does not match its closed rank"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3063", TBccMessages.GenericManagedArrayElementAccessIndexCountNotMatchClosed())]
 					Return DefaultValue(node.semanticType, ir)
 				End If
 				For Local indexNodeIndex:Int = 1 Until node.children.length
 					If Not ScalarIntegralType(node.children[indexNodeIndex].semanticType) Then
-						diagnostics :+ ["BMXC3063 generic managed Array element access requires integral indexes"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3063", TBccMessages.GenericManagedArrayElementAccessRequiresIntegralIndexes())]
 						Return DefaultValue(node.semanticType, ir)
 					End If
 				Next
 				Local arrayElementType:String = CType(node.semanticType, ir)
 				If Not arrayElementType.length Then
-					diagnostics :+ ["BMXC3063 generic managed Array element has no closed C ABI"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3063", TBccMessages.GenericManagedArrayElementClosedCAbi())]
 					Return DefaultValue(node.semanticType, ir)
 				End If
 				If node.children[0].semanticType.rank = 1 And Not node.identity.StartsWith("materialized-receiver") Then
@@ -10380,7 +10411,7 @@ Type TCompilerGenericCUnitEmitter
 					Return "((" + arrayElementType + "*)BBARRAYDATA(" + EmitExpression(node.children[0], ir, ownerMethod, diagnostics, locals) + ", 1))[" + EmitExpression(node.children[1], ir, ownerMethod, diagnostics, locals) + "]"
 				End If
 				If EmbeddedTarget(ir) Then
-					diagnostics :+ ["BMXC3063 Embedded generic managed Array element access currently requires one dimension"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3063", TBccMessages.GenericEmbeddedGenericManagedArrayElementAccessRequiresDimension())]
 					Return DefaultValue(node.semanticType, ir)
 				End If
 				Local arrayReceiver:String = EmitExpression(node.children[0], ir, ownerMethod, diagnostics, locals)
@@ -10400,7 +10431,7 @@ Type TCompilerGenericCUnitEmitter
 			Case TEMPLATE_NODE_ARRAY_SLICE
 				If node.children.length = 3 And StringTemplateType(node.children[0].semanticType) Then
 					If Not ScalarIntegralType(node.children[1].semanticType) Or Not ScalarIntegralType(node.children[2].semanticType) Then
-						diagnostics :+ ["BMXC3064 generic String slice requires integral lower and upper bounds"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3064", TBccMessages.GenericStringSliceRequiresIntegralLowerUpperBounds())]
 						Return DefaultValue(node.semanticType, ir)
 					End If
 					Local stringSliceReceiver:String = DebugManagedValue(EmitExpression(node.children[0], ir, ownerMethod, diagnostics, locals), node.children[0].semanticType, ir)
@@ -10425,7 +10456,7 @@ Type TCompilerGenericCUnitEmitter
 					Return stringSliceCall
 				End If
 				If node.children.length <> 3 Or Not TCompilerGenericSpecializationLowerer.SupportedManagedArrayType(node.children[0].semanticType, ir) Or Not ScalarIntegralType(node.children[1].semanticType) Or Not ScalarIntegralType(node.children[2].semanticType) Then
-					diagnostics :+ ["BMXC3064 generic managed Array slice requires one closed one-dimensional Array receiver and integral lower and upper bounds"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3064", TBccMessages.GenericManagedArraySliceRequiresClosedDimensionalArrayReceiverIntegral())]
 					Return DefaultValue(node.semanticType, ir)
 				End If
 				Local sliceReceiver:String = DebugManagedValue(EmitExpression(node.children[0], ir, ownerMethod, diagnostics, locals), node.children[0].semanticType, ir)
@@ -10454,7 +10485,7 @@ Type TCompilerGenericCUnitEmitter
 				End If
 				Local sliceEncoding:String = ArrayElementEncoding(node.children[0].semanticType.elementType, ir)
 				If Not sliceEncoding.length Then
-					diagnostics :+ ["BMXC3064 generic managed Array slice element has no runtime encoding"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3064", TBccMessages.GenericManagedArraySliceElementRuntimeEncoding())]
 					Return "&bbEmptyArray"
 				End If
 				Local ordinarySlice:String = "bbArraySlice(~q" + sliceEncoding + "~q, " + sliceReceiver + ", " + EmitExpression(node.children[1], ir, ownerMethod, diagnostics, locals) + ", " + sliceUpper + ")"
@@ -10462,7 +10493,7 @@ Type TCompilerGenericCUnitEmitter
 				Return ordinarySlice
 				Case TEMPLATE_NODE_ARRAY_LITERAL
 				If Not TCompilerGenericSpecializationLowerer.SupportedManagedArrayType(node.semanticType, ir) Then
-					diagnostics :+ ["BMXC3070 generic managed Array literal requires a closed supported one-dimensional element ABI"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3070", TBccMessages.GenericManagedArrayLiteralRequiresClosedSupportedDimensionalElementAbi())]
 					Return "&bbEmptyArray"
 				End If
 					If Not node.children.length Then
@@ -10472,7 +10503,7 @@ Type TCompilerGenericCUnitEmitter
 				Local elementEncoding:String = ArrayElementEncoding(node.semanticType.elementType, ir)
 				Local elementType:String = CType(node.semanticType.elementType, ir)
 				If Not elementEncoding.length Or Not elementType.length Then
-					diagnostics :+ ["BMXC3070 generic managed Array literal element has no runtime encoding"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3070", TBccMessages.GenericManagedArrayLiteralElementRuntimeEncoding())]
 					Return "&bbEmptyArray"
 				End If
 				Local temporaryName:String = ArrayLiteralTemporaryName(node)
@@ -10509,14 +10540,14 @@ Type TCompilerGenericCUnitEmitter
 						If Not measuredCType.length Or measuredCType = "void" Then
 							Local measuredName:String = "<unknown>"
 							If node.children[0].semanticType Then measuredName = node.children[0].semanticType.CanonicalName()
-							diagnostics :+ ["BMXC3047 generic " + node.valueText + " requires a closed type with a supported C ABI; received '" + measuredName + "'"]
+							diagnostics :+ [TCompilerDiagnostic.Create("BMXC3047", TBccMessages.GenericRequiresClosedTypeSupportedCAbiReceived(node.valueText, measuredName))]
 							Return DefaultValue(node.semanticType, ir)
 						End If
 						If node.valueText.ToLower() = "sizeof" Then Return "(sizeof(" + measuredCType + "))"
 						If node.valueText.ToLower() = "alignof" Then Return "(__alignof__(" + measuredCType + "))"
 					End If
 					If Not UnaryOperandsSupported(node.valueText, node.children[0].semanticType) And Not (node.valueText.ToLower() = "not" And TruthTypeSupported(node.children[0].semanticType, ir)) Then
-						diagnostics :+ ["BMXC3047 generic unary operator '" + node.valueText + "' requires a closed scalar numeric operand"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3047", TBccMessages.GenericUnaryOperatorRequiresClosedScalarNumericOperand(node.valueText))]
 						Return DefaultValue(node.semanticType, ir)
 					End If
 					If node.valueText.ToLower() = "not" And TruthTypeSupported(node.children[0].semanticType, ir) Then Return "(!" + EmitConditionExpression(node.children[0], ir, ownerMethod, diagnostics, locals) + ")"
@@ -10532,7 +10563,7 @@ Type TCompilerGenericCUnitEmitter
 						Local rightName:String = "<unknown>"
 						If node.children[0].semanticType Then leftName = node.children[0].semanticType.CanonicalName()
 						If node.children[1].semanticType Then rightName = node.children[1].semanticType.CanonicalName()
-						diagnostics :+ ["BMXC3047 generic binary operator '" + node.valueText + "' requires supported closed operands; received '" + leftName + "' and '" + rightName + "'"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3047", TBccMessages.GenericBinaryOperatorRequiresSupportedClosedOperandsReceived(node.valueText, leftName, rightName))]
 						Return DefaultValue(node.semanticType, ir)
 					End If
 					If stringConcatenation Then
@@ -10545,7 +10576,7 @@ Type TCompilerGenericCUnitEmitter
 					If arrayConcatenation Then
 						Local elementEncoding:String = ArrayElementEncoding(node.semanticType.elementType, ir)
 						If Not elementEncoding.length Then
-							diagnostics :+ ["BMXC3047 generic Array concatenation element type has no runtime encoding"]
+							diagnostics :+ [TCompilerDiagnostic.Create("BMXC3047", TBccMessages.GenericArrayConcatenationElementTypeRuntimeEncoding())]
 							Return DefaultValue(node.semanticType, ir)
 						End If
 							If EmbeddedTarget(ir) Then
@@ -10581,7 +10612,7 @@ Type TCompilerGenericCUnitEmitter
 						Return "(" + leftExpression + " " + binaryOperator + " " + rightExpression + ")"
 					End If
 				End If
-				diagnostics :+ ["BMXC3047 generic intrinsic operator '" + node.valueText + "' has no scalar C99 lowering"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3047", TBccMessages.GenericIntrinsicOperatorScalarC99Lowering(node.valueText))]
 			Case TEMPLATE_NODE_CONVERSION
 				If node.children.length = 1 And StringTemplateType(node.semanticType) And ScalarNumericType(node.children[0].semanticType) Then
 					Return NumericToString(EmitExpression(node.children[0], ir, ownerMethod, diagnostics, locals), node.children[0].semanticType, diagnostics, ir)
@@ -10616,7 +10647,7 @@ Type TCompilerGenericCUnitEmitter
 				If node.children.length = 1 And ManagedReferenceType(node.children[0].semanticType, ir) And node.semanticType And node.semanticType.kind = TEMPLATE_TYPE_ARRAY Then
 					Local targetEncoding:String = ArrayElementEncoding(node.semanticType.elementType, ir)
 					If Not targetEncoding.length Then
-						diagnostics :+ ["BMXC3047 generic Object-to-Array conversion target has no runtime element encoding"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3047", TBccMessages.GenericObjectArrayConversionTargetRuntimeElementEncoding())]
 						Return "&bbEmptyArray"
 					End If
 					Return "bbArrayCastFromObject((BBOBJECT)" + EmitExpression(node.children[0], ir, ownerMethod, diagnostics, locals) + ", ~q" + targetEncoding + "~q)"
@@ -10638,7 +10669,7 @@ Type TCompilerGenericCUnitEmitter
 						If node.semanticType.runtimeKind = TEMPLATE_RUNTIME_CLASS And node.semanticType.runtimeAbiName.length Then Return "((struct " + node.semanticType.runtimeAbiName + "_obj *)bbObjectDowncast((BBOBJECT)" + managedOperand + ", (BBClass *)&" + node.semanticType.runtimeAbiName + "))"
 						If node.semanticType.runtimeKind = TEMPLATE_RUNTIME_INTERFACE And node.semanticType.runtimeAbiName.length Then Return "((BBOBJECT)bbInterfaceDowncast((BBOBJECT)" + managedOperand + ", (BBINTERFACE)&" + node.semanticType.runtimeAbiName + "_ifc))"
 						If Not IsObjectType(node.semanticType) And node.children[0].semanticType.CanonicalName() <> node.semanticType.CanonicalName() Then
-							diagnostics :+ ["BMXC3047 managed narrowing conversion from '" + node.children[0].semanticType.CanonicalName() + "' to '" + node.semanticType.CanonicalName() + "' reached the generic raw C cast fallback"]
+							diagnostics :+ [TCompilerDiagnostic.Create("BMXC3047", TBccMessages.GenericManagedNarrowingConversionReachedGenericRawCCastFallback(node.children[0].semanticType.CanonicalName(), node.semanticType.CanonicalName()))]
 							Return DefaultValue(node.semanticType, ir)
 						End If
 					End If
@@ -10648,22 +10679,22 @@ Type TCompilerGenericCUnitEmitter
 				Local conversionTargetName:String = "<unknown>"
 				If node.children.length And node.children[0].semanticType Then conversionSourceName = node.children[0].semanticType.CanonicalName()
 				If node.semanticType Then conversionTargetName = node.semanticType.CanonicalName()
-				diagnostics :+ ["BMXC3047 generic conversion from '" + conversionSourceName + "' to '" + conversionTargetName + "' requires supported closed ABI types"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3047", TBccMessages.GenericConversionRequiresSupportedClosedAbiTypes(conversionSourceName, conversionTargetName))]
 			Case TEMPLATE_NODE_NEW
 				If node.semanticType And node.semanticType.kind = TEMPLATE_TYPE_ARRAY Then
 					If Not TCompilerGenericSpecializationLowerer.SupportedManagedArrayType(node.semanticType, ir) Or node.children.length <> node.semanticType.rank Then
-						diagnostics :+ ["BMXC3063 generic managed Array allocation requires one integral length for each closed rank"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3063", TBccMessages.GenericManagedArrayAllocationRequiresIntegralLengthEachClosedRank())]
 						Return "&bbEmptyArray"
 					End If
 					For Local dimensionNode:TGenericTemplateNode = EachIn node.children
 						If Not ScalarIntegralType(dimensionNode.semanticType) Then
-							diagnostics :+ ["BMXC3063 generic managed Array allocation dimensions must be integral"]
+							diagnostics :+ [TCompilerDiagnostic.Create("BMXC3063", TBccMessages.GenericManagedArrayAllocationDimensionsBeIntegral())]
 							Return "&bbEmptyArray"
 						End If
 					Next
 					If EmbeddedTarget(ir) Then
 						If node.semanticType.rank <> 1 Then
-							diagnostics :+ ["BMXC3063 Embedded generic managed Array allocation currently requires one dimension"]
+							diagnostics :+ [TCompilerDiagnostic.Create("BMXC3063", TBccMessages.GenericEmbeddedGenericManagedArrayAllocationRequiresDimension())]
 							Return DefaultValue(node.semanticType, ir)
 						End If
 						Return "bmx_embedded_array_new_1d((int32_t)(" + EmitExpression(node.children[0], ir, ownerMethod, diagnostics, locals) + "), (uint32_t)sizeof(" + CType(node.semanticType.elementType, ir) + "), " + EmbeddedGenericArrayElementKind(node.semanticType.elementType, ir) + ", " + EmbeddedGenericArrayInitializer(node.semanticType.elementType, ir) + ", " + EmbeddedGenericValueDescriptor(node.semanticType.elementType, ir) + ")"
@@ -10673,7 +10704,7 @@ Type TCompilerGenericCUnitEmitter
 					End If
 					Local elementEncoding:String = ArrayElementEncoding(node.semanticType.elementType, ir)
 					If Not elementEncoding.length Then
-						diagnostics :+ ["BMXC3063 generic managed Array element has no runtime encoding"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3063", TBccMessages.GenericManagedArrayElementRuntimeEncoding())]
 						Return "&bbEmptyArray"
 					End If
 					If node.semanticType.rank = 1 Then
@@ -10707,7 +10738,7 @@ Type TCompilerGenericCUnitEmitter
 					If constructor Then
 						helperName = constructor.abiName
 					Else If node.children.length Then
-						diagnostics :+ ["BMXC3039 generic construction of '" + node.semanticType.CanonicalName() + "' has no retained constructor matching the closed argument signature"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3039", TBccMessages.GenericConstructionRetainedConstructorMatchingClosedArgumentSignature(node.semanticType.CanonicalName()))]
 						Return DefaultValue(node.semanticType, ir)
 					End If
 					Local allocation:String = "((struct " + allocated.readableAbiName + "_obj *)" + helperName + "("
@@ -10732,7 +10763,7 @@ Type TCompilerGenericCUnitEmitter
 					If constructor Then
 						helperName = constructor.abiName
 					Else If node.children.length Or allocationIr.constructors.length Then
-						diagnostics :+ ["BMXC3039 generic Struct construction of '" + node.semanticType.CanonicalName() + "' has no retained constructor matching the closed argument signature"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3039", TBccMessages.GenericStructConstructionRetainedConstructorMatchingClosedArgumentSignature(node.semanticType.CanonicalName()))]
 						Return DefaultValue(node.semanticType, ir)
 					End If
 					Local construction:String = helperName + "("
@@ -10749,7 +10780,7 @@ Type TCompilerGenericCUnitEmitter
 					Return construction + ")"
 				End If
 				If allocated Then
-					diagnostics :+ ["BMXC3039 construction inside a generic body requires a canonical generic Type or Struct target"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3039", TBccMessages.GenericConstructionInsideGenericBodyRequiresCanonicalGenericTypeStruct())]
 					Return DefaultValue(node.semanticType, ir)
 				End If
 				If node.semanticType And node.semanticType.runtimeKind = TEMPLATE_RUNTIME_CLASS And Not node.children.length Then
@@ -10758,7 +10789,7 @@ Type TCompilerGenericCUnitEmitter
 				End If
 				If node.semanticType And node.semanticType.runtimeKind = TEMPLATE_RUNTIME_CLASS And node.identity = "ordinary-constructor-signature" Then
 					If Not node.referencedSymbol Or Not node.referencedSymbol.overloadKey.length Or TCompilerAbiNamer.Sanitize(node.referencedSymbol.overloadKey) <> node.referencedSymbol.overloadKey Then
-						diagnostics :+ ["BMXC3062 parameterized ordinary Type construction has no stable published allocation ABI"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3062", TBccMessages.GenericParameterizedOrdinaryTypeConstructionStablePublishedAllocationAbi())]
 						Return DefaultValue(node.semanticType, ir)
 					End If
 					Local signature:TGenericTemplateNode = node.children[0]
@@ -10773,16 +10804,16 @@ Type TCompilerGenericCUnitEmitter
 					Next
 					Return ordinaryAllocation + "))"
 				End If
-				diagnostics :+ ["BMXC3026 generic construction has no canonical referenced specialization"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3026", TBccMessages.GenericConstructionCanonicalReferencedSpecialization())]
 			Case TEMPLATE_NODE_CALL
 				If node.identity = "closure-call" Then
 					If Not node.children.length Or Not node.children[0].semanticType Or node.children[0].semanticType.kind <> TEMPLATE_TYPE_CLOSURE Then
-						diagnostics :+ ["BMXC3076 generic managed Closure call has no retained signature"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3076", TBccMessages.GenericManagedClosureCallRetainedSignature())]
 						Return DefaultValue(node.semanticType, ir)
 					End If
 					Local closureType:TTemplateTypeReference = node.children[0].semanticType
 					If node.children.length - 1 <> closureType.arguments.length Then
-						diagnostics :+ ["BMXC3076 generic managed Closure call argument count does not match its signature"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3076", TBccMessages.GenericManagedClosureCallArgumentCountNotMatchSignature())]
 						Return DefaultValue(node.semanticType, ir)
 					End If
 					Local invocation:String = ClosureCallHelperName(closureType) + "(" + EmitExpression(node.children[0], ir, ownerMethod, diagnostics, locals)
@@ -10796,12 +10827,12 @@ Type TCompilerGenericCUnitEmitter
 				End If
 				If node.identity = "indirect-call" Then
 					If Not node.children.length Or Not node.children[0].semanticType Or node.children[0].semanticType.kind <> TEMPLATE_TYPE_CALLABLE Then
-						diagnostics :+ ["BMXC3075 generic indirect call has no retained callable signature"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3075", TBccMessages.GenericIndirectCallRetainedCallableSignature())]
 						Return DefaultValue(node.semanticType, ir)
 					End If
 					Local callableType:TTemplateTypeReference = node.children[0].semanticType
 					If node.children.length - 1 <> callableType.arguments.length Then
-						diagnostics :+ ["BMXC3075 generic indirect call argument count does not match its callable signature"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3075", TBccMessages.GenericIndirectCallArgumentCountNotMatchCallableSignature())]
 						Return DefaultValue(node.semanticType, ir)
 					End If
 					Local indirect:String = "((" + EmitExpression(node.children[0], ir, ownerMethod, diagnostics, locals)
@@ -10831,7 +10862,7 @@ Type TCompilerGenericCUnitEmitter
 						Local parameterCount:Int = inlineSignature.children.length
 						If inlineSignature.valueText = "local-routine-signature" Then parameterCount :- 1
 						If parameterCount < 0 Or node.children.length <> parameterCount + 1 Then
-							diagnostics :+ ["BMXC3068 inline local routine '" + node.valueText + "' has an invalid canonical signature"]
+							diagnostics :+ [TCompilerDiagnostic.Create("BMXC3068", TBccMessages.GenericInlineLocalRoutineInvalidCanonicalSignature(node.valueText))]
 							Return DefaultValue(node.semanticType, ir)
 						End If
 						Local helperCall:String = LocalRoutineAbiName(ownerMethod, inlineSignature, node.valueText) + "("
@@ -10907,7 +10938,7 @@ Type TCompilerGenericCUnitEmitter
 							If ordinarySignature.identity.length And CType(node.semanticType, ir) <> "void" Then ordinaryCall = "((" + CType(node.semanticType, ir) + ")(" + ordinaryCall + "))"
 							Return ordinaryCall
 						End If
-						diagnostics :+ ["BMXC3048 ordinary routine dependency '" + node.valueText + "' has no stable linkage identity"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3048", TBccMessages.GenericOrdinaryRoutineDependencyStableLinkageIdentity(node.valueText))]
 						Return DefaultValue(node.semanticType, ir)
 					End If
 					If node.children[0].kind = TEMPLATE_NODE_BLOCK And node.children[0].valueText = "runtime-header-routine" Then
@@ -10922,7 +10953,7 @@ Type TCompilerGenericCUnitEmitter
 							If embeddedBuiltinRuntime Then
 								If embeddedStaticStringRuntime Then runtimeRoutineName = EmbeddedStringRuntimeFunctionName(runtimeRoutineName) Else runtimeRoutineName = EmbeddedBuiltinRuntimeFunctionName(runtimeRoutineName, runtimeReceiverType)
 								If Not runtimeRoutineName.length Then
-									diagnostics :+ ["BMXC3048 builtin runtime operation '" + node.valueText + "' has no embedded implementation"]
+									diagnostics :+ [TCompilerDiagnostic.Create("BMXC3048", TBccMessages.GenericBuiltinRuntimeOperationEmbeddedImplementation(node.valueText))]
 									Return DefaultValue(node.semanticType, ir)
 								End If
 							End If
@@ -10946,7 +10977,7 @@ Type TCompilerGenericCUnitEmitter
 							If runtimeSignature.identity.length And CType(node.semanticType, ir) <> "void" Then runtimeCall = "((" + CType(node.semanticType, ir) + ")(" + runtimeCall + "))"
 							Return runtimeCall
 						End If
-						diagnostics :+ ["BMXC3048 runtime-header routine dependency '" + node.valueText + "' has no stable linkage identity"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3048", TBccMessages.GenericRuntimeHeaderRoutineDependencyStableLinkageIdentity(node.valueText))]
 						Return DefaultValue(node.semanticType, ir)
 					End If
 					If node.children[0].kind = TEMPLATE_NODE_BLOCK And node.children[0].valueText = "routine-type-arguments" Then
@@ -10970,7 +11001,7 @@ Type TCompilerGenericCUnitEmitter
 							Next
 							Return routineCall + ")"
 						End If
-						diagnostics :+ ["BMXC3027 generic routine call '" + node.valueText + "' has no canonical referenced specialization"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3027", TBccMessages.GenericRoutineCallCanonicalReferencedSpecialization(node.valueText))]
 						Return DefaultValue(node.semanticType, ir)
 					End If
 					Local receiverNode:TGenericTemplateNode = node.children[0]
@@ -11042,7 +11073,7 @@ Type TCompilerGenericCUnitEmitter
 						Return EmitOrdinaryClassOperation(node, EmitExpression(receiverNode, ir, ownerMethod, diagnostics, locals), ir, diagnostics, ownerMethod, locals)
 					End If
 				End If
-				diagnostics :+ ["BMXC3027 generic receiver call '" + node.valueText + "' has no canonical referenced specialization"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3027", TBccMessages.GenericReceiverCallCanonicalReferencedSpecialization(node.valueText))]
 		End Select
 		Return DefaultValue(node.semanticType, ir)
 	End Function
@@ -11070,7 +11101,7 @@ Type TCompilerGenericCUnitEmitter
 		Return Not expectedModule.length Or Not node.referencedSymbol.moduleName.length Or expectedModule.ToLower() = node.referencedSymbol.moduleName.ToLower()
 	End Function
 
-	Function StaticFieldForNode:TCompilerGenericFieldIr(node:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function StaticFieldForNode:TCompilerGenericFieldIr(node:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		If Not node Or Not ir Then Return Null
 		Local ownerName:String
 		If node.referencedSymbol Then
@@ -11127,9 +11158,9 @@ Type TCompilerGenericCUnitEmitter
 		Return True
 	End Function
 
-	Function VirtualSelfMethod:TCompilerGenericMethodIr(call:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
+	Function VirtualSelfMethod:TCompilerGenericMethodIr(call:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
 		If Not call Or Not call.referencedSymbol Or Not ir Then
-			diagnostics :+ ["BMXC3061 generic Self call has no canonical symbolic method identity"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3061", TBccMessages.GenericSelfCallCanonicalSymbolicMethodIdentity())]
 			Return Null
 		End If
 		Local result:TCompilerGenericMethodIr
@@ -11146,16 +11177,16 @@ Type TCompilerGenericCUnitEmitter
 			Next
 			If Not matches Then Continue
 			If result Then
-				diagnostics :+ ["BMXC3061 generic Self call '" + call.valueText + "' is ambiguous after specialization"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3061", TBccMessages.GenericSelfCallAmbiguousSpecialization(call.valueText))]
 				Return Null
 			End If
 			result = candidate
 		Next
-		If Not result Then diagnostics :+ ["BMXC3061 generic Self call '" + call.valueText + "' has no exact canonical virtual slot"]
+		If Not result Then diagnostics :+ [TCompilerDiagnostic.Create("BMXC3061", TBccMessages.GenericSelfCallExactCanonicalVirtualSlot(call.valueText))]
 		Return result
 	End Function
 
-	Function EmitEmbeddedSequencedOrdinaryCall:String(node:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:String[] Var, locals:TMap)
+	Function EmitEmbeddedSequencedOrdinaryCall:String(node:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:TCompilerDiagnostic[] Var, locals:TMap)
 		Local signature:TGenericTemplateNode = node.children[0]
 		Local result:String = "({ "
 		Local rootSlots:String[]
@@ -11193,10 +11224,10 @@ Type TCompilerGenericCUnitEmitter
 		Return result + "})"
 	End Function
 
-	Function EmitCallArgument:String(argument:TGenericTemplateNode, parameter:TGenericTemplateValueParameter, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:String[] Var, locals:TMap)
+	Function EmitCallArgument:String(argument:TGenericTemplateNode, parameter:TGenericTemplateValueParameter, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:TCompilerDiagnostic[] Var, locals:TMap)
 		If Not parameter Or parameter.passingMode = PARAMETER_PASS_VALUE Then Return EmitExpression(argument, ir, ownerMethod, diagnostics, locals)
 		If parameter.passingMode <> PARAMETER_PASS_VAR Then
-			diagnostics :+ ["BMXC3070 generic call parameter has an unknown passing mode"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3070", TBccMessages.GenericCallParameterUnknownPassingMode())]
 			Return "0"
 		End If
 		If argument And argument.kind = TEMPLATE_NODE_CONVERSION And argument.valueText = CONVERSION_POINTER_TO_VAR_REFERENCE And argument.children.length = 1 Then
@@ -11213,7 +11244,7 @@ Type TCompilerGenericCUnitEmitter
 			Return "(&(" + operandExpression + "))"
 		End If
 		If Not argument Or (argument.kind <> TEMPLATE_NODE_NAME And argument.kind <> TEMPLATE_NODE_MEMBER And argument.kind <> TEMPLATE_NODE_ARRAY_ELEMENT) Then
-			diagnostics :+ ["BMXC3070 generic Var argument requires a retained addressable reference conversion"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3070", TBccMessages.GenericVarArgumentRequiresRetainedAddressableReferenceConversion())]
 			Return "0"
 		End If
 		Return "(&(" + EmitExpression(argument, ir, ownerMethod, diagnostics, locals) + "))"
@@ -11686,7 +11717,7 @@ Type TCompilerGenericCUnitEmitter
 		Return StringTemplateType(value) Or ScalarNumericType(value)
 	End Function
 
-	Function EmitEmbeddedSequencedStringConcat:String(node:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:String[] Var, locals:TMap)
+	Function EmitEmbeddedSequencedStringConcat:String(node:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:TCompilerDiagnostic[] Var, locals:TMap)
 		Local result:String = "({ const BMXEmbeddedString *bmx_concat_left = &bmx_embedded_empty_string; "
 		result :+ "const BMXEmbeddedString *bmx_concat_right = &bmx_embedded_empty_string; "
 		result :+ "BMXEmbeddedRootFrame bmx_concat_frame; BMXEmbeddedRootSlot bmx_concat_slots[2] = { "
@@ -11700,13 +11731,13 @@ Type TCompilerGenericCUnitEmitter
 		Return result
 	End Function
 
-	Function EmitStringConcatOperand:String(node:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:String[] Var, locals:TMap)
+	Function EmitStringConcatOperand:String(node:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:TCompilerDiagnostic[] Var, locals:TMap)
 		Local expression:String = EmitExpression(node, ir, ownerMethod, diagnostics, locals)
 		If StringTemplateType(node.semanticType) Then Return expression
 		Return NumericToString(expression, node.semanticType, diagnostics, ir)
 	End Function
 
-	Function NumericToString:String(expression:String, value:TTemplateTypeReference, diagnostics:String[] Var, ir:TCompilerGenericSpecializationIr = Null)
+	Function NumericToString:String(expression:String, value:TTemplateTypeReference, diagnostics:TCompilerDiagnostic[] Var, ir:TCompilerGenericSpecializationIr = Null)
 		If Not value Or value.kind <> TEMPLATE_TYPE_BUILTIN Then Return "&bbEmptyString"
 		If EmbeddedTarget(ir) Then
 			Select value.symbolName.ToLower()
@@ -11720,7 +11751,7 @@ Type TCompilerGenericCUnitEmitter
 				Case "float" Return "bmx_embedded_string_from_float(" + expression + ", 0)"
 				Case "double" Return "bmx_embedded_string_from_double(" + expression + ", 0)"
 			End Select
-			diagnostics :+ ["BMXC3047 numeric-to-String conversion has no Embedded runtime mapping for '" + value.CanonicalName() + "'"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3047", TBccMessages.GenericNumericStringConversionEmbeddedRuntimeMapping(value.CanonicalName()))]
 			Return "&bmx_embedded_empty_string"
 		End If
 		Select value.symbolName.ToLower()
@@ -11734,7 +11765,7 @@ Type TCompilerGenericCUnitEmitter
 			Case "float" Return "bbStringFromFloat(" + expression + ", 0)"
 			Case "double" Return "bbStringFromDouble(" + expression + ", 0)"
 		End Select
-		diagnostics :+ ["BMXC3047 numeric-to-String conversion has no runtime mapping for '" + value.CanonicalName() + "'"]
+		diagnostics :+ [TCompilerDiagnostic.Create("BMXC3047", TBccMessages.GenericNumericStringConversionRuntimeMapping(value.CanonicalName()))]
 		Return "&bbEmptyString"
 	End Function
 
@@ -11872,7 +11903,7 @@ Type TCompilerGenericTemplateBuilder
 	' so those trees are indexed once without retaining compiler state afterward.
 	Global activeSourceLocator:TCompilerGenericTemplateSourceLocator
 
-	Function RuntimeInterfaceSlots:TGenericTemplateMember[](value:TSemanticType, model:TSemanticModel, diagnostics:String[] Var)
+	Function RuntimeInterfaceSlots:TGenericTemplateMember[](value:TSemanticType, model:TSemanticModel, diagnostics:TCompilerDiagnostic[] Var)
 		Local result:TGenericTemplateMember[] = New TGenericTemplateMember[0]
 		Local named:TNamedSemanticType = TNamedSemanticType(value)
 		If Not named Or Not named.symbol Or named.symbol.kind <> SYMBOL_INTERFACE Or named.typeArguments.length Or named.symbol.genericArity Then Return result
@@ -11882,7 +11913,7 @@ Type TCompilerGenericTemplateBuilder
 		Return result
 	End Function
 
-	Function PopulateRuntimeInterfaceReference(reference:TGenericTemplateInheritanceReference, value:TSemanticType, model:TSemanticModel, diagnostics:String[] Var, visiting:TMap = Null)
+	Function PopulateRuntimeInterfaceReference(reference:TGenericTemplateInheritanceReference, value:TSemanticType, model:TSemanticModel, diagnostics:TCompilerDiagnostic[] Var, visiting:TMap = Null)
 		If Not reference Or Not reference.semanticType Or reference.semanticType.runtimeKind <> TEMPLATE_RUNTIME_INTERFACE Then Return
 		Local named:TNamedSemanticType = TNamedSemanticType(value)
 		If Not named Or Not named.symbol Or named.symbol.kind <> SYMBOL_INTERFACE Or named.typeArguments.length Or named.symbol.genericArity Then Return
@@ -11890,7 +11921,7 @@ Type TCompilerGenericTemplateBuilder
 		If declaration And declaration.header And declaration.header.genericParameters.length Then Return
 		If Not visiting Then visiting = New TMap
 		If visiting.Contains(named.symbol) Then
-			diagnostics :+ ["BMXC3017 ordinary Interface inheritance has a recursive slot layout"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3017", TBccMessages.GenericOrdinaryInterfaceInheritanceRecursiveSlotLayout())]
 			Return
 		End If
 		visiting.Insert(named.symbol, named.symbol)
@@ -11911,9 +11942,9 @@ Type TCompilerGenericTemplateBuilder
 		visiting.Remove(named.symbol)
 	End Function
 
-	Function AppendRuntimeInterfaceSlots(symbol:TSymbol, model:TSemanticModel, slots:TGenericTemplateMember[] Var, seen:TMap, visiting:TMap, diagnostics:String[] Var)
+	Function AppendRuntimeInterfaceSlots(symbol:TSymbol, model:TSemanticModel, slots:TGenericTemplateMember[] Var, seen:TMap, visiting:TMap, diagnostics:TCompilerDiagnostic[] Var)
 		If Not symbol Or visiting.Contains(symbol) Then
-			diagnostics :+ ["BMXC3017 ordinary Interface inheritance has a recursive or unresolved slot layout"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3017", TBccMessages.GenericOrdinaryInterfaceInheritanceRecursiveUnresolvedSlotLayout())]
 			Return
 		End If
 		visiting.Insert(symbol, symbol)
@@ -11954,6 +11985,15 @@ Type TCompilerGenericTemplateBuilder
 	End Function
 
 	Function Build:TGenericTemplateArtifact(model:TSemanticModel, symbol:TSymbol, definingModuleIdentity:String, languageLinkageRevision:String, diagnostics:String[] Var, deferContentRevision:Int = False)
+		Local structured:TCompilerDiagnostic[]
+		Local result:TGenericTemplateArtifact = Build(model, symbol, definingModuleIdentity, languageLinkageRevision, structured, deferContentRevision)
+		For Local diagnostic:TCompilerDiagnostic = EachIn structured
+			diagnostics :+ [diagnostic.code + " " + diagnostic.message]
+		Next
+		Return result
+	End Function
+
+	Function Build:TGenericTemplateArtifact(model:TSemanticModel, symbol:TSymbol, definingModuleIdentity:String, languageLinkageRevision:String, diagnostics:TCompilerDiagnostic[] Var, deferContentRevision:Int = False)
 		Local previousSourceLocator:TCompilerGenericTemplateSourceLocator = activeSourceLocator
 		activeSourceLocator = TCompilerGenericTemplateSourceLocator.Create(model)
 		Local artifact:TGenericTemplateArtifact
@@ -11967,11 +12007,11 @@ Type TCompilerGenericTemplateBuilder
 		Return artifact
 	End Function
 
-	Function BuildArtifact:TGenericTemplateArtifact(model:TSemanticModel, symbol:TSymbol, definingModuleIdentity:String, languageLinkageRevision:String, diagnostics:String[] Var, deferContentRevision:Int = False)
+	Function BuildArtifact:TGenericTemplateArtifact(model:TSemanticModel, symbol:TSymbol, definingModuleIdentity:String, languageLinkageRevision:String, diagnostics:TCompilerDiagnostic[] Var, deferContentRevision:Int = False)
 		If symbol And symbol.kind = SYMBOL_ROUTINE Then Return BuildRoutine(model, symbol, definingModuleIdentity, languageLinkageRevision, diagnostics, deferContentRevision)
 		Local initialDiagnosticCount:Int = diagnostics.length
 		If Not model Or Not symbol Or (symbol.kind <> SYMBOL_TYPE And symbol.kind <> SYMBOL_INTERFACE And symbol.kind <> SYMBOL_STRUCT) Then
-			diagnostics :+ ["BMXC3030 source generic Type, Interface, or Struct symbol is required to build a template artifact"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3030", TBccMessages.GenericSourceGenericTypeInterfaceStructSymbolRequiredBuildTemplate())]
 			Return Null
 		End If
 		Local declaration:TTypeDeclarationSyntax = TTypeDeclarationSyntax(symbol.declaration)
@@ -11979,7 +12019,7 @@ Type TCompilerGenericTemplateBuilder
 		If declaration Then header = declaration.header
 		If Not header And symbol.interfaceRecord Then header = symbol.interfaceRecord.typeHeaderSyntax
 		If Not header Or Not header.genericParameters.length Then
-			diagnostics :+ ["BMXC3030 Type '" + symbol.name + "' is not a source generic declaration"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3030", TBccMessages.GenericTypeNotSourceGenericDeclaration(symbol.name))]
 			Return Null
 		End If
 		If Not definingModuleIdentity.length Then definingModuleIdentity = model.moduleName
@@ -12134,7 +12174,7 @@ Type TCompilerGenericTemplateBuilder
 					' Const declaration.
 					Local constant:TConstantValue = model.SymbolConstantValue(member)
 					If Not constant Or (constant.kind <> CONSTANT_VALUE_INTEGER And constant.kind <> CONSTANT_VALUE_FLOAT) Then
-						diagnostics :+ ["BMXC3033 generic Type Const '" + member.name + "' requires a scalar numeric compile-time value"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3033", TBccMessages.GenericTypeConstRequiresScalarNumericCompileTimeValue(member.name))]
 					End If
 				Else If member.kind = SYMBOL_TYPE Or member.kind = SYMBOL_STRUCT Or member.kind = SYMBOL_INTERFACE Or member.kind = SYMBOL_ENUM Then
 					' Nested declarations own independent nominal/template
@@ -12142,7 +12182,7 @@ Type TCompilerGenericTemplateBuilder
 					' member scopes rather than copied into the outer artifact.
 					Continue
 				Else
-					diagnostics :+ ["BMXC3033 generic Type member '" + member.name + "' has unsupported declaration kind " + member.KindName()]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3033", TBccMessages.GenericTypeMemberUnsupportedDeclarationKind(member.name, member.KindName()))]
 				End If
 			Next
 		End If
@@ -12150,7 +12190,9 @@ Type TCompilerGenericTemplateBuilder
 		If deferContentRevision Then Return artifact
 		Local revisionDiagnostics:String[]
 		artifact.contentRevision = TGenericTemplateArtifactCodec.ComputeContentRevision(artifact, revisionDiagnostics)
-		diagnostics :+ revisionDiagnostics
+		For Local message:String = EachIn revisionDiagnostics
+			diagnostics :+ [TCompilerDiagnostic.FromEncodedMessage(message)]
+		Next
 		Return artifact
 	End Function
 
@@ -12165,20 +12207,20 @@ Type TCompilerGenericTemplateBuilder
 		Return prefix.Contains("threadedglobal")
 	End Function
 
-	Function TemplateDefaultValue:TGenericTemplateNode(sourceParameter:TSemanticParameter, targetType:TTemplateTypeReference, model:TSemanticModel, parameters:TSymbol[], diagnostics:String[] Var, parameterOwner:Int = TEMPLATE_PARAMETER_OWNER_TYPE)
+	Function TemplateDefaultValue:TGenericTemplateNode(sourceParameter:TSemanticParameter, targetType:TTemplateTypeReference, model:TSemanticModel, parameters:TSymbol[], diagnostics:TCompilerDiagnostic[] Var, parameterOwner:Int = TEMPLATE_PARAMETER_OWNER_TYPE)
 		Local parameterName:String = "<unnamed>"
 		If sourceParameter And sourceParameter.symbol Then parameterName = sourceParameter.symbol.name
 		If Not sourceParameter Or Not sourceParameter.defaultValue Then
-			diagnostics :+ ["BMXC3069 optional generic parameter '" + parameterName + "' has no evaluated constant default"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3069", TBccMessages.GenericOptionalGenericParameterEvaluatedConstantDefault(parameterName))]
 			Return Null
 		End If
 		Local constant:TConstantValue = sourceParameter.defaultValue
 		If constant.kind = CONSTANT_VALUE_CALLABLE Then
-			diagnostics :+ ["BMXC3069 optional generic parameter '" + parameterName + "' requires a numeric, String, enum, or Null constant default in the current canonical template format"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3069", TBccMessages.GenericOptionalGenericParameterRequiresNumericStringEnumNullConstant(parameterName))]
 			Return Null
 		End If
 		If constant.kind <> CONSTANT_VALUE_INTEGER And constant.kind <> CONSTANT_VALUE_FLOAT And constant.kind <> CONSTANT_VALUE_STRING And constant.kind <> CONSTANT_VALUE_NULL Then
-			diagnostics :+ ["BMXC3069 optional generic parameter '" + parameterName + "' has an unsupported constant default"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3069", TBccMessages.GenericOptionalGenericParameterUnsupportedConstantDefault(parameterName))]
 			Return Null
 		End If
 		Local literal:TGenericTemplateNode = New TGenericTemplateNode
@@ -12203,17 +12245,17 @@ Type TCompilerGenericTemplateBuilder
 		Return conversion
 	End Function
 
-	Function TemplateResolvedCallArgument:TGenericTemplateNode(argument:TBoundExpression, index:Int, resolved:TResolvedCall, model:TSemanticModel, parameters:TSymbol[], diagnostics:String[] Var, parameterOwner:Int, localRoutineContext:TCompilerGenericLocalRoutineContext)
+	Function TemplateResolvedCallArgument:TGenericTemplateNode(argument:TBoundExpression, index:Int, resolved:TResolvedCall, model:TSemanticModel, parameters:TSymbol[], diagnostics:TCompilerDiagnostic[] Var, parameterOwner:Int, localRoutineContext:TCompilerGenericLocalRoutineContext)
 		If argument And Not TBoundOmittedArgumentExpression(argument) Then
 			Return TemplateExpression(argument, model, parameters, diagnostics, parameterOwner, localRoutineContext)
 		End If
 		If Not resolved Or Not resolved.routine Or index < 0 Or index >= resolved.routine.parameters.length Then
-			diagnostics :+ ["BMXC3069 omitted generic-template call argument has no resolved parameter"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3069", TBccMessages.GenericOmittedGenericTemplateCallArgumentResolvedParameter())]
 			Return Null
 		End If
 		Local sourceParameter:TSemanticParameter = resolved.routine.parameters[index]
 		If Not sourceParameter.optional Then
-			diagnostics :+ ["BMXC3069 omitted generic-template call argument " + index + " is not optional"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3069", TBccMessages.GenericOmittedGenericTemplateCallArgumentNotOptional(index))]
 			Return Null
 		End If
 		Local targetSemanticType:TSemanticType = sourceParameter.semanticType
@@ -12222,12 +12264,12 @@ Type TCompilerGenericTemplateBuilder
 		Return TemplateDefaultValue(sourceParameter, targetType, model, parameters, diagnostics, parameterOwner)
 	End Function
 
-	Function BuildRoutine:TGenericTemplateArtifact(model:TSemanticModel, symbol:TSymbol, definingModuleIdentity:String, languageLinkageRevision:String, diagnostics:String[] Var, deferContentRevision:Int = False)
+	Function BuildRoutine:TGenericTemplateArtifact(model:TSemanticModel, symbol:TSymbol, definingModuleIdentity:String, languageLinkageRevision:String, diagnostics:TCompilerDiagnostic[] Var, deferContentRevision:Int = False)
 		Local initialDiagnosticCount:Int = diagnostics.length
 		Local declaration:TRoutineDeclarationSyntax
 		If symbol Then declaration = TRoutineDeclarationSyntax(symbol.declaration)
 		If Not model Or Not symbol Or symbol.kind <> SYMBOL_ROUTINE Or Not declaration Or symbol.genericArity <= 0 Then
-			diagnostics :+ ["BMXC3030 source generic routine symbol is required to build a template artifact"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3030", TBccMessages.GenericSourceGenericRoutineSymbolRequiredBuildTemplateArtifact())]
 			Return Null
 		End If
 		Local owner:TSymbol
@@ -12237,7 +12279,7 @@ Type TCompilerGenericTemplateBuilder
 		If owner Then ownerDeclaration = TTypeDeclarationSyntax(owner.declaration)
 		If ownerDeclaration And ownerDeclaration.header Then ownerArity = ownerDeclaration.header.genericParameters.length
 		If declaration.isMethod And (Not owner Or (owner.kind <> SYMBOL_TYPE And owner.kind <> SYMBOL_STRUCT And owner.kind <> SYMBOL_INTERFACE)) Then
-			diagnostics :+ ["BMXC3032 generic methods require a containing Type, Struct, or Interface"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3032", TBccMessages.GenericMethodsRequireContainingTypeStructInterface())]
 			Return Null
 		End If
 		If Not definingModuleIdentity.length Then definingModuleIdentity = model.moduleName
@@ -12303,7 +12345,7 @@ Type TCompilerGenericTemplateBuilder
 				Next
 			End If
 			If Not owner.memberScope Then
-				diagnostics :+ ["BMXC3065 generic method containing owner has no bound member layout"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3065", TBccMessages.GenericMethodContainingOwnerBoundMemberLayout())]
 			Else If ownerArity Then
 				' Constructed generic owners receive their concrete field ABI
 				' from the canonical owner specialization. Their open template
@@ -12394,29 +12436,31 @@ Type TCompilerGenericTemplateBuilder
 		If deferContentRevision Then Return artifact
 		Local revisionDiagnostics:String[]
 		artifact.contentRevision = TGenericTemplateArtifactCodec.ComputeContentRevision(artifact, revisionDiagnostics)
-		diagnostics :+ revisionDiagnostics
+		For Local message:String = EachIn revisionDiagnostics
+			diagnostics :+ [TCompilerDiagnostic.FromEncodedMessage(message)]
+		Next
 		Return artifact
 	End Function
 
-	Function AppendContainingFields(ownerType:TSemanticType, model:TSemanticModel, parameters:TSymbol[], diagnostics:String[] Var, parameterOwner:Int, definingModuleIdentity:String, languageLinkageRevision:String, fields:TGenericTemplateMember[] Var, visited:TMap, depth:Int)
+	Function AppendContainingFields(ownerType:TSemanticType, model:TSemanticModel, parameters:TSymbol[], diagnostics:TCompilerDiagnostic[] Var, parameterOwner:Int, definingModuleIdentity:String, languageLinkageRevision:String, fields:TGenericTemplateMember[] Var, visited:TMap, depth:Int)
 		If depth > 64 Then
-			diagnostics :+ ["BMXC3065 generic method owner inheritance exceeds the supported depth"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3065", TBccMessages.GenericMethodOwnerInheritanceExceedsSupportedDepth())]
 			Return
 		End If
 		Local named:TNamedSemanticType = TNamedSemanticType(ownerType)
 		If Not named Or Not named.symbol Then
-			diagnostics :+ ["BMXC3065 generic method owner inheritance requires a resolved ordinary Type"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3065", TBccMessages.GenericMethodOwnerInheritanceRequiresResolvedOrdinaryType())]
 			Return
 		End If
 		If named.symbol.kind = SYMBOL_STRUCT Then
-			If depth Then diagnostics :+ ["BMXC3065 Struct generic method owners cannot have a base Type"]
+			If depth Then diagnostics :+ [TCompilerDiagnostic.Create("BMXC3065", TBccMessages.GenericStructGenericMethodOwnersBaseType())]
 		Else If named.symbol.kind <> SYMBOL_TYPE Then
-			diagnostics :+ ["BMXC3065 generic method owner inheritance requires a Type prefix layout"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3065", TBccMessages.GenericMethodOwnerInheritanceRequiresTypePrefixLayout())]
 			Return
 		End If
 		Local key:String = named.symbol.originModule.ToLower() + "::" + named.symbol.QualifiedName().ToLower()
 		If visited.Contains(key) Then
-			diagnostics :+ ["BMXC3065 generic method owner inheritance contains a recursive layout"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3065", TBccMessages.GenericMethodOwnerInheritanceContainsRecursiveLayout())]
 			Return
 		End If
 		visited.Insert(key, named.symbol)
@@ -12447,7 +12491,7 @@ Type TCompilerGenericTemplateBuilder
 				containingField.name = ownerMember.name
 				containingField.linkageName = ContainingFieldLinkageName(named.symbol, ownerMember, model, ownerAbiName)
 				If Not containingField.linkageName.length Then
-					diagnostics :+ ["BMXC3065 generic method owner field '" + ownerMember.name + "' has no stable language-linkage identity"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3065", TBccMessages.GenericMethodOwnerFieldStableLanguageLinkageIdentity(ownerMember.name))]
 				End If
 				containingField.visibility = ownerMember.visibility
 				containingField.metadata = TemplateMetadata(ownerMember, model)
@@ -12460,21 +12504,21 @@ Type TCompilerGenericTemplateBuilder
 		visited.Remove(key)
 	End Function
 
-	Function ClosedGenericOwnerAbiName:String(named:TNamedSemanticType, model:TSemanticModel, parameters:TSymbol[], diagnostics:String[] Var, parameterOwner:Int, definingModuleIdentity:String, languageLinkageRevision:String)
+	Function ClosedGenericOwnerAbiName:String(named:TNamedSemanticType, model:TSemanticModel, parameters:TSymbol[], diagnostics:TCompilerDiagnostic[] Var, parameterOwner:Int, definingModuleIdentity:String, languageLinkageRevision:String)
 		If Not named Or Not named.symbol Then Return ""
 		Local templateArtifact:TGenericTemplateArtifact = named.symbol.genericTemplateArtifact
 		If Not templateArtifact And Not named.symbol.isImported Then
-			Local artifactDiagnostics:String[]
+			Local artifactDiagnostics:TCompilerDiagnostic[]
 			templateArtifact = Build(model, named.symbol, definingModuleIdentity, languageLinkageRevision, artifactDiagnostics)
 			diagnostics :+ artifactDiagnostics
 			If templateArtifact Then named.symbol.genericTemplateArtifact = templateArtifact
 		End If
 		If Not templateArtifact Or Not templateArtifact.identity Then
-			diagnostics :+ ["BMXC3065 constructed generic method-owner base '" + named.DisplayName() + "' has no canonical template artifact"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3065", TBccMessages.GenericConstructedGenericMethodOwnerBaseCanonicalTemplateArtifact(named.DisplayName()))]
 			Return ""
 		End If
 		If named.typeArguments.length <> templateArtifact.parameters.length Then
-			diagnostics :+ ["BMXC3065 constructed generic method-owner base '" + named.DisplayName() + "' has incompatible canonical arguments"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3065", TBccMessages.GenericConstructedGenericMethodOwnerBaseIncompatibleCanonicalArguments(named.DisplayName()))]
 			Return ""
 		End If
 		Local arguments:TTemplateTypeReference[] = New TTemplateTypeReference[named.typeArguments.length]
@@ -12544,7 +12588,7 @@ Type TCompilerGenericTemplateBuilder
 		Local parameterSymbols:TSymbol[] = containingSymbols + routineSymbols
 		Local parameterOwner:Int = TEMPLATE_PARAMETER_OWNER_ROUTINE
 		If declaration.isMethod Then parameterOwner = TEMPLATE_PARAMETER_OWNER_MIXED
-		Local ignored:String[]
+		Local ignored:TCompilerDiagnostic[]
 		Local member:TGenericTemplateMember = New TGenericTemplateMember
 		member.semanticType = TemplateType(symbol.declaredType, model, parameterSymbols, ignored, parameterOwner)
 		member.parameters = New TGenericTemplateValueParameter[symbol.parameters.length]
@@ -12563,7 +12607,7 @@ Type TCompilerGenericTemplateBuilder
 		Return value.CanonicalName()
 	End Function
 
-	Function TemplateType:TTemplateTypeReference(value:TSemanticType, model:TSemanticModel, parameters:TSymbol[], diagnostics:String[] Var, parameterOwner:Int = TEMPLATE_PARAMETER_OWNER_TYPE)
+	Function TemplateType:TTemplateTypeReference(value:TSemanticType, model:TSemanticModel, parameters:TSymbol[], diagnostics:TCompilerDiagnostic[] Var, parameterOwner:Int = TEMPLATE_PARAMETER_OWNER_TYPE)
 		If Not value Then Return Null
 		Local builtin:TBuiltinSemanticType = TBuiltinSemanticType(value)
 		If builtin Then
@@ -12616,7 +12660,7 @@ Type TCompilerGenericTemplateBuilder
 					Return result
 				End If
 			Next
-			diagnostics :+ ["BMXC3034 unowned type parameter '" + typeParameter.DisplayName() + "' in generic template"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3034", TBccMessages.GenericUnownedTypeParameterGenericTemplate(typeParameter.DisplayName()))]
 			Return Null
 		End If
 		Local named:TNamedSemanticType = TNamedSemanticType(value)
@@ -12656,7 +12700,7 @@ Type TCompilerGenericTemplateBuilder
 						result.runtimeAbiName = TCompilerDirectMethodAbi.OwnerAbiName(model, named.symbol)
 					End If
 					result.runtimeValueType = EnumUnderlyingTypeName(named.symbol, model)
-					If Not result.runtimeValueType.length Then diagnostics :+ ["BMXC3034 Enum type '" + named.symbol.QualifiedName() + "' has an unsupported integral value type"]
+					If Not result.runtimeValueType.length Then diagnostics :+ [TCompilerDiagnostic.Create("BMXC3034", TBccMessages.GenericEnumTypeUnsupportedIntegralValueType(named.symbol.QualifiedName()))]
 				Else If named.symbol.genericArity = 0 And named.typeArguments.length = 0 And (named.symbol.kind = SYMBOL_TYPE Or named.symbol.kind = SYMBOL_INTERFACE Or named.symbol.kind = SYMBOL_STRUCT) Then
 					If named.symbol.isImported And named.symbol.externalName.length Then
 						result.runtimeAbiName = named.symbol.externalName
@@ -12737,7 +12781,7 @@ Type TCompilerGenericTemplateBuilder
 			Next
 			Return result
 		End If
-		diagnostics :+ ["BMXC3035 semantic type '" + value.DisplayName() + "' cannot be represented by template artifact version " + GENERIC_TEMPLATE_FORMAT_VERSION]
+		diagnostics :+ [TCompilerDiagnostic.Create("BMXC3035", TBccMessages.GenericSemanticTypeBeRepresentedTemplateArtifactVersion(value.DisplayName(), GENERIC_TEMPLATE_FORMAT_VERSION))]
 		Return Null
 	End Function
 
@@ -12756,9 +12800,9 @@ Type TCompilerGenericTemplateBuilder
 		Return builtin.name.ToLower()
 	End Function
 
-	Function TemplateEachInOperation:TGenericTemplateNode(resolved:TResolvedCall, receiverType:TSemanticType, model:TSemanticModel, parameters:TSymbol[], diagnostics:String[] Var, parameterOwner:Int, source:TTemplateSourceLocation)
+	Function TemplateEachInOperation:TGenericTemplateNode(resolved:TResolvedCall, receiverType:TSemanticType, model:TSemanticModel, parameters:TSymbol[], diagnostics:TCompilerDiagnostic[] Var, parameterOwner:Int, source:TTemplateSourceLocation)
 		If Not resolved Or Not resolved.routine Then
-			diagnostics :+ ["BMXC3057 generic Interface EachIn is missing a bound protocol operation"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3057", TBccMessages.GenericInterfaceEachinMissingBoundProtocolOperation())]
 			Return Null
 		End If
 		Local result:TGenericTemplateNode = New TGenericTemplateNode
@@ -12776,7 +12820,7 @@ Type TCompilerGenericTemplateBuilder
 		For Local parameterIndex:Int = 0 Until resolved.routine.parameters.length
 			Local parameter:TSemanticParameter = resolved.routine.parameters[parameterIndex]
 			If Not parameter.optional Then
-				diagnostics :+ ["BMXC3057 EachIn protocol operation '" + resolved.routine.name + "' requires a non-default argument"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3057", TBccMessages.GenericEachinProtocolOperationRequiresNonDefaultArgument(resolved.routine.name))]
 				Return Null
 			End If
 			Local parameterType:TSemanticType = parameter.semanticType
@@ -12793,10 +12837,10 @@ Type TCompilerGenericTemplateBuilder
 		Return result
 	End Function
 
-	Function OrdinaryClassDispatchIndex:Int(routine:TSymbol, receiverType:TSemanticType, model:TSemanticModel, diagnostics:String[] Var)
+	Function OrdinaryClassDispatchIndex:Int(routine:TSymbol, receiverType:TSemanticType, model:TSemanticModel, diagnostics:TCompilerDiagnostic[] Var)
 		Local receiver:TNamedSemanticType = TNamedSemanticType(receiverType)
 		If Not routine Or Not receiver Or Not receiver.symbol Or receiver.symbol.kind <> SYMBOL_TYPE Or Not receiver.symbol.memberScope Then
-			diagnostics :+ ["BMXC3059 ordinary ObjectEnumerator operation has no bound class layout identity"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3059", TBccMessages.GenericOrdinaryObjectenumeratorOperationBoundClassLayoutIdentity())]
 			Return -1
 		End If
 		Local slots:TCompilerOrdinaryClassSlotLayoutEntry[]
@@ -12805,17 +12849,26 @@ Type TCompilerGenericTemplateBuilder
 		If Not BuildOrdinaryClassSlotLayout(receiver.symbol, model, slots, slotsByRoutine, visiting, diagnostics) Then Return -1
 		Local entry:TCompilerOrdinaryClassSlotLayoutEntry = TCompilerOrdinaryClassSlotLayoutEntry(slotsByRoutine.ValueForKey(routine))
 		If Not entry Then
-			diagnostics :+ ["BMXC3059 ordinary ObjectEnumerator operation '" + routine.name + "' has no stable inherited or declared virtual-slot ordinal"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3059", TBccMessages.GenericOrdinaryObjectenumeratorOperationStableInheritedDeclaredVirtualSlotOrdinal(routine.name))]
 			Return -1
 		End If
 		If entry.ordinal >= 40 Then
-			diagnostics :+ ["BMXC3059 ordinary ObjectEnumerator operation '" + routine.name + "' exceeds the runtime virtual-slot ABI range"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3059", TBccMessages.GenericOrdinaryObjectenumeratorOperationExceedsRuntimeVirtualSlotAbiRange(routine.name))]
 			Return -1
 		End If
 		Return entry.ordinal
 	End Function
 
 	Function OrdinaryBaseLayout:TCompilerGenericOrdinaryBase(symbol:TSymbol, model:TSemanticModel, diagnostics:String[] Var, stableAbis:TMap)
+		Local structured:TCompilerDiagnostic[]
+		Local result:TCompilerGenericOrdinaryBase = OrdinaryBaseLayout(symbol, model, structured, stableAbis)
+		For Local diagnostic:TCompilerDiagnostic = EachIn structured
+			diagnostics :+ [diagnostic.code + " " + diagnostic.message]
+		Next
+		Return result
+	End Function
+
+	Function OrdinaryBaseLayout:TCompilerGenericOrdinaryBase(symbol:TSymbol, model:TSemanticModel, diagnostics:TCompilerDiagnostic[] Var, stableAbis:TMap)
 		Local layout:TCompilerGenericOrdinaryBase = New TCompilerGenericOrdinaryBase
 		Local baseType:TTemplateTypeReference = TemplateType(symbol.declaredType, model, Null, diagnostics)
 		layout.abiName = baseType.runtimeAbiName
@@ -12853,7 +12906,7 @@ Type TCompilerGenericTemplateBuilder
 		Return layout
 	End Function
 
-	Function AppendOrdinaryBaseFields:Int(symbol:TSymbol, model:TSemanticModel, layout:TCompilerGenericOrdinaryBase, diagnostics:String[] Var, stableAbis:TMap)
+	Function AppendOrdinaryBaseFields:Int(symbol:TSymbol, model:TSemanticModel, layout:TCompilerGenericOrdinaryBase, diagnostics:TCompilerDiagnostic[] Var, stableAbis:TMap)
 		If Not symbol Or Not symbol.memberScope Or symbol.genericArity Then Return False
 		Local inheritance:TTypeInheritanceInfo = model.InheritanceInfo(symbol)
 		If inheritance Then
@@ -12878,10 +12931,10 @@ Type TCompilerGenericTemplateBuilder
 		Return True
 	End Function
 
-	Function OrdinaryInterfaceDispatchIndex:Int(routine:TSymbol, receiverType:TSemanticType, model:TSemanticModel, diagnostics:String[] Var)
+	Function OrdinaryInterfaceDispatchIndex:Int(routine:TSymbol, receiverType:TSemanticType, model:TSemanticModel, diagnostics:TCompilerDiagnostic[] Var)
 		Local receiver:TNamedSemanticType = TNamedSemanticType(receiverType)
 		If Not routine Or Not receiver Or Not receiver.symbol Or receiver.symbol.kind <> SYMBOL_INTERFACE Or Not receiver.symbol.memberScope Then
-			diagnostics :+ ["BMXC3057 ordinary Interface operation has no bound Interface layout identity"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3057", TBccMessages.GenericOrdinaryInterfaceOperationBoundInterfaceLayoutIdentity())]
 			Return -1
 		End If
 		Local slots:TCompilerOrdinaryClassSlotLayoutEntry[]
@@ -12890,16 +12943,16 @@ Type TCompilerGenericTemplateBuilder
 		If Not BuildOrdinaryInterfaceSlotLayout(receiver.symbol, model, slots, slotsByRoutine, visiting, diagnostics) Then Return -1
 		Local entry:TCompilerOrdinaryClassSlotLayoutEntry = TCompilerOrdinaryClassSlotLayoutEntry(slotsByRoutine.ValueForKey(routine))
 		If Not entry Then
-			diagnostics :+ ["BMXC3057 ordinary Interface operation '" + routine.name + "' has no stable inherited or declared slot ordinal"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3057", TBccMessages.GenericOrdinaryInterfaceOperationStableInheritedDeclaredSlotOrdinal(routine.name))]
 			Return -1
 		End If
 		Return entry.ordinal
 	End Function
 
-	Function BuildOrdinaryInterfaceSlotLayout:Int(symbol:TSymbol, model:TSemanticModel, slots:TCompilerOrdinaryClassSlotLayoutEntry[] Var, slotsByRoutine:TMap, visiting:TMap, diagnostics:String[] Var)
+	Function BuildOrdinaryInterfaceSlotLayout:Int(symbol:TSymbol, model:TSemanticModel, slots:TCompilerOrdinaryClassSlotLayoutEntry[] Var, slotsByRoutine:TMap, visiting:TMap, diagnostics:TCompilerDiagnostic[] Var)
 		If Not symbol Or Not symbol.memberScope Or Not model Then Return False
 		If visiting.Contains(symbol) Then
-			diagnostics :+ ["BMXC3057 ordinary Interface '" + symbol.QualifiedName() + "' has a recursive layout"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3057", TBccMessages.GenericOrdinaryInterfaceRecursiveLayout(symbol.QualifiedName()))]
 			Return False
 		End If
 		visiting.Insert(symbol, symbol)
@@ -12928,10 +12981,10 @@ Type TCompilerGenericTemplateBuilder
 		Return True
 	End Function
 
-	Function BuildOrdinaryClassSlotLayout:Int(symbol:TSymbol, model:TSemanticModel, slots:TCompilerOrdinaryClassSlotLayoutEntry[] Var, slotsByRoutine:TMap, visiting:TMap, diagnostics:String[] Var)
+	Function BuildOrdinaryClassSlotLayout:Int(symbol:TSymbol, model:TSemanticModel, slots:TCompilerOrdinaryClassSlotLayoutEntry[] Var, slotsByRoutine:TMap, visiting:TMap, diagnostics:TCompilerDiagnostic[] Var)
 		If Not symbol Or Not symbol.memberScope Or Not model Then Return False
 		If visiting.Contains(symbol) Then
-			diagnostics :+ ["BMXC3059 ordinary ObjectEnumerator receiver '" + symbol.QualifiedName() + "' has a recursive class layout"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3059", TBccMessages.GenericOrdinaryObjectenumeratorReceiverRecursiveClassLayout(symbol.QualifiedName()))]
 			Return False
 		End If
 		visiting.Insert(symbol, symbol)
@@ -13023,7 +13076,7 @@ Type TCompilerGenericTemplateBuilder
 		Return ""
 	End Function
 
-	Function TemplateBlock:TGenericTemplateNode(block:TBoundBlockStatement, model:TSemanticModel, parameters:TSymbol[], diagnostics:String[] Var, parameterOwner:Int = TEMPLATE_PARAMETER_OWNER_TYPE, context:TCompilerGenericTemplateBodyContext = Null)
+	Function TemplateBlock:TGenericTemplateNode(block:TBoundBlockStatement, model:TSemanticModel, parameters:TSymbol[], diagnostics:TCompilerDiagnostic[] Var, parameterOwner:Int = TEMPLATE_PARAMETER_OWNER_TYPE, context:TCompilerGenericTemplateBodyContext = Null)
 		If Not block Then Return Null
 		If Not context Then context = New TCompilerGenericTemplateBodyContext
 		If Not context.localRoutineContext Then context.localRoutineContext = New TCompilerGenericLocalRoutineContext
@@ -13037,7 +13090,7 @@ Type TCompilerGenericTemplateBuilder
 		Return result
 	End Function
 
-	Function TemplateMemberInitializer:TGenericTemplateNode(declarator:TVariableDeclaratorSyntax, member:TGenericTemplateMember, model:TSemanticModel, parameters:TSymbol[], diagnostics:String[] Var)
+	Function TemplateMemberInitializer:TGenericTemplateNode(declarator:TVariableDeclaratorSyntax, member:TGenericTemplateMember, model:TSemanticModel, parameters:TSymbol[], diagnostics:TCompilerDiagnostic[] Var)
 		If Not declarator Then Return Null
 		If declarator.initializer Then Return TemplateExpression(model.BoundExpression(declarator.initializer), model, parameters, diagnostics)
 		If Not declarator.arrayDimensions.length Then Return Null
@@ -13049,9 +13102,9 @@ Type TCompilerGenericTemplateBuilder
 		Return TemplateArrayAllocation(member.semanticType, dimensions, member.source, model, parameters, diagnostics)
 	End Function
 
-	Function TemplateArrayAllocation:TGenericTemplateNode(semanticType:TTemplateTypeReference, dimensions:TBoundExpression[], source:TTemplateSourceLocation, model:TSemanticModel, parameters:TSymbol[], diagnostics:String[] Var, parameterOwner:Int = TEMPLATE_PARAMETER_OWNER_TYPE, localRoutineContext:TCompilerGenericLocalRoutineContext = Null)
+	Function TemplateArrayAllocation:TGenericTemplateNode(semanticType:TTemplateTypeReference, dimensions:TBoundExpression[], source:TTemplateSourceLocation, model:TSemanticModel, parameters:TSymbol[], diagnostics:TCompilerDiagnostic[] Var, parameterOwner:Int = TEMPLATE_PARAMETER_OWNER_TYPE, localRoutineContext:TCompilerGenericLocalRoutineContext = Null)
 		If Not semanticType Or semanticType.kind <> TEMPLATE_TYPE_ARRAY Or dimensions.length <> semanticType.rank Then
-			diagnostics :+ ["BMXC3063 generic managed Array allocation requires one dimension per declared rank"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3063", TBccMessages.GenericManagedArrayAllocationRequiresDimensionPerDeclaredRank())]
 			Return Null
 		End If
 		Local allocation:TGenericTemplateNode = New TGenericTemplateNode
@@ -13094,16 +13147,16 @@ Type TCompilerGenericTemplateBuilder
 		Return ""
 	End Function
 
-	Function TemplateLocalDeclaration:TGenericTemplateNode(variable:TBoundVariable, statement:TBoundStatement, model:TSemanticModel, parameters:TSymbol[], diagnostics:String[] Var, parameterOwner:Int, context:TCompilerGenericTemplateBodyContext)
+	Function TemplateLocalDeclaration:TGenericTemplateNode(variable:TBoundVariable, statement:TBoundStatement, model:TSemanticModel, parameters:TSymbol[], diagnostics:TCompilerDiagnostic[] Var, parameterOwner:Int, context:TCompilerGenericTemplateBodyContext)
 		Local globalIdentity:String
 		If variable Then globalIdentity = RoutineGlobalIdentity(variable.symbol)
 		Local syntax:TVariableDeclarationStatementSyntax = TVariableDeclarationStatementSyntax(statement.syntax)
 		If globalIdentity.length And syntax And syntax.declarationToken.text.ToLower() = "threadedglobal" Then
-			diagnostics :+ ["BMXC3049 ThreadedGlobal inside a generic routine is unsupported"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3049", TBccMessages.GenericThreadedGlobalInRoutineUnsupported())]
 			Return Null
 		End If
 		If Not variable Or Not variable.symbol Or (variable.symbol.kind <> SYMBOL_LOCAL And variable.symbol.kind <> SYMBOL_CONST And Not globalIdentity.length) Then
-			diagnostics :+ ["BMXC3049 generic sequential bodies require semantic Local, local Const, or routine Global declarations"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3049", TBccMessages.GenericSequentialBodyDeclarationKindUnsupported())]
 			Return Null
 		End If
 		Local result:TGenericTemplateNode = New TGenericTemplateNode
@@ -13158,11 +13211,11 @@ Type TCompilerGenericTemplateBuilder
 		Return Null
 	End Function
 
-	Function TemplateUsingCloseCall:TGenericTemplateNode(variable:TBoundVariable, model:TSemanticModel, parameters:TSymbol[], diagnostics:String[] Var, parameterOwner:Int, context:TCompilerGenericTemplateBodyContext)
+	Function TemplateUsingCloseCall:TGenericTemplateNode(variable:TBoundVariable, model:TSemanticModel, parameters:TSymbol[], diagnostics:TCompilerDiagnostic[] Var, parameterOwner:Int, context:TCompilerGenericTemplateBodyContext)
 		If Not variable Or Not variable.symbol Then Return Null
 		Local closeable:TNamedSemanticType = CloseableInterfaceType(variable.symbol.declaredType, model)
 		If Not closeable Or Not closeable.symbol Or Not closeable.symbol.memberScope Then
-			diagnostics :+ ["BMXC3073 generic Using resource '" + variable.symbol.name + "' does not expose an ICloseable Interface contract"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3073", TBccMessages.GenericUsingResourceNotExposeIcloseableInterfaceContract(variable.symbol.name))]
 			Return Null
 		End If
 		Local closeRoutine:TSymbol
@@ -13177,7 +13230,7 @@ Type TCompilerGenericTemplateBuilder
 			Next
 		End If
 		If Not closeRoutine Then
-			diagnostics :+ ["BMXC3073 generic Using ICloseable contract has no parameterless Close method"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3073", TBccMessages.GenericUsingIcloseableContractParameterlessCloseMethod())]
 			Return Null
 		End If
 		Local receiver:TBoundSymbolExpression = New TBoundSymbolExpression
@@ -13187,7 +13240,7 @@ Type TCompilerGenericTemplateBuilder
 		If resourceType And resourceType.symbol Then
 			Local interfaceType:TTemplateTypeReference = TemplateType(closeable, model, parameters, diagnostics, parameterOwner)
 			If Not interfaceType Or interfaceType.runtimeKind <> TEMPLATE_RUNTIME_INTERFACE Or Not interfaceType.runtimeAbiName.length Then
-				diagnostics :+ ["BMXC3073 generic Using ICloseable contract has no published ordinary Interface ABI"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3073", TBccMessages.GenericUsingIcloseableContractPublishedOrdinaryInterfaceAbi())]
 				Return Null
 			End If
 			Local result:TGenericTemplateNode = New TGenericTemplateNode
@@ -13216,7 +13269,7 @@ Type TCompilerGenericTemplateBuilder
 		Return TemplateExpression(call, model, parameters, diagnostics, parameterOwner, context.localRoutineContext)
 	End Function
 
-	Function TemplateStatement:TGenericTemplateNode(statement:TBoundStatement, model:TSemanticModel, parameters:TSymbol[], diagnostics:String[] Var, parameterOwner:Int = TEMPLATE_PARAMETER_OWNER_TYPE, context:TCompilerGenericTemplateBodyContext = Null)
+	Function TemplateStatement:TGenericTemplateNode(statement:TBoundStatement, model:TSemanticModel, parameters:TSymbol[], diagnostics:TCompilerDiagnostic[] Var, parameterOwner:Int = TEMPLATE_PARAMETER_OWNER_TYPE, context:TCompilerGenericTemplateBodyContext = Null)
 		If Not context Then context = New TCompilerGenericTemplateBodyContext
 		Local variables:TBoundVariableDeclarationStatement = TBoundVariableDeclarationStatement(statement)
 		If variables Then
@@ -13292,19 +13345,19 @@ Type TCompilerGenericTemplateBuilder
 		If forStatement Then
 			If forStatement.isEachIn Then
 				If Not forStatement.iteration Then
-					diagnostics :+ ["BMXC3054 generic EachIn has no resolved iteration protocol"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3054", TBccMessages.GenericEachinResolvedIterationProtocol())]
 					Return Null
 				End If
 				If forStatement.iteration.protocolKind <> EACH_IN_PROTOCOL_STRING And forStatement.iteration.protocolKind <> EACH_IN_PROTOCOL_ARRAY And forStatement.iteration.protocolKind <> EACH_IN_PROTOCOL_STATIC_ARRAY And forStatement.iteration.protocolKind <> EACH_IN_PROTOCOL_ITERABLE And forStatement.iteration.protocolKind <> EACH_IN_PROTOCOL_ITERATOR And forStatement.iteration.protocolKind <> EACH_IN_PROTOCOL_OBJECT_ENUMERATOR Then
-					diagnostics :+ ["BMXC3054 generic EachIn protocol " + forStatement.iteration.protocolKind + " is unsupported"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3054", TBccMessages.GenericEachinProtocolUnsupported(forStatement.iteration.protocolKind))]
 					Return Null
 				End If
 				If Not forStatement.loopVariable And Not SupportedLoopTarget(forStatement.target) Then
-					diagnostics :+ ["BMXC3054 generic EachIn target must be a declared loop Local or an assignable Local, Var parameter, Field, or published Global"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3054", TBccMessages.GenericEachinTargetBeDeclaredLoopLocalAssignableLocalVar())]
 					Return Null
 				End If
 				If (forStatement.iteration.protocolKind = EACH_IN_PROTOCOL_ITERABLE Or forStatement.iteration.protocolKind = EACH_IN_PROTOCOL_ITERATOR Or forStatement.iteration.protocolKind = EACH_IN_PROTOCOL_OBJECT_ENUMERATOR) And (Not forStatement.iteration.advance Or Not forStatement.iteration.current Or ((forStatement.iteration.protocolKind = EACH_IN_PROTOCOL_ITERABLE Or forStatement.iteration.protocolKind = EACH_IN_PROTOCOL_OBJECT_ENUMERATOR) And Not forStatement.iteration.iteratorFactory)) Then
-					diagnostics :+ ["BMXC3057 generic EachIn has incomplete bound protocol operations"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3057", TBccMessages.GenericEachinIncompleteBoundProtocolOperations())]
 					Return Null
 				End If
 				Local result:TGenericTemplateNode = New TGenericTemplateNode
@@ -13381,12 +13434,12 @@ Type TCompilerGenericTemplateBuilder
 				Return result
 			End If
 			If Not forStatement.loopVariable And Not SupportedLoopTarget(forStatement.target) Then
-				diagnostics :+ ["BMXC3052 generic range For target must be a declared loop Local or an assignable Local, Var parameter, Field, or published Global"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3052", TBccMessages.GenericRangeTargetBeDeclaredLoopLocalAssignableLocalVar())]
 				Return Null
 			End If
 			Local syntax:TForStatementSyntax = TForStatementSyntax(statement.syntax)
 			If Not syntax Or Not syntax.header Or Not syntax.header.rangeToken Then
-				diagnostics :+ ["BMXC3052 generic range For has no bound To/Until identity"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3052", TBccMessages.GenericRangeBoundUntilIdentity())]
 				Return Null
 			End If
 			Local result:TGenericTemplateNode = New TGenericTemplateNode
@@ -13461,7 +13514,7 @@ Type TCompilerGenericTemplateBuilder
 		Local guarded:TBoundTryStatement = TBoundTryStatement(statement)
 		If guarded Then
 			If Not guarded.catches.length And Not guarded.finallyBody Then
-				diagnostics :+ ["BMXC3072 generic Try requires Catch or Finally routing"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3072", TBccMessages.GenericTryRequiresCatchFinallyRouting())]
 				Return Null
 			End If
 			Local result:TGenericTemplateNode = New TGenericTemplateNode
@@ -13535,7 +13588,7 @@ Type TCompilerGenericTemplateBuilder
 		Local usingStatement:TBoundUsingStatement = TBoundUsingStatement(statement)
 		If usingStatement Then
 			If Not usingStatement.resources.length Then
-				diagnostics :+ ["BMXC3073 generic Using requires at least one bound resource"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3073", TBccMessages.GenericUsingRequiresLeastBoundResource())]
 				Return Null
 			End If
 			Local result:TGenericTemplateNode = New TGenericTemplateNode
@@ -13549,7 +13602,7 @@ Type TCompilerGenericTemplateBuilder
 			cleanupStep.source = result.source
 			For Local boundResource:TBoundVariableDeclarationStatement = EachIn usingStatement.resources
 				If Not boundResource Or boundResource.variables.length <> 1 Then
-					diagnostics :+ ["BMXC3073 generic Using requires one resource per declaration"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3073", TBccMessages.GenericUsingRequiresResourcePerDeclaration())]
 					Return Null
 				End If
 				Local variable:TBoundVariable = boundResource.variables[0]
@@ -13576,7 +13629,7 @@ Type TCompilerGenericTemplateBuilder
 			If restoreSyntax Then
 				Local restoreBinding:TDataRestoreBinding = model.ResolvedDataRestore(restoreSyntax)
 				If Not restoreBinding Or Not restoreBinding.definition Or Not restoreBinding.definition.syntax Then
-					diagnostics :+ ["BMXC3075 generic RestoreData has no resolved data definition"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3075", TBccMessages.GenericRestoredataResolvedDataDefinition())]
 					Return Null
 				End If
 				Local restoreNode:TGenericTemplateNode = New TGenericTemplateNode
@@ -13602,11 +13655,11 @@ Type TCompilerGenericTemplateBuilder
 				End If
 			End If
 			If Not result.valueText.length Then
-				diagnostics :+ ["BMXC3053 generic flow statement is not supported by canonical template bodies"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3053", TBccMessages.GenericFlowStatementNotSupportedCanonicalTemplateBodies())]
 				Return Null
 			End If
 			If Not target Then
-				diagnostics :+ ["BMXC3053 generic " + result.valueText + " has no resolved canonical loop target"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3053", TBccMessages.GenericResolvedCanonicalLoopTarget(result.valueText))]
 				Return Null
 			End If
 			result.identity = target.identity
@@ -13664,7 +13717,7 @@ Type TCompilerGenericTemplateBuilder
 				Return result
 			End If
 			If assignment.operatorText <> "=" And assignment.operatorText <> ":+" And assignment.operatorText <> ":-" And assignment.operatorText <> ":*" And assignment.operatorText <> ":/" And assignment.operatorText <> ":~~" Then
-				diagnostics :+ ["BMXC3049 generic sequential assignment operator '" + assignment.operatorText + "' is outside the first local-body slice"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3049", TBccMessages.GenericSequentialAssignmentOperatorUnsupported(assignment.operatorText))]
 				Return Null
 			End If
 			Local result:TGenericTemplateNode = New TGenericTemplateNode
@@ -13749,7 +13802,7 @@ Type TCompilerGenericTemplateBuilder
 		Local throwStatement:TBoundThrowStatement = TBoundThrowStatement(statement)
 		If throwStatement Then
 			If Not throwStatement.expression Then
-				diagnostics :+ ["BMXC3066 generic Throw requires a bound expression"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3066", TBccMessages.GenericThrowRequiresBoundExpression())]
 				Return Null
 			End If
 			Local expression:TGenericTemplateNode = TemplateExpression(throwStatement.expression, model, parameters, diagnostics, parameterOwner, context.localRoutineContext)
@@ -13764,7 +13817,7 @@ Type TCompilerGenericTemplateBuilder
 		Local assertStatement:TBoundAssertStatement = TBoundAssertStatement(statement)
 		If assertStatement Then
 			If Not assertStatement.condition Then
-				diagnostics :+ ["BMXC3067 generic Assert requires a bound condition"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3067", TBccMessages.GenericAssertRequiresBoundCondition())]
 				Return Null
 			End If
 			Local condition:TGenericTemplateNode = TemplateExpression(assertStatement.condition, model, parameters, diagnostics, parameterOwner, context.localRoutineContext)
@@ -13784,7 +13837,7 @@ Type TCompilerGenericTemplateBuilder
 		Local releaseStatement:TBoundReleaseStatement = TBoundReleaseStatement(statement)
 		If releaseStatement Then
 			If Not releaseStatement.expression Then
-				diagnostics :+ ["BMXC3077 generic Release requires a bound integer expression"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3077", TBccMessages.GenericReleaseRequiresBoundIntegerExpression())]
 				Return Null
 			End If
 			Local expression:TGenericTemplateNode = TemplateExpression(releaseStatement.expression, model, parameters, diagnostics, parameterOwner, context.localRoutineContext)
@@ -13798,7 +13851,7 @@ Type TCompilerGenericTemplateBuilder
 		End If
 		Local conditionalRegion:TBoundConditionalStatement = TBoundConditionalStatement(statement)
 		If conditionalRegion Then
-			diagnostics :+ ["BMXC3074 conditional directives remained after source configuration was applied"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3074", TBccMessages.GenericConditionalDirectivesRemainedSourceConfigurationApplied())]
 			Return Null
 		End If
 		Local dataStatement:TBoundDataStatement = TBoundDataStatement(statement)
@@ -13822,7 +13875,7 @@ Type TCompilerGenericTemplateBuilder
 			If readSyntax Then
 				Local operation:TDataReadOperation = model.DataReadOperation(readSyntax)
 				If Not operation Then
-					diagnostics :+ ["BMXC3075 generic ReadData has no analyzed target operation"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3075", TBccMessages.GenericReaddataAnalyzedTargetOperation())]
 					Return Null
 				End If
 				Local readNode:TGenericTemplateNode = New TGenericTemplateNode
@@ -13843,16 +13896,16 @@ Type TCompilerGenericTemplateBuilder
 			End If
 		End If
 		If statement.boundKind = BOUND_STATEMENT_ERROR Then
-			diagnostics :+ ["BMXC3075 erroneous or unbound statement cannot be retained in a canonical generic template"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3075", TBccMessages.GenericErroneousUnboundStatementBeRetainedCanonicalGenericTemplate())]
 			Return Null
 		End If
 		Local unsupportedLocation:String
 		If statement.syntax And statement.syntax.span Then unsupportedLocation = " at source offset " + statement.syntax.span.start
-		diagnostics :+ ["BMXC3036 bound statement kind " + statement.boundKind + unsupportedLocation + " is outside the first generic template body slice"]
+		diagnostics :+ [TCompilerDiagnostic.Create("BMXC3036", TBccMessages.GenericBoundStatementKindOutsideFirstGenericTemplateBodySlice(statement.boundKind, unsupportedLocation))]
 		Return Null
 	End Function
 
-	Function TemplateExpression:TGenericTemplateNode(expression:TBoundExpression, model:TSemanticModel, parameters:TSymbol[], diagnostics:String[] Var, parameterOwner:Int = TEMPLATE_PARAMETER_OWNER_TYPE, localRoutineContext:TCompilerGenericLocalRoutineContext = Null)
+	Function TemplateExpression:TGenericTemplateNode(expression:TBoundExpression, model:TSemanticModel, parameters:TSymbol[], diagnostics:TCompilerDiagnostic[] Var, parameterOwner:Int = TEMPLATE_PARAMETER_OWNER_TYPE, localRoutineContext:TCompilerGenericLocalRoutineContext = Null)
 		If Not localRoutineContext Then localRoutineContext = New TCompilerGenericLocalRoutineContext
 		Local passthrough:TBoundPassthroughExpression = TBoundPassthroughExpression(expression)
 		If passthrough Then Return TemplateExpression(passthrough.operand, model, parameters, diagnostics, parameterOwner, localRoutineContext)
@@ -13863,7 +13916,7 @@ Type TCompilerGenericTemplateBuilder
 				Local measuredType:TSemanticType = unary.operandSemanticType
 				If Not measuredType And unary.operand Then measuredType = unary.operand.semanticType
 				If Not measuredType Then
-					diagnostics :+ ["BMXC3037 generic " + unary.operatorText + " has no resolved operand type"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3037", TBccMessages.GenericResolvedOperandType(unary.operatorText))]
 					Return Null
 				End If
 				Local result:TGenericTemplateNode = New TGenericTemplateNode
@@ -13926,7 +13979,7 @@ Type TCompilerGenericTemplateBuilder
 		If arrayLiteral Then
 			Local arrayType:TArraySemanticType = TArraySemanticType(expression.semanticType)
 			If Not arrayType Or arrayType.rank <> 1 Then
-				diagnostics :+ ["BMXC3070 generic managed Array literals require a one-dimensional contextual Array type"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3070", TBccMessages.GenericManagedArrayLiteralsRequireDimensionalContextualArrayType())]
 				Return Null
 			End If
 			Local result:TGenericTemplateNode = New TGenericTemplateNode
@@ -13945,11 +13998,11 @@ Type TCompilerGenericTemplateBuilder
 			Local closureType:TClosureSemanticType = TClosureSemanticType(expression.semanticType)
 			Local callableType:TCallableSemanticType = TCallableSemanticType(expression.semanticType)
 			If (Not closureType Or Not closureType.signature) And Not callableType Then
-				diagnostics :+ ["BMXC1240 Function literal has no canonical callable target in a source-free generic body"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC1240", TBccMessages.GenericFunctionLiteralCanonicalCallableTargetSourceFreeGenericBody())]
 				Return Null
 			End If
 			If Not closureType And callableType And (functionLiteral.captures.length Or functionLiteral.capturesSelf) Then
-				diagnostics :+ ["BMXC1240 thin Function literal cannot capture lexical state in a source-free generic body"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC1240", TBccMessages.GenericThinFunctionLiteralCaptureLexicalStateSourceFreeGeneric())]
 				Return Null
 			End If
 			Local result:TGenericTemplateNode = New TGenericTemplateNode
@@ -14039,7 +14092,7 @@ Type TCompilerGenericTemplateBuilder
 				If result.semanticType And result.semanticType.runtimeKind = TEMPLATE_RUNTIME_CLASS And result.semanticType.runtimeAbiName.length And creation.resolvedConstructor.routine.parameters.length Then
 					Local objectNewAbiName:String = OrdinaryConstructorObjectNewAbiName(creation.resolvedConstructor.routine, model)
 					If Not objectNewAbiName.length Then
-						diagnostics :+ ["BMXC3062 parameterized ordinary Type construction in a generic template requires a stable value/Var-parameter allocation ABI"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3062", TBccMessages.GenericParameterizedOrdinaryTypeConstructionGenericTemplateRequiresStableValue())]
 						Return Null
 					End If
 					result.referencedSymbol.overloadKey = objectNewAbiName
@@ -14102,7 +14155,7 @@ Type TCompilerGenericTemplateBuilder
 			End If
 			If call.resolvedCall And call.resolvedCall.isDeferred Then
 				If call.receiver Then
-					diagnostics :+ ["BMXC3048 deferred generic overload calls currently require an ordinary free routine"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3048", TBccMessages.GenericDeferredGenericOverloadCallsRequireOrdinaryFreeRoutine())]
 					Return Null
 				End If
 				Local result:TGenericTemplateNode = New TGenericTemplateNode
@@ -14116,12 +14169,12 @@ Type TCompilerGenericTemplateBuilder
 				candidates.source = result.source
 				For Local routine:TSymbol = EachIn call.resolvedCall.candidates
 					If Not routine Or routine.genericArity > 0 Or OrdinaryRoutineHasUnsupportedCallingConvention(routine) Then
-						diagnostics :+ ["BMXC3048 deferred generic overload candidate requires an ordinary value-call ABI"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3048", TBccMessages.GenericDeferredGenericOverloadCandidateRequiresOrdinaryValueCallAbi())]
 						Continue
 					End If
 					Local stableAbiName:String = OrdinaryRoutineAbiName(routine, model)
 					If Not stableAbiName.length Then
-						diagnostics :+ ["BMXC3048 deferred generic overload candidate '" + routine.QualifiedName() + "' has no stable linkage identity"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3048", TBccMessages.GenericDeferredGenericOverloadCandidateStableLinkageIdentity(routine.QualifiedName()))]
 						Continue
 					End If
 					Local candidate:TGenericTemplateNode = New TGenericTemplateNode
@@ -14144,7 +14197,7 @@ Type TCompilerGenericTemplateBuilder
 					End If
 					For Local parameter:TSemanticParameter = EachIn routine.parameters
 						If parameter.optional Or parameter.passingMode <> PARAMETER_PASS_VALUE Then
-							diagnostics :+ ["BMXC3048 deferred generic overload candidate '" + routine.QualifiedName() + "' requires non-optional value parameters"]
+							diagnostics :+ [TCompilerDiagnostic.Create("BMXC3048", TBccMessages.GenericDeferredGenericOverloadCandidateRequiresNonOptionalValueParameters(routine.QualifiedName()))]
 							Continue
 						End If
 						Local parameterNode:TGenericTemplateNode = New TGenericTemplateNode
@@ -14233,17 +14286,17 @@ Type TCompilerGenericTemplateBuilder
 				Local routine:TSymbol = call.resolvedCall.routine
 				If LocalRoutine(routine) Then Return TemplateLocalRoutineCall(expression, call, routine, model, parameters, diagnostics, parameterOwner, localRoutineContext)
 				If OrdinaryRoutineHasUnsupportedCallingConvention(routine) Then
-					diagnostics :+ ["BMXC3048 ordinary routine '" + routine.QualifiedName() + "' called from a generic template requires the ordinary C calling convention"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3048", TBccMessages.GenericOrdinaryRoutineCalledGenericTemplateRequiresOrdinaryCCalling(routine.QualifiedName()))]
 					Return Null
 				End If
 				Local stableAbiName:String = OrdinaryRoutineAbiName(routine, model)
 				If Not stableAbiName.length Then
-					diagnostics :+ ["BMXC3048 ordinary routine '" + routine.QualifiedName() + "' called from a generic template requires published, imported, external, or NoMangle linkage"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3048", TBccMessages.GenericOrdinaryRoutineCalledGenericTemplateRequiresPublishedImportedExternal(routine.QualifiedName()))]
 					Return Null
 				End If
 				For Local parameter:TSemanticParameter = EachIn routine.parameters
 					If parameter.passingMode <> PARAMETER_PASS_VALUE And parameter.passingMode <> PARAMETER_PASS_VAR Then
-						diagnostics :+ ["BMXC3048 ordinary routine '" + routine.QualifiedName() + "' called from a generic template has an unsupported parameter mode"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3048", TBccMessages.GenericOrdinaryRoutineCalledGenericTemplateUnsupportedParameterMode(routine.QualifiedName()))]
 						Return Null
 					End If
 				Next
@@ -14281,7 +14334,7 @@ Type TCompilerGenericTemplateBuilder
 			If Not call.receiver Or Not call.resolvedCall Or Not call.resolvedCall.routine Then
 				Local unsupportedLocation:String
 				If expression.syntax And expression.syntax.span Then unsupportedLocation = " at source offset " + expression.syntax.span.start
-				diagnostics :+ ["BMXC3037 generic template calls currently require a bound instance receiver" + unsupportedLocation]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3037", TBccMessages.GenericTemplateCallsRequireBoundInstanceReceiver(unsupportedLocation))]
 				Return Null
 			End If
 			Local result:TGenericTemplateNode = New TGenericTemplateNode
@@ -14306,7 +14359,7 @@ Type TCompilerGenericTemplateBuilder
 			If builtinReceiverName.length Then
 				Local builtinRoutineName:String = OrdinaryRoutineAbiName(call.resolvedCall.routine, model)
 				If Not builtinRoutineName.length Then
-					diagnostics :+ ["BMXC3048 builtin " + builtinReceiverName + " operation '" + result.valueText + "' has no stable runtime linkage identity"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3048", TBccMessages.GenericBuiltinOperationStableRuntimeLinkageIdentity(builtinReceiverName, result.valueText))]
 					Return Null
 				End If
 				Local builtinSignature:TGenericTemplateNode = New TGenericTemplateNode
@@ -14321,7 +14374,7 @@ Type TCompilerGenericTemplateBuilder
 				builtinSignature.children = [builtinReceiverParameter]
 				For Local parameter:TSemanticParameter = EachIn call.resolvedCall.routine.parameters
 					If parameter.passingMode <> PARAMETER_PASS_VALUE And parameter.passingMode <> PARAMETER_PASS_VAR Then
-						diagnostics :+ ["BMXC3048 builtin " + builtinReceiverName + " operation '" + result.valueText + "' has an unsupported parameter mode"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3048", TBccMessages.GenericBuiltinOperationUnsupportedParameterMode(builtinReceiverName, result.valueText))]
 						Return Null
 					End If
 					Local builtinParameter:TGenericTemplateNode = New TGenericTemplateNode
@@ -14339,7 +14392,7 @@ Type TCompilerGenericTemplateBuilder
 			If result.children[0] And result.children[0].semanticType And result.children[0].semanticType.runtimeKind = TEMPLATE_RUNTIME_STRUCT And result.children[0].semanticType.runtimeAbiName.length And ordinaryReceiver And ordinaryReceiver.symbol And Not ordinaryReceiver.symbol.genericArity Then
 				Local stableStructAbiName:String = OrdinaryStructRoutineAbiName(call.resolvedCall.routine, model)
 				If Not stableStructAbiName.length Then
-					diagnostics :+ ["BMXC3048 ordinary Struct operation '" + result.valueText + "' has no stable direct-call linkage identity"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3048", TBccMessages.GenericOrdinaryStructOperationStableDirectCallLinkageIdentity(result.valueText))]
 					Return Null
 				End If
 				Local signature:TGenericTemplateNode = New TGenericTemplateNode
@@ -14354,7 +14407,7 @@ Type TCompilerGenericTemplateBuilder
 				signature.children = [receiverParameter]
 				For Local parameter:TSemanticParameter = EachIn call.resolvedCall.routine.parameters
 					If parameter.passingMode <> PARAMETER_PASS_VALUE And parameter.passingMode <> PARAMETER_PASS_VAR Then
-						diagnostics :+ ["BMXC3048 ordinary Struct operation '" + result.valueText + "' has an unsupported parameter mode"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3048", TBccMessages.GenericOrdinaryStructOperationUnsupportedParameterMode(result.valueText))]
 						Return Null
 					End If
 					Local parameterNode:TGenericTemplateNode = New TGenericTemplateNode
@@ -14374,9 +14427,9 @@ Type TCompilerGenericTemplateBuilder
 					If parameter.passingMode <> PARAMETER_PASS_VALUE And parameter.passingMode <> PARAMETER_PASS_VAR Then ordinaryValueAbi = False; Exit
 				Next
 				If Not ordinaryValueAbi Then
-					diagnostics :+ ["BMXC3057 ordinary Interface operation '" + result.valueText + "' called from a generic template has an unsupported parameter mode"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3057", TBccMessages.GenericOrdinaryInterfaceOperationCalledGenericTemplateUnsupportedParameterMode(result.valueText))]
 				Else If Not result.children[0].semanticType.runtimeAbiName.length Then
-					diagnostics :+ ["BMXC3057 ordinary Interface operation '" + result.valueText + "' has no published descriptor identity"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3057", TBccMessages.GenericOrdinaryInterfaceOperationPublishedDescriptorIdentity(result.valueText))]
 				Else
 					result.identity = "ordinary-interface-call"
 					result.referencedSymbol.overloadKey = result.children[0].semanticType.runtimeAbiName
@@ -14390,7 +14443,7 @@ Type TCompilerGenericTemplateBuilder
 					If parameter.passingMode <> PARAMETER_PASS_VALUE And parameter.passingMode <> PARAMETER_PASS_VAR Then ordinaryValueAbi = False; Exit
 				Next
 				If Not ordinaryValueAbi Then
-					diagnostics :+ ["BMXC3059 ordinary Type operation '" + result.valueText + "' called from a generic template has an unsupported parameter mode"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3059", TBccMessages.GenericOrdinaryTypeOperationCalledGenericTemplateUnsupportedParameterMode(result.valueText))]
 				Else If OrdinaryObjectSlotKind(call.resolvedCall.routine) Then
 					result.identity = "ordinary-object-slot"
 				Else
@@ -14430,7 +14483,7 @@ Type TCompilerGenericTemplateBuilder
 			If symbolExpression.symbol And symbolExpression.symbol.kind = SYMBOL_CONST Then
 				Local constant:TConstantValue = model.SymbolConstantValue(symbolExpression.symbol)
 				If Not constant Or (constant.kind <> CONSTANT_VALUE_INTEGER And constant.kind <> CONSTANT_VALUE_FLOAT) Then
-					diagnostics :+ ["BMXC3037 generic Const reference '" + symbolExpression.symbol.QualifiedName() + "' requires a scalar numeric compile-time value"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3037", TBccMessages.GenericConstReferenceRequiresScalarNumericCompileTimeValue(symbolExpression.symbol.QualifiedName()))]
 					Return Null
 				End If
 				result.kind = TEMPLATE_NODE_LITERAL
@@ -14460,7 +14513,7 @@ Type TCompilerGenericTemplateBuilder
 				End If
 				Local globalAbiName:String = OrdinaryGlobalAbiName(symbolExpression.symbol, model)
 				If Not globalAbiName.length Then
-					diagnostics :+ ["BMXC3048 generic Global reference '" + symbolExpression.symbol.QualifiedName() + "' requires an imported, external, or published module ABI"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3048", TBccMessages.GenericGlobalReferenceRequiresImportedExternalPublishedModuleAbi(symbolExpression.symbol.QualifiedName()))]
 					Return Null
 				End If
 				result.kind = TEMPLATE_NODE_NAME
@@ -14485,7 +14538,7 @@ Type TCompilerGenericTemplateBuilder
 			If memberExpression.access And memberExpression.access.member And memberExpression.access.member.kind = SYMBOL_ENUM_MEMBER Then
 				Local constant:TConstantValue = model.SymbolConstantValue(memberExpression.access.member)
 				If Not constant Or constant.kind <> CONSTANT_VALUE_INTEGER Then
-					diagnostics :+ ["BMXC3037 generic Enum member reference '" + memberExpression.access.member.QualifiedName() + "' requires an integral compile-time value"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3037", TBccMessages.GenericEnumMemberReferenceRequiresIntegralCompileTimeValue(memberExpression.access.member.QualifiedName()))]
 					Return Null
 				End If
 				Local result:TGenericTemplateNode = New TGenericTemplateNode
@@ -14508,7 +14561,7 @@ Type TCompilerGenericTemplateBuilder
 				End If
 				Local globalAbiName:String = OrdinaryGlobalAbiName(memberExpression.access.member, model)
 				If Not globalAbiName.length Then
-					diagnostics :+ ["BMXC3048 generic Global reference '" + memberExpression.access.member.QualifiedName() + "' requires an imported, external, or published module ABI"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3048", TBccMessages.GenericGlobalReferenceRequiresImportedExternalPublishedModuleAbi(memberExpression.access.member.QualifiedName()))]
 					Return Null
 				End If
 				Local result:TGenericTemplateNode = New TGenericTemplateNode
@@ -14563,14 +14616,14 @@ Type TCompilerGenericTemplateBuilder
 				Local indexedRangeArray:TArraySemanticType = TArraySemanticType(indexExpression.receiver.semanticType)
 				Local indexedRangeString:Int = indexExpression.access.accessKind = INDEX_ACCESS_RANGE_STRING And IsBuiltinSemanticType(indexExpression.receiver.semanticType, "string")
 				If (Not indexedRangeString And (Not indexedRangeArray Or indexedRangeArray.rank <> 1)) Or indexExpression.indexes.length <> 1 Then
-					diagnostics :+ ["BMXC3064 generic Range slicing requires one closed one-dimensional managed Array or String receiver and one Range value"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3064", TBccMessages.GenericRangeSlicingRequiresClosedDimensionalManagedArrayStringReceiver())]
 					Return Null
 				End If
 				' Format-29 represents this operation with the existing Array-slice node.
 				' Its Range value therefore appears in both bound calls. Permit only
 				' stable expressions so specialization never duplicates side effects.
 				If Not StableSliceReceiver(indexExpression.receiver) Or Not StableSliceReceiver(indexExpression.indexes[0]) Then
-					diagnostics :+ ["BMXC3064 generic Range slicing currently requires stable receiver and Range value expressions"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3064", TBccMessages.GenericRangeSlicingRequiresStableReceiverRangeValueExpressions())]
 					Return Null
 				End If
 				Local result:TGenericTemplateNode = New TGenericTemplateNode
@@ -14591,22 +14644,22 @@ Type TCompilerGenericTemplateBuilder
 				Return result
 			End If
 			If Not indexExpression.access Or (indexExpression.access.accessKind <> INDEX_ACCESS_ARRAY And indexExpression.access.accessKind <> INDEX_ACCESS_STATIC_ARRAY And indexExpression.access.accessKind <> INDEX_ACCESS_STRING And indexExpression.access.accessKind <> INDEX_ACCESS_POINTER) Then
-				diagnostics :+ ["BMXC3063 generic element access requires a bound String, managed Array, StaticArray, or raw pointer index"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3063", TBccMessages.GenericElementAccessRequiresBoundStringManagedArrayStaticarrayRaw())]
 				Return Null
 			End If
 			Local indexedArray:TArraySemanticType = TArraySemanticType(indexExpression.receiver.semanticType)
 			If indexedArray And indexExpression.indexes.length <> indexedArray.rank Then
-				diagnostics :+ ["BMXC3063 generic managed Array element access index count does not match its rank"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3063", TBccMessages.GenericManagedArrayElementAccessIndexCountNotMatchRank())]
 				Return Null
 			End If
 			If indexExpression.access.accessKind = INDEX_ACCESS_STATIC_ARRAY And indexExpression.indexes.length <> 1 Then
-				diagnostics :+ ["BMXC3063 generic StaticArray element access requires one index"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3063", TBccMessages.GenericStaticarrayElementAccessRequiresIndex())]
 				Return Null
 			End If
 			If indexExpression.access.accessKind = INDEX_ACCESS_POINTER Then
 				Local pointerType:TPointerSemanticType = TPointerSemanticType(indexExpression.receiver.semanticType)
 				If Not pointerType Or indexExpression.indexes.length <> 1 Or IsBuiltinSemanticType(pointerType.elementType, "void") Then
-					diagnostics :+ ["BMXC3063 generic raw pointer element access requires one index and a non-Void element type"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3063", TBccMessages.GenericRawPointerElementAccessRequiresIndexNonVoidElement())]
 					Return Null
 				End If
 			End If
@@ -14627,7 +14680,7 @@ Type TCompilerGenericTemplateBuilder
 		If sliceExpression Then
 			Local stringSlice:Int = IsBuiltinSemanticType(sliceExpression.receiver.semanticType, "string")
 			If Not stringSlice And Not TArraySemanticType(sliceExpression.receiver.semanticType) Then
-				diagnostics :+ ["BMXC3064 generic slicing requires a String or managed Array receiver"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3064", TBccMessages.GenericSlicingRequiresStringManagedArrayReceiver())]
 				Return Null
 			End If
 			Local result:TGenericTemplateNode = New TGenericTemplateNode
@@ -14688,12 +14741,12 @@ Type TCompilerGenericTemplateBuilder
 				Return TemplateBoundMethodReference(routineReference, model, parameters, diagnostics, parameterOwner, localRoutineContext)
 			End If
 			If Not routineReference.routine Or OrdinaryRoutineHasUnsupportedCallingConvention(routineReference.routine) Then
-				diagnostics :+ ["BMXC3075 generic callable reference requires an ordinary-C-compatible free routine"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3075", TBccMessages.GenericCallableReferenceRequiresOrdinaryCCompatibleFreeRoutine())]
 				Return Null
 			End If
 			If routineReference.routine.genericArity > 0 Then
 				If routineReference.typeArguments.length <> routineReference.routine.genericArity Then
-					diagnostics :+ ["BMXC3075 generic callable reference requires a complete explicit type-argument binding"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3075", TBccMessages.GenericCallableReferenceRequiresCompleteExplicitTypeArgumentBinding())]
 					Return Null
 				End If
 				Local result:TGenericTemplateNode = New TGenericTemplateNode
@@ -14726,7 +14779,7 @@ Type TCompilerGenericTemplateBuilder
 			End If
 			Local stableAbiName:String = OrdinaryRoutineAbiName(routineReference.routine, model)
 			If Not stableAbiName.length Then
-				diagnostics :+ ["BMXC3075 generic callable reference '" + routineReference.routine.QualifiedName() + "' requires published, imported, external, or NoMangle linkage"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3075", TBccMessages.GenericCallableReferenceRequiresPublishedImportedExternalNomangleLinkage(routineReference.routine.QualifiedName()))]
 				Return Null
 			End If
 			Local result:TGenericTemplateNode = New TGenericTemplateNode
@@ -14740,14 +14793,14 @@ Type TCompilerGenericTemplateBuilder
 			Return result
 		End If
 		If expression.boundKind = BOUND_EXPRESSION_OMITTED_ARGUMENT Then
-			diagnostics :+ ["BMXC3075 omitted generic arguments must be resolved against their optional parameter before artifact publication"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3075", TBccMessages.GenericOmittedGenericArgumentsBeResolvedAgainstTheirOptionalParameter())]
 			Return Null
 		End If
 		If expression.boundKind = BOUND_EXPRESSION_ERROR Then
-			diagnostics :+ ["BMXC3075 erroneous or unbound expression cannot be retained in a canonical generic template"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3075", TBccMessages.GenericErroneousUnboundExpressionBeRetainedCanonicalGenericTemplate())]
 			Return Null
 		End If
-		diagnostics :+ ["BMXC3037 bound expression kind " + expression.boundKind + " is outside the first generic template body slice"]
+		diagnostics :+ [TCompilerDiagnostic.Create("BMXC3037", TBccMessages.GenericBoundExpressionKindOutsideFirstGenericTemplateBodySlice(expression.boundKind))]
 		Return Null
 	End Function
 
@@ -14757,14 +14810,14 @@ Type TCompilerGenericTemplateBuilder
 	' normal instance-call dispatcher. In particular, generic owner substitution,
 	' virtual/interface dispatch, Var parameters and managed returns do not acquire
 	' a second ABI merely because the Method was first-class.
-	Function TemplateBoundMethodReference:TGenericTemplateNode(reference:TBoundRoutineReferenceExpression, model:TSemanticModel, parameters:TSymbol[], diagnostics:String[] Var, parameterOwner:Int, localRoutineContext:TCompilerGenericLocalRoutineContext)
+	Function TemplateBoundMethodReference:TGenericTemplateNode(reference:TBoundRoutineReferenceExpression, model:TSemanticModel, parameters:TSymbol[], diagnostics:TCompilerDiagnostic[] Var, parameterOwner:Int, localRoutineContext:TCompilerGenericLocalRoutineContext)
 		Local closureType:TClosureSemanticType = TClosureSemanticType(reference.semanticType)
 		If Not reference.routine Or Not closureType Or Not closureType.signature Then
-			diagnostics :+ ["BMXC3075 bound Method reference requires a complete managed Closure signature"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3075", TBccMessages.GenericBoundMethodReferenceRequiresCompleteManagedClosureSignature())]
 			Return Null
 		End If
 		If reference.routine.genericArity And reference.typeArguments.length <> reference.routine.genericArity Then
-			diagnostics :+ ["BMXC3075 generic Method reference requires a complete explicit type-argument binding"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3075", TBccMessages.GenericMethodReferenceRequiresCompleteExplicitTypeArgumentBinding())]
 			Return Null
 		End If
 
@@ -14781,12 +14834,12 @@ Type TCompilerGenericTemplateBuilder
 					Local declaringOwner:TSymbol = fieldOwner.symbol
 					If fieldReceiver.access.member.containingScope And fieldReceiver.access.member.containingScope.owner Then declaringOwner = fieldReceiver.access.member.containingScope.owner
 					If declaringOwner.isImported Then
-						diagnostics :+ ["BMXC3075 computed Method receiver field requires a getter published by its defining source unit"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3075", TBccMessages.GenericComputedMethodReceiverFieldRequiresGetterPublishedDefiningSource())]
 						Return Null
 					End If
 					ordinaryFieldGetter = TCompilerAbiNamer.FieldGetterAbiName(TCompilerDirectMethodAbi.OwnerAbiName(model, declaringOwner), fieldReceiver.access.member.name)
 					If Not ordinaryFieldGetter.length Then
-						diagnostics :+ ["BMXC3075 computed Method receiver field has no stable owner accessor ABI"]
+						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3075", TBccMessages.GenericComputedMethodReceiverFieldStableOwnerAccessorAbi())]
 						Return Null
 					End If
 				End If
@@ -14830,7 +14883,7 @@ Type TCompilerGenericTemplateBuilder
 			If Not initializer Then Return Null
 			If ordinaryFieldGetter.length Then
 				If initializer.kind <> TEMPLATE_NODE_MEMBER Or initializer.children.length <> 1 Or Not initializer.referencedSymbol Then
-					diagnostics :+ ["BMXC3075 computed Method receiver field has no canonical read accessor record"]
+					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3075", TBccMessages.GenericComputedMethodReceiverFieldCanonicalReadAccessorRecord())]
 					Return Null
 				End If
 				initializer.identity = "ordinary-field-getter"
@@ -14873,7 +14926,7 @@ Type TCompilerGenericTemplateBuilder
 			Local receiverIndex:Int
 			If invocation.children.length And invocation.children[0].kind = TEMPLATE_NODE_BLOCK Then receiverIndex = 1
 			If receiverIndex >= invocation.children.length Or Not invocation.children[receiverIndex] Then
-				diagnostics :+ ["BMXC3075 computed Method reference has no bound invocation receiver"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3075", TBccMessages.GenericComputedMethodReferenceBoundInvocationReceiver())]
 				Return Null
 			End If
 			Local receiver:TGenericTemplateNode = New TGenericTemplateNode
@@ -14902,7 +14955,7 @@ Type TCompilerGenericTemplateBuilder
 		Return result
 	End Function
 
-	Function TemplateFromEndBound:TGenericTemplateNode(receiver:TGenericTemplateNode, distance:TGenericTemplateNode, model:TSemanticModel, parameters:TSymbol[], diagnostics:String[] Var, parameterOwner:Int, source:TTemplateSourceLocation)
+	Function TemplateFromEndBound:TGenericTemplateNode(receiver:TGenericTemplateNode, distance:TGenericTemplateNode, model:TSemanticModel, parameters:TSymbol[], diagnostics:TCompilerDiagnostic[] Var, parameterOwner:Int, source:TTemplateSourceLocation)
 		Local length:TGenericTemplateNode = New TGenericTemplateNode
 		length.kind = TEMPLATE_NODE_ARRAY_LENGTH
 		length.valueText = "length"
@@ -14936,11 +14989,11 @@ Type TCompilerGenericTemplateBuilder
 		Return False
 	End Function
 
-	Function TemplateRangeBoundCall:TGenericTemplateNode(routine:TSymbol, receiver:TGenericTemplateNode, arguments:TGenericTemplateNode[], model:TSemanticModel, parameters:TSymbol[], diagnostics:String[] Var, parameterOwner:Int, source:TTemplateSourceLocation)
+	Function TemplateRangeBoundCall:TGenericTemplateNode(routine:TSymbol, receiver:TGenericTemplateNode, arguments:TGenericTemplateNode[], model:TSemanticModel, parameters:TSymbol[], diagnostics:TCompilerDiagnostic[] Var, parameterOwner:Int, source:TTemplateSourceLocation)
 		If Not routine Or Not receiver Then Return Null
 		Local stableAbiName:String = OrdinaryStructRoutineAbiName(routine, model)
 		If Not stableAbiName.length Then
-			diagnostics :+ ["BMXC3064 standard Range bound resolver '" + routine.name + "' has no stable Struct ABI"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3064", TBccMessages.GenericStandardRangeBoundResolverStableStructAbi(routine.name))]
 			Return Null
 		End If
 		Local result:TGenericTemplateNode = New TGenericTemplateNode
@@ -15076,7 +15129,7 @@ Type TCompilerGenericTemplateBuilder
 		Return declaration And Not declaration.isMethod And declaration.signature
 	End Function
 
-	Function LocalRoutineIdentity:String(routine:TSymbol, model:TSemanticModel, parameters:TSymbol[], diagnostics:String[] Var, parameterOwner:Int)
+	Function LocalRoutineIdentity:String(routine:TSymbol, model:TSemanticModel, parameters:TSymbol[], diagnostics:TCompilerDiagnostic[] Var, parameterOwner:Int)
 		Local returnType:TTemplateTypeReference = TemplateType(routine.declaredType, model, parameters, diagnostics, parameterOwner)
 		If Not returnType Then Return ""
 		Local result:String = routine.name.ToLower() + "/result=" + returnType.CanonicalName() + ";parameters="
@@ -15089,21 +15142,21 @@ Type TCompilerGenericTemplateBuilder
 		Return result
 	End Function
 
-	Function TemplateLocalRoutineCall:TGenericTemplateNode(expression:TBoundExpression, call:TBoundCallExpression, routine:TSymbol, model:TSemanticModel, parameters:TSymbol[], diagnostics:String[] Var, parameterOwner:Int, localRoutineContext:TCompilerGenericLocalRoutineContext)
+	Function TemplateLocalRoutineCall:TGenericTemplateNode(expression:TBoundExpression, call:TBoundCallExpression, routine:TSymbol, model:TSemanticModel, parameters:TSymbol[], diagnostics:TCompilerDiagnostic[] Var, parameterOwner:Int, localRoutineContext:TCompilerGenericLocalRoutineContext)
 		If Not localRoutineContext Then localRoutineContext = New TCompilerGenericLocalRoutineContext
 		If call.arguments.length > routine.parameters.length Then
-			diagnostics :+ ["BMXC3068 local routine '" + routine.name + "' has an inconsistent bound argument list"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3068", TBccMessages.GenericLocalRoutineInconsistentBoundArgumentList(routine.name))]
 			Return Null
 		End If
 		For Local parameter:TSemanticParameter = EachIn routine.parameters
 			If parameter.passingMode <> PARAMETER_PASS_VALUE And parameter.passingMode <> PARAMETER_PASS_VAR Then
-				diagnostics :+ ["BMXC3068 local routine '" + routine.name + "' requires value/Var parameters"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3068", TBccMessages.GenericLocalRoutineRequiresValueVarParameters(routine.name))]
 				Return Null
 			End If
 		Next
 		Local identity:String = LocalRoutineIdentity(routine, model, parameters, diagnostics, parameterOwner)
 		If Not identity.length Then
-			diagnostics :+ ["BMXC3068 local routine '" + routine.name + "' has no closed canonical signature"]
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3068", TBccMessages.GenericLocalRoutineClosedCanonicalSignature(routine.name))]
 			Return Null
 		End If
 		Local result:TGenericTemplateNode = New TGenericTemplateNode
@@ -15135,7 +15188,7 @@ Type TCompilerGenericTemplateBuilder
 		If Not localRoutineContext.visiting.Contains(routine) And Not localRoutineContext.completed.Contains(routine) Then
 			Local localBody:TBoundBlockStatement = model.BoundRoutineBody(routine)
 			If Not localBody Then
-				diagnostics :+ ["BMXC3068 local routine '" + routine.name + "' has no bound semantic body"]
+				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3068", TBccMessages.GenericLocalRoutineBoundSemanticBody(routine.name))]
 				Return Null
 			End If
 			localRoutineContext.visiting.Insert(routine, routine)
