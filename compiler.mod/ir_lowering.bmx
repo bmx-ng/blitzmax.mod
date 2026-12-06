@@ -8094,7 +8094,8 @@ Type TCompilerIrLowerer
 				initialize.condition = value
 			End If
 		End If
-		Return FusionIf(FusionIntLiteral(1, source), [FusionVariable(slot, loweredTarget, source), initialize, FusionExpressionStatement(invoke, source)], Null, source)
+		Local declaration:TCompilerIrStatement = FusionVariable(slot, loweredTarget, source)
+		Return FusionIf(FusionIntLiteral(1, source), [declaration, initialize, FusionExpressionStatement(invoke, source)], Null, source)
 	End Method
 
 	Method InheritedConstructor:TCompilerIrFunction(owner:TCompilerIrClass, symbol:TSymbol, useSyntax:TSyntaxNode)
