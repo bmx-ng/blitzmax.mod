@@ -3792,7 +3792,7 @@ Type TCompilerGenericCUnitEmitter
 
 	Function CollectDeclaredLocalNames(node:TGenericTemplateNode, names:TMap)
 		If Not node Then Return
-		If node.kind = TEMPLATE_NODE_DECLARATION And node.valueText.length Then names.Insert(node.valueText.ToLower(), node)
+		If node.kind = TEMPLATE_NODE_DECLARATION And Not IsRoutineGlobal(node) And node.valueText.length Then names.Insert(node.valueText.ToLower(), node)
 		For Local child:TGenericTemplateNode = EachIn node.children
 			CollectDeclaredLocalNames(child, names)
 		Next
@@ -4369,11 +4369,65 @@ Type TCompilerGenericCUnitEmitter
 		Next
 	End Function
 
+	Function IsRoutineGlobal:Int(node:TGenericTemplateNode)
+		Return node And node.identity.StartsWith("routine-global:")
+	End Function
+
+	Function RoutineGlobalStorageName:String(node:TGenericTemplateNode)
+		Return "bmx_routine_global_" + node.identity["routine-global:".length..]
+	End Function
+
+	Function EmitRoutineGlobalStorage:String(node:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var, seen:TMap)
+		If Not node Then Return ""
+		Local result:String
+		If node.kind = TEMPLATE_NODE_DECLARATION And IsRoutineGlobal(node) And Not seen.Contains(node.identity) Then
+			seen.Insert(node.identity, node)
+			Local value:TTemplateTypeReference = node.semanticType
+			If Not TCompilerGenericSpecializationLowerer.SupportedType(value, ir) And Not TCompilerGenericSpecializationLowerer.SupportedStaticArrayType(value, ir) Then
+				diagnostics :+ ["BMXC3049 generic routine Global '" + node.valueText + "' has no supported closed value ABI"]
+				Return ""
+			End If
+			Local managedType:TTemplateTypeReference = value
+			If value.kind = TEMPLATE_TYPE_STATIC_ARRAY Then managedType = value.elementType
+			If EmbeddedTarget(ir) And (ManagedReferenceType(managedType, ir) Or EmbeddedGenericStructValueType(managedType, ir)) Then
+				diagnostics :+ ["BMXC3049 managed generic routine Global '" + node.valueText + "' requires persistent roots on the embedded target"]
+				Return ""
+			End If
+			result = "static " + CStorageDeclaration(value, RoutineGlobalStorageName(node), ir)
+			If ManagedReferenceType(value, ir) Then result :+ " = " + DefaultValue(value, ir)
+			result :+ ";~n"
+		End If
+		For Local child:TGenericTemplateNode = EachIn node.children
+			result :+ EmitRoutineGlobalStorage(child, ir, diagnostics, seen)
+		Next
+		Return result
+	End Function
+
+	Function EmitRoutineGlobalInitialization:String(node:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, ownerMethod:TCompilerGenericMethodIr, diagnostics:String[] Var, locals:TMap, indent:String)
+		Local name:String = RoutineGlobalStorageName(node)
+		Local stepIndent:String = indent + "    "
+		Local initialization:String
+		If node.semanticType.kind = TEMPLATE_TYPE_STATIC_ARRAY Then
+			If node.children.length Then
+				diagnostics :+ ["BMXC3049 generic StaticArray Global '" + node.valueText + "' cannot have an aggregate initializer"]
+				Return ""
+			End If
+			initialization = EmitGenericStaticArrayInitialization(node.semanticType, name, ir, stepIndent)
+		Else If node.children.length Then
+			initialization = stepIndent + name + " = " + EmitExpression(node.children[0], ir, ownerMethod, diagnostics, locals) + ";~n"
+		Else If node.semanticType.kind = TEMPLATE_TYPE_CALLABLE Or node.semanticType.runtimeKind = TEMPLATE_RUNTIME_STRUCT Then
+			initialization = stepIndent + name + " = " + DefaultValue(node.semanticType, ir) + ";~n"
+		End If
+		If Not initialization.length Then Return ""
+		Local guard:String = name + "_initialized"
+		Return indent + "static int " + guard + ";~n" + indent + "if (!" + guard + ") {~n" + stepIndent + guard + " = 1;~n" + initialization + indent + "}~n"
+	End Function
+
 	Function EmitLocalRoutineSupport:String(ownerMethod:TCompilerGenericMethodIr, body:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, diagnostics:String[] Var)
 		Local signatures:TGenericTemplateNode[]
 		CollectLocalRoutineSignatures(body, New TMap, signatures)
 		Local routines:TCompilerGenericMethodIr[] = New TCompilerGenericMethodIr[signatures.length]
-		Local result:String
+		Local result:String = EmitRoutineGlobalStorage(body, ir, diagnostics, New TMap)
 		For Local index:Int = 0 Until signatures.length
 			routines[index] = LocalRoutineIr(ownerMethod, signatures[index], ir, diagnostics)
 			If Not routines[index] Then Continue
@@ -5317,7 +5371,7 @@ Type TCompilerGenericCUnitEmitter
 	Function CollectGenericIteratorLocals(node:TGenericTemplateNode, declarations:TGenericTemplateNode[] Var, seen:TMap)
 		If Not node Then Return
 		If node.kind = TEMPLATE_NODE_FUNCTION_LITERAL Then Return
-		If node.kind = TEMPLATE_NODE_DECLARATION Then
+		If node.kind = TEMPLATE_NODE_DECLARATION And Not IsRoutineGlobal(node) Then
 			Local key:String = GenericIteratorLocalFieldName(node)
 			If Not seen.Contains(key) Then
 				seen.Insert(key, node)
@@ -6199,6 +6253,7 @@ Type TCompilerGenericCUnitEmitter
 		result :+ EmitStructConstructorHelper(ir, Null, diagnostics, abiName + "_New_ObjectNew")
 		If ir.constructors.length Then
 			For Local constructor:TCompilerGenericMethodIr = EachIn ir.constructors
+				result :+ EmitRoutineGlobalStorage(constructor.body, ir, diagnostics, New TMap)
 				result :+ EmitStructConstructorHelper(ir, constructor, diagnostics)
 			Next
 		Else
@@ -6208,6 +6263,7 @@ Type TCompilerGenericCUnitEmitter
 		result :+ "    *((struct " + abiName + " *)bmx_value) = " + abiName + "_New_ObjectNew();~n"
 		result :+ "}~n~n"
 		For Local irMethod:TCompilerGenericMethodIr = EachIn ir.methods
+			result :+ EmitRoutineGlobalStorage(irMethod.body, ir, diagnostics, New TMap)
 			Local parameters:String
 			If Not irMethod.isStatic Then parameters = "struct " + abiName + " *self"
 			For Local parameter:TGenericTemplateValueParameter = EachIn irMethod.parameters
@@ -7245,6 +7301,7 @@ Type TCompilerGenericCUnitEmitter
 		result :+ declarationText + "~n"
 		For Local genericMethod:TCompilerGenericMethodIr = EachIn ir.methods
 			If genericMethod.interfaceMethodKind <> TEMPLATE_INTERFACE_METHOD_DEFAULT Or genericMethod.declaringSpecialization <> ir.specialization Then Continue
+			result :+ EmitRoutineGlobalStorage(genericMethod.body, ir, diagnostics, New TMap)
 			Local parameters:String = "BMXEmbeddedObject *self"
 			For Local parameter:TGenericTemplateValueParameter = EachIn genericMethod.parameters
 				parameters :+ ", " + CValueDeclaration(parameter.semanticType, TCompilerAbiNamer.Sanitize(parameter.name), ir, parameter.passingMode)
@@ -7544,7 +7601,7 @@ Type TCompilerGenericCUnitEmitter
 		If ownerMethod.receiverType And Not ownerMethod.isStatic And Not ownerMethod.isTypeFunction Then declarationCount :+ 1
 		Local result:TStringBuilder = New TStringBuilder(2048)
 		For Local declaration:TGenericTemplateNode = EachIn currentDeclarations
-			If ClosureCaptureForName(ownerMethod, declaration.valueText) Then Continue
+			If IsRoutineGlobal(declaration) Or ClosureCaptureForName(ownerMethod, declaration.valueText) Then Continue
 			Local name:String = GenericLocalName(declaration, ir)
 			If declaration.semanticType.kind = TEMPLATE_TYPE_STATIC_ARRAY Then
 				result.Append(indent + CStorageDeclaration(declaration.semanticType, name, ir) + " = {0};~n")
@@ -7576,6 +7633,7 @@ Type TCompilerGenericCUnitEmitter
 			Local localAddress:String = "&" + GenericLocalName(declaration, ir)
 			Local capture:TCompilerGenericClosureCaptureIr = ClosureCaptureForName(ownerMethod, declaration.valueText)
 			If capture Then localAddress = "&" + ClosureCaptureExpression(ownerMethod, capture)
+			If IsRoutineGlobal(declaration) Then localAddress = "&" + RoutineGlobalStorageName(declaration)
 			Local tag:String = CheckedGenericDebugTypeTag(declaration.semanticType, ir, declaration.valueText, diagnostics)
 			If tag.length Then result.Append(indent + "        { BBDEBUGDECL_LOCAL, " + CQuoted(declaration.valueText) + ", " + CQuoted(tag) + ", .var_address = " + localAddress + ", .reflection_wrapper = 0 },~n")
 		Next
@@ -7604,7 +7662,7 @@ Type TCompilerGenericCUnitEmitter
 
 	Function CollectEmbeddedGenericRootLocals(node:TGenericTemplateNode, declarations:TGenericTemplateNode[] Var, seen:TMap, ir:TCompilerGenericSpecializationIr)
 		If Not node Or node.kind = TEMPLATE_NODE_FUNCTION_LITERAL Then Return
-		If node.kind = TEMPLATE_NODE_DECLARATION And (ManagedReferenceType(node.semanticType, ir) Or EmbeddedGenericStructValueType(node.semanticType, ir)) Then
+		If node.kind = TEMPLATE_NODE_DECLARATION And Not IsRoutineGlobal(node) And (ManagedReferenceType(node.semanticType, ir) Or EmbeddedGenericStructValueType(node.semanticType, ir)) Then
 			' Rooted locals are hoisted to one C function scope. Source branches may
 			' retain the same BlitzMax local name as separate declaration records;
 			' their generated storage is intentionally shared across those branches.
@@ -7854,6 +7912,10 @@ Type TCompilerGenericCUnitEmitter
 					' earlier declarator without introducing a synthetic C scope.
 					result :+ EmitSequentialBlock(child, ir, ownerMethod, diagnostics, locals, indent, debugPath + ":" + childIndex)
 				Case TEMPLATE_NODE_DECLARATION
+					If IsRoutineGlobal(child) Then
+						result :+ EmitRoutineGlobalInitialization(child, ir, ownerMethod, diagnostics, locals, indent)
+						Continue
+					End If
 					Local localType:String = CType(child.semanticType, ir)
 					Local localKey:String = child.valueText.ToLower()
 					If Not localType.length Or (Not TCompilerGenericSpecializationLowerer.SupportedType(child.semanticType, ir) And Not TCompilerGenericSpecializationLowerer.SupportedStaticArrayType(child.semanticType, ir)) Then
@@ -10144,6 +10206,7 @@ Type TCompilerGenericCUnitEmitter
 				End If
 				Return "(&" + literalRoutine.abiName + "_value)"
 			Case TEMPLATE_NODE_NAME
+				If IsRoutineGlobal(node) Then Return RoutineGlobalStorageName(node)
 				If node.identity = "generic-routine-callable-reference" Then
 					Local routineTarget:TGenericSpecializationNode = ReferencedRoutineCall(node, ir)
 					If routineTarget Then Return routineTarget.readableAbiName
@@ -13003,15 +13066,51 @@ Type TCompilerGenericTemplateBuilder
 		Return allocation
 	End Function
 
+	Function RoutineGlobalIdentity:String(symbol:TSymbol)
+		If Not symbol Or symbol.kind <> SYMBOL_GLOBAL Or symbol.isExternal Then Return ""
+		Local scopePath:String
+		Local insideRoutine:Int
+		Local scope:TScope = symbol.containingScope
+		While scope
+			If scope.kind = SCOPE_ROUTINE Then insideRoutine = True
+			If scope.parent Then
+				' The scope path distinguishes sibling blocks and overloaded routines
+				' without making the storage identity depend on source paths or lines.
+				For Local index:Int = 0 Until scope.parent.children.length
+					If scope.parent.children[index] <> scope Then Continue
+					scopePath = "_" + index + scopePath
+					Exit
+				Next
+			End If
+			scope = scope.parent
+		Wend
+		If insideRoutine Then
+			For Local index:Int = 0 Until symbol.containingScope.declaredSymbols.length
+				If symbol.containingScope.declaredSymbols[index] = symbol Then
+					Return "routine-global:" + scopePath[1..] + "_" + index + "_" + TCompilerAbiNamer.Sanitize(symbol.normalizedName)
+				End If
+			Next
+		End If
+		Return ""
+	End Function
+
 	Function TemplateLocalDeclaration:TGenericTemplateNode(variable:TBoundVariable, statement:TBoundStatement, model:TSemanticModel, parameters:TSymbol[], diagnostics:String[] Var, parameterOwner:Int, context:TCompilerGenericTemplateBodyContext)
-		If Not variable Or Not variable.symbol Or (variable.symbol.kind <> SYMBOL_LOCAL And variable.symbol.kind <> SYMBOL_CONST) Then
-			diagnostics :+ ["BMXC3049 generic sequential bodies require semantic Local or local Const declarations"]
+		Local globalIdentity:String
+		If variable Then globalIdentity = RoutineGlobalIdentity(variable.symbol)
+		Local syntax:TVariableDeclarationStatementSyntax = TVariableDeclarationStatementSyntax(statement.syntax)
+		If globalIdentity.length And syntax And syntax.declarationToken.text.ToLower() = "threadedglobal" Then
+			diagnostics :+ ["BMXC3049 ThreadedGlobal inside a generic routine is unsupported"]
+			Return Null
+		End If
+		If Not variable Or Not variable.symbol Or (variable.symbol.kind <> SYMBOL_LOCAL And variable.symbol.kind <> SYMBOL_CONST And Not globalIdentity.length) Then
+			diagnostics :+ ["BMXC3049 generic sequential bodies require semantic Local, local Const, or routine Global declarations"]
 			Return Null
 		End If
 		Local result:TGenericTemplateNode = New TGenericTemplateNode
 		result.kind = TEMPLATE_NODE_DECLARATION
 		result.valueText = variable.symbol.name
-		If variable.symbol.isReadOnly Or variable.symbol.kind = SYMBOL_CONST Then result.identity = "readonly"
+		result.identity = globalIdentity
+		If Not globalIdentity.length And (variable.symbol.isReadOnly Or variable.symbol.kind = SYMBOL_CONST) Then result.identity = "readonly"
 		result.semanticType = TemplateType(variable.symbol.declaredType, model, parameters, diagnostics, parameterOwner)
 		result.source = SourceLocation(statement.syntax, model)
 		If variable.initializer Then
@@ -14341,6 +14440,15 @@ Type TCompilerGenericTemplateBuilder
 				Return result
 			End If
 			If symbolExpression.symbol And symbolExpression.symbol.kind = SYMBOL_GLOBAL Then
+				Local globalIdentity:String = RoutineGlobalIdentity(symbolExpression.symbol)
+				If globalIdentity.length Then
+					result.kind = TEMPLATE_NODE_NAME
+					result.identity = globalIdentity
+					result.valueText = symbolExpression.symbol.name
+					result.semanticType = TemplateType(expression.semanticType, model, parameters, diagnostics, parameterOwner)
+					result.source = SourceLocation(expression.syntax, model)
+					Return result
+				End If
 				If GenericStaticOwner(symbolExpression.symbol) Then
 					result.kind = TEMPLATE_NODE_NAME
 					result.identity = "specialization-static"
