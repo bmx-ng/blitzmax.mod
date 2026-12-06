@@ -4648,25 +4648,25 @@ Type TCompilerCBackend
 		If Not record Or record.containsManagedReferences Or Not record.fields.length Or visiting.Contains(record.structId) Then Return ""
 		visiting.Insert(record.structId, record)
 		Local key:String = "s" + LpLayoutName(record.name.ToLower()) + "_" + record.fields.length
-		For Local field:TCompilerIrStructField = EachIn record.fields
-			If field.callableReturnType.length Then
+		For Local recordField:TCompilerIrStructField = EachIn record.fields
+			If recordField.callableReturnType.length Then
 				visiting.Remove(record.structId)
 				Return ""
 			End If
 			Local fieldKey:String
-			If field.isStaticArray Then
-				If field.staticArrayLength > 0 Then
-					fieldKey = LpSharedTypeLayout(field.staticArrayElementType, visiting)
-					If fieldKey.length Then fieldKey = "a" + field.staticArrayLength + "_" + fieldKey
+			If recordField.isStaticArray Then
+				If recordField.staticArrayLength > 0 Then
+					fieldKey = LpSharedTypeLayout(recordField.staticArrayElementType, visiting)
+					If fieldKey.length Then fieldKey = "a" + recordField.staticArrayLength + "_" + fieldKey
 				End If
 			Else
-				fieldKey = LpSharedTypeLayout(field.semanticType, visiting)
+				fieldKey = LpSharedTypeLayout(recordField.semanticType, visiting)
 			End If
 			If Not fieldKey.length Then
 				visiting.Remove(record.structId)
 				Return ""
 			End If
-			key :+ "_" + LpLayoutName(field.name.ToLower()) + "_" + fieldKey.length + "_" + fieldKey
+			key :+ "_" + LpLayoutName(recordField.name.ToLower()) + "_" + fieldKey.length + "_" + fieldKey
 		Next
 		visiting.Remove(record.structId)
 		Return key
