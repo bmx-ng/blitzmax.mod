@@ -8089,13 +8089,7 @@ Type TCompilerGenericCUnitEmitter
 								diagnostics :+ ["BMXC3067 generic Assert message requires a closed String expression"]
 								Continue
 							End If
-							If EmbeddedTarget(ir) Then
-								assertMessage = EmitExpression(child.children[1], ir, ownerMethod, diagnostics, locals)
-							Else If child.children[1].kind = TEMPLATE_NODE_LITERAL Then
-								assertMessage = "bbStringFromCString(" + child.children[1].valueText + ")"
-							Else
-								assertMessage = EmitExpression(child.children[1], ir, ownerMethod, diagnostics, locals)
-							End If
+							assertMessage = EmitExpression(child.children[1], ir, ownerMethod, diagnostics, locals)
 						End If
 						result :+ indent + "if (!" + EmitConditionExpression(child.children[0], ir, ownerMethod, diagnostics, locals) + ") {~n"
 						result :+ indent + "    brl_blitz_RuntimeError(" + assertMessage + ");~n"

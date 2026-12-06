@@ -15,7 +15,7 @@ Import "generic_specialization.bmx"
 Const COMPILER_GENERIC_LANGUAGE_LINKAGE_REVISION:String = "bmx-language-1"
 Const COMPILER_GENERIC_IR_REVISION:String = "compiler-ir-1"
 Const COMPILER_GENERIC_RUNTIME_ABI_REVISION:String = "blitzmax-embedded-runtime-2"
-Const COMPILER_GENERIC_BACKEND_REVISION:String = "bcc2-c-14"
+Const COMPILER_GENERIC_BACKEND_REVISION:String = "bcc2-c-15"
 
 Type TCompilerGenericUnit
 	Field specialization:TGenericSpecializationNode
