@@ -12188,10 +12188,10 @@ Type TCompilerGenericTemplateBuilder
 		End If
 		If diagnostics.length > initialDiagnosticCount Then Return artifact
 		If deferContentRevision Then Return artifact
-		Local revisionDiagnostics:String[]
+		Local revisionDiagnostics:TDiagnostic[]
 		artifact.contentRevision = TGenericTemplateArtifactCodec.ComputeContentRevision(artifact, revisionDiagnostics)
-		For Local message:String = EachIn revisionDiagnostics
-			diagnostics :+ [TCompilerDiagnostic.FromEncodedMessage(message)]
+		For Local diagnostic:TDiagnostic = EachIn revisionDiagnostics
+			diagnostics :+ [TCompilerDiagnostic.Create(diagnostic.code, diagnostic.localisedMessage)]
 		Next
 		Return artifact
 	End Function
@@ -12434,10 +12434,10 @@ Type TCompilerGenericTemplateBuilder
 		artifact.identity.signatureKey = RoutineSignatureKey(member)
 		If diagnostics.length > initialDiagnosticCount Then Return artifact
 		If deferContentRevision Then Return artifact
-		Local revisionDiagnostics:String[]
+		Local revisionDiagnostics:TDiagnostic[]
 		artifact.contentRevision = TGenericTemplateArtifactCodec.ComputeContentRevision(artifact, revisionDiagnostics)
-		For Local message:String = EachIn revisionDiagnostics
-			diagnostics :+ [TCompilerDiagnostic.FromEncodedMessage(message)]
+		For Local diagnostic:TDiagnostic = EachIn revisionDiagnostics
+			diagnostics :+ [TCompilerDiagnostic.Create(diagnostic.code, diagnostic.localisedMessage)]
 		Next
 		Return artifact
 	End Function

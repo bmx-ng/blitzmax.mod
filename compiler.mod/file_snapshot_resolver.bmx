@@ -18,7 +18,7 @@ Type TCompilerSnapshotTextCacheEntry
 	Field text:String
 	Field parsedInterface:TInterfaceFile
 	Field genericTemplateArtifact:TGenericTemplateArtifact
-	Field genericTemplateDiagnostics:String[] = New String[0]
+	Field genericTemplateDiagnostics:TDiagnostic[] = New TDiagnostic[0]
 	Field genericTemplateDecoded:Int
 End Type
 
@@ -58,11 +58,11 @@ Type TCompilerSnapshotTextCache
 		Else
 			Local decoded:TGenericTemplateArtifactDecodeResult = TGenericTemplateArtifactCodec.Decode(entry.text)
 			entry.genericTemplateArtifact = decoded.artifact
-			entry.genericTemplateDiagnostics = decoded.diagnostics[..]
+			entry.genericTemplateDiagnostics = decoded.structuredDiagnostics[..]
 			entry.genericTemplateDecoded = True
 			genericTemplateDecodeMisses :+ 1
 		End If
-		Return TSnapshotText.CreateGenericTemplate(path, entry.genericTemplateArtifact, entry.genericTemplateDiagnostics)
+		Return TSnapshotText.CreateDecodedGenericTemplate(path, entry.genericTemplateArtifact, entry.genericTemplateDiagnostics)
 	End Method
 
 	Method EntryFor:TCompilerSnapshotTextCacheEntry(path:String, materializedText:Int = False)

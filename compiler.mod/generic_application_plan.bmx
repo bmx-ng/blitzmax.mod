@@ -274,10 +274,10 @@ Type TCompilerGenericApplicationPlanner
 			If Not IsTemplateSymbol(symbol) Or symbol.isImported Then Continue
 			Local artifact:TGenericTemplateArtifact = ArtifactFor(symbol)
 			If Not artifact Then Continue
-			Local encodeDiagnostics:String[]
+			Local encodeDiagnostics:TDiagnostic[]
 			Local content:String = TGenericTemplateArtifactCodec.FinalizeAndEncode(artifact, encodeDiagnostics)
-			For Local message:String = EachIn encodeDiagnostics
-				AddMessageDiagnostic(TCompilerDiagnostic.FromEncodedMessage(message), symbol.declaration)
+			For Local diagnostic:TDiagnostic = EachIn encodeDiagnostics
+				AddDiagnostic(diagnostic.code, diagnostic.localisedMessage, symbol.declaration)
 			Next
 			If encodeDiagnostics.length Then Continue
 			Local output:TCompilerGenericTemplateOutput = New TCompilerGenericTemplateOutput

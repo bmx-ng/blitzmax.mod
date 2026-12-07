@@ -948,25 +948,25 @@ Type TBccMessages
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_ROUTINE_REFERENCE_TYPE_ARGUMENTS_INCOMPLETE, "Generic routine reference has no complete canonical type-argument binding")
 	End Function
 	Function GenericRoutineReferenceArgumentsUnsupported:TLocalisedMessage()
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_ROUTINE_REFERENCE_ARGUMENTS_UNSUPPORTED, "Generic routine-reference specialization arguments are outside the supported canonical value/reference slice")
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_ROUTINE_REFERENCE_ARGUMENTS_UNSUPPORTED, "Generic routine-reference specialization arguments use types that the compiler cannot specialize")
 	End Function
 	Function GenericRoutineReferenceContainingTypeArgumentsIncomplete:TLocalisedMessage()
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_ROUTINE_REFERENCE_CONTAINING_TYPE_ARGUMENTS_INCOMPLETE, "Generic routine reference has no complete containing-Type argument binding")
 	End Function
 	Function GenericRoutineReferenceContainingTypeArgumentsUnsupported:TLocalisedMessage()
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_ROUTINE_REFERENCE_CONTAINING_TYPE_ARGUMENTS_UNSUPPORTED, "Generic routine-reference containing-Type arguments are outside the supported canonical value/reference slice")
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_ROUTINE_REFERENCE_CONTAINING_TYPE_ARGUMENTS_UNSUPPORTED, "Generic routine-reference containing-Type arguments use types that the compiler cannot specialize")
 	End Function
 	Function GenericRoutineCallTypeArgumentsIncomplete:TLocalisedMessage()
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_ROUTINE_CALL_TYPE_ARGUMENTS_INCOMPLETE, "Generic routine call has no complete canonical type-argument binding")
 	End Function
 	Function GenericRoutineSpecializationArgumentsUnsupported:TLocalisedMessage()
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_ROUTINE_SPECIALIZATION_ARGUMENTS_UNSUPPORTED, "Generic routine specialization arguments are outside the supported canonical value/reference slice")
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_ROUTINE_SPECIALIZATION_ARGUMENTS_UNSUPPORTED, "Generic routine specialization arguments use types that the compiler cannot specialize")
 	End Function
 	Function GenericMethodContainingTypeArgumentsIncomplete:TLocalisedMessage()
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_METHOD_CONTAINING_TYPE_ARGUMENTS_INCOMPLETE, "Generic method call has no complete containing-Type argument binding")
 	End Function
 	Function GenericMethodContainingTypeArgumentsUnsupported:TLocalisedMessage()
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_METHOD_CONTAINING_TYPE_ARGUMENTS_UNSUPPORTED, "Generic method containing-Type arguments are outside the supported canonical value/reference slice")
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_METHOD_CONTAINING_TYPE_ARGUMENTS_UNSUPPORTED, "Generic method containing-Type arguments use types that the compiler cannot specialize")
 	End Function
 	Function GenericSpecializationArgumentIdentityUnsupported:TLocalisedMessage(typeName:String)
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_SPECIALIZATION_ARGUMENT_IDENTITY_UNSUPPORTED, "Generic specialization argument '{typeName}' has no supported canonical value or published reference identity", [TMessageArg.Create("typeName", typeName)])
@@ -981,16 +981,16 @@ Type TBccMessages
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_MODULE_COMPILATION_REQUIRED, "Compact interface emission requires a module compilation")
 	End Function
 	Function InterfaceEmissionGlobalTypeUnsupported:TLocalisedMessage(typeName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_GLOBAL_TYPE_UNSUPPORTED, "Public Global type '{typeName}' is outside the compact interface slice", [TMessageArg.Create("typeName", typeName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_GLOBAL_TYPE_UNSUPPORTED, "Public Global type '{typeName}' cannot be published in a module interface", [TMessageArg.Create("typeName", typeName)])
 	End Function
 	Function InterfaceEmissionCallableArrayGlobalUnsupported:TLocalisedMessage(globalName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_CALLABLE_ARRAY_GLOBAL_UNSUPPORTED, "Callable-array Global '{globalName}' is outside the compact interface slice", [TMessageArg.Create("globalName", globalName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_CALLABLE_ARRAY_GLOBAL_UNSUPPORTED, "Callable-array Global '{globalName}' cannot be published in a module interface", [TMessageArg.Create("globalName", globalName)])
 	End Function
 	Function InterfaceEmissionCallableGlobalReturnTypeUnsupported:TLocalisedMessage(typeName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_CALLABLE_GLOBAL_RETURN_TYPE_UNSUPPORTED, "Callable Global return type '{typeName}' is outside the compact interface slice", [TMessageArg.Create("typeName", typeName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_CALLABLE_GLOBAL_RETURN_TYPE_UNSUPPORTED, "Callable Global return type '{typeName}' cannot be published in a module interface", [TMessageArg.Create("typeName", typeName)])
 	End Function
 	Function InterfaceEmissionCallableGlobalParametersUnsupported:TLocalisedMessage(globalName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_CALLABLE_GLOBAL_PARAMETERS_UNSUPPORTED, "Callable Global '{globalName}' has parameters outside the compact interface slice", [TMessageArg.Create("globalName", globalName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_CALLABLE_GLOBAL_PARAMETERS_UNSUPPORTED, "Callable Global '{globalName}' has parameters the compiler cannot publish in a module interface", [TMessageArg.Create("globalName", globalName)])
 	End Function
 	Function InterfaceEmissionQuotedSourceBoundariesInvalid:TLocalisedMessage(path:String)
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_QUOTED_SOURCE_BOUNDARIES_INVALID, "Quoted-source interface '{path}' has invalid declaration boundaries", [TMessageArg.Create("path", path)])
@@ -1038,19 +1038,19 @@ Type TBccMessages
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_INTERFACE_ADDITIONAL_BASE_IDENTITY_MISSING, "Public Interface '{interfaceName}' has no retained additional base Interface identity", [TMessageArg.Create("interfaceName", interfaceName)])
 	End Function
 	Function InterfaceEmissionInterfaceMethodCallableReturnTypeUnsupported:TLocalisedMessage(typeName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_INTERFACE_METHOD_CALLABLE_RETURN_TYPE_UNSUPPORTED, "Public Interface method callable return type '{typeName}' is outside the compact interface slice", [TMessageArg.Create("typeName", typeName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_INTERFACE_METHOD_CALLABLE_RETURN_TYPE_UNSUPPORTED, "Public Interface method callable return type '{typeName}' cannot be published in a module interface", [TMessageArg.Create("typeName", typeName)])
 	End Function
 	Function InterfaceEmissionInterfaceMethodCallableSignatureUnsupported:TLocalisedMessage(methodName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_INTERFACE_METHOD_CALLABLE_SIGNATURE_UNSUPPORTED, "Public Interface method '{methodName}' has a callable return signature outside the compact interface slice", [TMessageArg.Create("methodName", methodName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_INTERFACE_METHOD_CALLABLE_SIGNATURE_UNSUPPORTED, "Public Interface method '{methodName}' returns a Function or Closure signature the compiler cannot publish in a module interface", [TMessageArg.Create("methodName", methodName)])
 	End Function
 	Function InterfaceEmissionInterfaceMethodReturnTypeUnsupported:TLocalisedMessage(typeName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_INTERFACE_METHOD_RETURN_TYPE_UNSUPPORTED, "Public Interface method return type '{typeName}' is outside the compact interface slice", [TMessageArg.Create("typeName", typeName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_INTERFACE_METHOD_RETURN_TYPE_UNSUPPORTED, "Public Interface method return type '{typeName}' cannot be published in a module interface", [TMessageArg.Create("typeName", typeName)])
 	End Function
 	Function InterfaceEmissionInterfaceMethodAbiIdentityMissing:TLocalisedMessage(methodName:String)
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_INTERFACE_METHOD_ABI_IDENTITY_MISSING, "Public Interface method '{methodName}' has no canonical ABI identity", [TMessageArg.Create("methodName", methodName)])
 	End Function
 	Function InterfaceEmissionInterfaceMethodParametersUnsupported:TLocalisedMessage(methodName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_INTERFACE_METHOD_PARAMETERS_UNSUPPORTED, "Public Interface method '{methodName}' has parameters outside the compact interface slice", [TMessageArg.Create("methodName", methodName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_INTERFACE_METHOD_PARAMETERS_UNSUPPORTED, "Public Interface method '{methodName}' has parameters the compiler cannot publish in a module interface", [TMessageArg.Create("methodName", methodName)])
 	End Function
 	Function InterfaceEmissionStructLayoutCycle:TLocalisedMessage(structName:String)
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_STRUCT_LAYOUT_CYCLE, "Public Struct layout cycle reaches '{structName}'", [TMessageArg.Create("structName", structName)])
@@ -1059,22 +1059,22 @@ Type TBccMessages
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_STRUCT_ABI_IDENTITY_MISSING, "Public Struct has no canonical ABI identity")
 	End Function
 	Function InterfaceEmissionStructStaticArrayElementTypeUnsupported:TLocalisedMessage(typeName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_STRUCT_STATIC_ARRAY_ELEMENT_TYPE_UNSUPPORTED, "Public Struct StaticArray field element type '{typeName}' is outside the compact interface slice", [TMessageArg.Create("typeName", typeName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_STRUCT_STATIC_ARRAY_ELEMENT_TYPE_UNSUPPORTED, "Public Struct StaticArray field element type '{typeName}' cannot be published in a module interface", [TMessageArg.Create("typeName", typeName)])
 	End Function
 	Function InterfaceEmissionStructCallableFieldTypeUnsupported:TLocalisedMessage(typeName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_STRUCT_CALLABLE_FIELD_TYPE_UNSUPPORTED, "Public Struct callable field type '{typeName}' is outside the compact interface slice", [TMessageArg.Create("typeName", typeName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_STRUCT_CALLABLE_FIELD_TYPE_UNSUPPORTED, "Public Struct callable field type '{typeName}' cannot be published in a module interface", [TMessageArg.Create("typeName", typeName)])
 	End Function
 	Function InterfaceEmissionStructCallableArrayFieldTypeUnsupported:TLocalisedMessage(typeName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_STRUCT_CALLABLE_ARRAY_FIELD_TYPE_UNSUPPORTED, "Public Struct callable-array field type '{typeName}' is outside the compact interface slice", [TMessageArg.Create("typeName", typeName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_STRUCT_CALLABLE_ARRAY_FIELD_TYPE_UNSUPPORTED, "Public Struct callable-array field type '{typeName}' cannot be published in a module interface", [TMessageArg.Create("typeName", typeName)])
 	End Function
 	Function InterfaceEmissionStructFieldTypeUnsupported:TLocalisedMessage(typeName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_STRUCT_FIELD_TYPE_UNSUPPORTED, "Public Struct field type '{typeName}' is outside the compact interface slice", [TMessageArg.Create("typeName", typeName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_STRUCT_FIELD_TYPE_UNSUPPORTED, "Public Struct field type '{typeName}' cannot be published in a module interface", [TMessageArg.Create("typeName", typeName)])
 	End Function
 	Function InterfaceEmissionTypeAbiIdentityMissing:TLocalisedMessage()
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_TYPE_ABI_IDENTITY_MISSING, "Public Type has no canonical ABI identity")
 	End Function
 	Function InterfaceEmissionTypeBaseUnpublishable:TLocalisedMessage(typeName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_TYPE_BASE_UNPUBLISHABLE, "Public Type '{typeName}' has a base outside the compact interface slice", [TMessageArg.Create("typeName", typeName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_TYPE_BASE_UNPUBLISHABLE, "Public Type '{typeName}' extends a type the compiler cannot publish in a module interface", [TMessageArg.Create("typeName", typeName)])
 	End Function
 	Function InterfaceEmissionTypeImportedBaseRecordMissing:TLocalisedMessage(typeName:String)
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_TYPE_IMPORTED_BASE_RECORD_MISSING, "Public Type '{typeName}' has no imported base ABI record", [TMessageArg.Create("typeName", typeName)])
@@ -1083,28 +1083,28 @@ Type TBccMessages
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_TYPE_IMPLEMENTED_INTERFACE_IDENTITY_MISSING, "Public Type '{typeName}' has no retained implemented Interface identity", [TMessageArg.Create("typeName", typeName)])
 	End Function
 	Function InterfaceEmissionTypeStaticArrayFieldElementTypeUnsupported:TLocalisedMessage(typeName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_TYPE_STATIC_ARRAY_FIELD_ELEMENT_TYPE_UNSUPPORTED, "Public Type StaticArray field element type '{typeName}' is outside the compact interface slice", [TMessageArg.Create("typeName", typeName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_TYPE_STATIC_ARRAY_FIELD_ELEMENT_TYPE_UNSUPPORTED, "Public Type StaticArray field element type '{typeName}' cannot be published in a module interface", [TMessageArg.Create("typeName", typeName)])
 	End Function
 	Function InterfaceEmissionTypeFieldTypeUnsupported:TLocalisedMessage(typeName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_TYPE_FIELD_TYPE_UNSUPPORTED, "Public Type field type '{typeName}' is outside the compact interface slice", [TMessageArg.Create("typeName", typeName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_TYPE_FIELD_TYPE_UNSUPPORTED, "Public Type field type '{typeName}' cannot be published in a module interface", [TMessageArg.Create("typeName", typeName)])
 	End Function
 	Function InterfaceEmissionTypeRoutineCallableReturnTypeUnsupported:TLocalisedMessage(typeName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_TYPE_ROUTINE_CALLABLE_RETURN_TYPE_UNSUPPORTED, "Public Type routine callable return type '{typeName}' is outside the compact interface slice", [TMessageArg.Create("typeName", typeName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_TYPE_ROUTINE_CALLABLE_RETURN_TYPE_UNSUPPORTED, "Public Type routine callable return type '{typeName}' cannot be published in a module interface", [TMessageArg.Create("typeName", typeName)])
 	End Function
 	Function InterfaceEmissionTypeRoutineCallableSignatureUnsupported:TLocalisedMessage(routineName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_TYPE_ROUTINE_CALLABLE_SIGNATURE_UNSUPPORTED, "Type routine '{routineName}' has a callable return signature outside the compact interface slice", [TMessageArg.Create("routineName", routineName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_TYPE_ROUTINE_CALLABLE_SIGNATURE_UNSUPPORTED, "Type routine '{routineName}' returns a Function or Closure signature the compiler cannot publish in a module interface", [TMessageArg.Create("routineName", routineName)])
 	End Function
 	Function InterfaceEmissionTypeRoutineReturnTypeUnsupported:TLocalisedMessage(typeName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_TYPE_ROUTINE_RETURN_TYPE_UNSUPPORTED, "Public Type routine return type '{typeName}' is outside the compact interface slice", [TMessageArg.Create("typeName", typeName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_TYPE_ROUTINE_RETURN_TYPE_UNSUPPORTED, "Public Type routine return type '{typeName}' cannot be published in a module interface", [TMessageArg.Create("typeName", typeName)])
 	End Function
 	Function InterfaceEmissionTypeRoutineDefaultArgumentUnsupported:TLocalisedMessage(routineName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_TYPE_ROUTINE_DEFAULT_ARGUMENT_UNSUPPORTED, "Type routine '{routineName}' has a default argument outside the compact interface slice", [TMessageArg.Create("routineName", routineName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_TYPE_ROUTINE_DEFAULT_ARGUMENT_UNSUPPORTED, "Type routine '{routineName}' has a default argument the compiler cannot publish in a module interface", [TMessageArg.Create("routineName", routineName)])
 	End Function
 	Function InterfaceEmissionTypeRoutineParametersUnsupported:TLocalisedMessage(routineName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_TYPE_ROUTINE_PARAMETERS_UNSUPPORTED, "Type routine '{routineName}' has parameters outside the compact interface slice", [TMessageArg.Create("routineName", routineName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_TYPE_ROUTINE_PARAMETERS_UNSUPPORTED, "Type routine '{routineName}' has parameters the compiler cannot publish in a module interface", [TMessageArg.Create("routineName", routineName)])
 	End Function
 	Function InterfaceEmissionConstantTypeUnsupported:TLocalisedMessage(typeName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_CONSTANT_TYPE_UNSUPPORTED, "Public constant type '{typeName}' is outside the compact interface slice", [TMessageArg.Create("typeName", typeName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_CONSTANT_TYPE_UNSUPPORTED, "Public constant type '{typeName}' cannot be published in a module interface", [TMessageArg.Create("typeName", typeName)])
 	End Function
 	Function InterfaceEmissionConstantLiteralNotNormalized:TLocalisedMessage(constantName:String)
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_CONSTANT_LITERAL_NOT_NORMALIZED, "Public constant '{constantName}' is not represented by a normalized literal", [TMessageArg.Create("constantName", constantName)])
@@ -1113,19 +1113,19 @@ Type TBccMessages
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_STRING_CONSTANT_LITERAL_MISSING, "Public String constant '{constantName}' has no retained literal value", [TMessageArg.Create("constantName", constantName)])
 	End Function
 	Function InterfaceEmissionRoutineCallableReturnTypeUnsupported:TLocalisedMessage(typeName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_ROUTINE_CALLABLE_RETURN_TYPE_UNSUPPORTED, "Public routine callable return type '{typeName}' is outside the compact interface slice", [TMessageArg.Create("typeName", typeName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_ROUTINE_CALLABLE_RETURN_TYPE_UNSUPPORTED, "Public routine callable return type '{typeName}' cannot be published in a module interface", [TMessageArg.Create("typeName", typeName)])
 	End Function
 	Function InterfaceEmissionRoutineCallableSignatureUnsupported:TLocalisedMessage(routineName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_ROUTINE_CALLABLE_SIGNATURE_UNSUPPORTED, "Public routine '{routineName}' has a callable return signature outside the compact interface slice", [TMessageArg.Create("routineName", routineName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_ROUTINE_CALLABLE_SIGNATURE_UNSUPPORTED, "Public routine '{routineName}' returns a Function or Closure signature the compiler cannot publish in a module interface", [TMessageArg.Create("routineName", routineName)])
 	End Function
 	Function InterfaceEmissionRoutineReturnTypeUnsupported:TLocalisedMessage(typeName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_ROUTINE_RETURN_TYPE_UNSUPPORTED, "Public routine return type '{typeName}' is outside the compact interface slice", [TMessageArg.Create("typeName", typeName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_ROUTINE_RETURN_TYPE_UNSUPPORTED, "Public routine return type '{typeName}' cannot be published in a module interface", [TMessageArg.Create("typeName", typeName)])
 	End Function
 	Function InterfaceEmissionRoutineDefaultArgumentUnsupported:TLocalisedMessage(routineName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_ROUTINE_DEFAULT_ARGUMENT_UNSUPPORTED, "Public routine '{routineName}' has a default argument outside the compact interface slice", [TMessageArg.Create("routineName", routineName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_ROUTINE_DEFAULT_ARGUMENT_UNSUPPORTED, "Public routine '{routineName}' has a default argument the compiler cannot publish in a module interface", [TMessageArg.Create("routineName", routineName)])
 	End Function
 	Function InterfaceEmissionRoutineParametersUnsupported:TLocalisedMessage(routineName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_ROUTINE_PARAMETERS_UNSUPPORTED, "Public routine '{routineName}' has parameters outside the compact interface slice", [TMessageArg.Create("routineName", routineName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_INTERFACE_EMISSION_ROUTINE_PARAMETERS_UNSUPPORTED, "Public routine '{routineName}' has parameters the compiler cannot publish in a module interface", [TMessageArg.Create("routineName", routineName)])
 	End Function
 	Function IrLoweringRecursiveStructConstructorDelegation:TLocalisedMessage(routineName:String)
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_RECURSIVE_STRUCT_CONSTRUCTOR_DELEGATION, "Recursive Struct constructor delegation involving '{routineName}'", [TMessageArg.Create("routineName", routineName)])
@@ -1140,7 +1140,7 @@ Type TBccMessages
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_INCBIN_REQUIRES_QUOTED_RESOURCE_PATH, "Incbin requires a quoted resource path")
 	End Function
 	Function IrLoweringEnumUnderlyingTypeOutsideIntegralScalarSlice:TLocalisedMessage(typeName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_ENUM_UNDERLYING_TYPE_OUTSIDE_INTEGRAL_SCALAR_SLICE, "Enum underlying type '{typeName}' is outside the integral scalar slice", [TMessageArg.Create("typeName", typeName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_ENUM_UNDERLYING_TYPE_OUTSIDE_INTEGRAL_SCALAR_SLICE, "Enum underlying type '{typeName}' must be a supported integer type", [TMessageArg.Create("typeName", typeName)])
 	End Function
 	Function IrLoweringEnumMemberHasNoIntegralConstantValue:TLocalisedMessage(memberName:String)
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_ENUM_MEMBER_HAS_NO_INTEGRAL_CONSTANT_VALUE, "Enum member '{memberName}' has no integral constant value", [TMessageArg.Create("memberName", memberName)])
@@ -1164,7 +1164,7 @@ Type TBccMessages
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_STRUCT_VALUE_LAYOUT_CYCLE, "Struct value layout cycle involving '{structName}'", [TMessageArg.Create("structName", structName)])
 	End Function
 	Function IrLoweringStructFieldTypeOutsideLayoutSlice:TLocalisedMessage(typeName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_STRUCT_FIELD_TYPE_OUTSIDE_LAYOUT_SLICE, "Struct field type '{typeName}' is outside the scalar, StaticArray, and nested-Struct layout slice", [TMessageArg.Create("typeName", typeName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_STRUCT_FIELD_TYPE_OUTSIDE_LAYOUT_SLICE, "Struct field type '{typeName}' is unsupported in a Struct field", [TMessageArg.Create("typeName", typeName)])
 	End Function
 	Function IrLoweringImportedStructStaticArrayElementHelperMissing:TLocalisedMessage(typeName:String)
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_IMPORTED_STRUCT_STATIC_ARRAY_ELEMENT_HELPER_MISSING, "Imported Struct StaticArray field element type '{typeName}' has no published zero-argument value helper", [TMessageArg.Create("typeName", typeName)])
@@ -1185,13 +1185,13 @@ Type TBccMessages
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_INTERFACE_INHERITANCE_REQUIRES_PUBLISHED_ABI, "Interface inheritance requires a non-generic source or imported Interface with a published ABI")
 	End Function
 	Function IrLoweringInterfaceMethodReturnTypeOutsideAbiSlice:TLocalisedMessage(typeName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_INTERFACE_METHOD_RETURN_TYPE_OUTSIDE_ABI_SLICE, "Interface method return type '{typeName}' is outside the current ABI slice", [TMessageArg.Create("typeName", typeName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_INTERFACE_METHOD_RETURN_TYPE_OUTSIDE_ABI_SLICE, "Interface method return type '{typeName}' is unsupported in an Interface method", [TMessageArg.Create("typeName", typeName)])
 	End Function
 	Function IrLoweringInterfaceMethodParametersRequireSupportedAbiTypes:TLocalisedMessage()
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_INTERFACE_METHOD_PARAMETERS_REQUIRE_SUPPORTED_ABI_TYPES, "Interface method parameters require supported ordinary-C ABI value types")
 	End Function
 	Function IrLoweringTypeFieldTypeOutsideObjectLayoutSlice:TLocalisedMessage(typeName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_TYPE_FIELD_TYPE_OUTSIDE_OBJECT_LAYOUT_SLICE, "Field type '{typeName}' is outside the simple object layout slice", [TMessageArg.Create("typeName", typeName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_TYPE_FIELD_TYPE_OUTSIDE_OBJECT_LAYOUT_SLICE, "Field type '{typeName}' is unsupported in a Type field", [TMessageArg.Create("typeName", typeName)])
 	End Function
 	Function IrLoweringImportedStructStaticArrayTypeFieldElementHelperMissing:TLocalisedMessage(typeName:String)
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_IMPORTED_STRUCT_STATIC_ARRAY_TYPE_FIELD_ELEMENT_HELPER_MISSING, "Imported Struct StaticArray Type field element type '{typeName}' has no published zero-argument value helper", [TMessageArg.Create("typeName", typeName)])
@@ -1272,16 +1272,16 @@ Type TBccMessages
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_GENERIC_ROUTINE_REQUIRES_CANONICAL_SPECIALIZATION, "Generic routines require canonical specialization lowering")
 	End Function
 	Function IrLoweringRoutineReturnTypeOutsideScalarSlice:TLocalisedMessage(typeName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_ROUTINE_RETURN_TYPE_OUTSIDE_SCALAR_SLICE, "Routine return type '{typeName}' is outside the scalar IR slice", [TMessageArg.Create("typeName", typeName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_ROUTINE_RETURN_TYPE_OUTSIDE_SCALAR_SLICE, "Routine return type '{typeName}' is unsupported here", [TMessageArg.Create("typeName", typeName)])
 	End Function
 	Function IrLoweringCallableParametersRequireValuePassing:TLocalisedMessage()
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_CALLABLE_PARAMETERS_REQUIRE_VALUE_PASSING, "Callable parameters require value passing in the ordinary-C ABI IR slice")
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_CALLABLE_PARAMETERS_REQUIRE_VALUE_PASSING, "Function and Closure parameters must be passed by value here")
 	End Function
 	Function IrLoweringCallableDestructorParametersOutsideLifecycleAbi:TLocalisedMessage()
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_CALLABLE_DESTRUCTOR_PARAMETERS_OUTSIDE_LIFECYCLE_ABI, "Callable destructor parameters are outside the lifecycle ABI")
 	End Function
 	Function IrLoweringParameterTypeOutsideOrdinaryCAbiSlice:TLocalisedMessage(typeName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_PARAMETER_TYPE_OUTSIDE_ORDINARY_C_ABI_SLICE, "Parameter type '{typeName}' is outside the ordinary-C ABI IR slice", [TMessageArg.Create("typeName", typeName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_PARAMETER_TYPE_OUTSIDE_ORDINARY_C_ABI_SLICE, "Parameter type '{typeName}' cannot be passed using this calling convention", [TMessageArg.Create("typeName", typeName)])
 	End Function
 	Function IrLoweringVarParameterRequiresAddressableAbiType:TLocalisedMessage()
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_VAR_PARAMETER_REQUIRES_ADDRESSABLE_ABI_TYPE, "Var parameters require a directly addressable value ABI type")
@@ -1383,7 +1383,7 @@ Type TBccMessages
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_CALLABLE_STORAGE_REQUIRES_COMPATIBLE_DECLARATION, "Callable storage currently requires an ordinary-C-compatible Local or Global declaration")
 	End Function
 	Function IrLoweringVariableTypeOutsideScalarSlice:TLocalisedMessage(typeName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_VARIABLE_TYPE_OUTSIDE_SCALAR_SLICE, "Variable type '{typeName}' is outside the scalar IR slice", [TMessageArg.Create("typeName", typeName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_VARIABLE_TYPE_OUTSIDE_SCALAR_SLICE, "Variable type '{typeName}' is unsupported here", [TMessageArg.Create("typeName", typeName)])
 	End Function
 	Function IrLoweringStaticArrayDeclarationRequiresDefaultInitialization:TLocalisedMessage()
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_STATIC_ARRAY_DECLARATION_REQUIRES_DEFAULT_INITIALIZATION, "StaticArray declarations currently require default initialization")
@@ -1437,7 +1437,7 @@ Type TBccMessages
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_ARRAY_ELEMENT_TYPE_UNSUPPORTED, "Array element type '{typeName}' is not implemented", [TMessageArg.Create("typeName", typeName)])
 	End Function
 	Function IrLoweringExpressionTypeOutsideScalarSlice:TLocalisedMessage(typeName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_EXPRESSION_TYPE_OUTSIDE_SCALAR_SLICE, "Expression type '{typeName}' is outside the scalar IR slice", [TMessageArg.Create("typeName", typeName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_EXPRESSION_TYPE_OUTSIDE_SCALAR_SLICE, "Expression type '{typeName}' is unsupported here", [TMessageArg.Create("typeName", typeName)])
 	End Function
 	Function IrLoweringArrayLiteralRequiresOneDimension:TLocalisedMessage()
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_ARRAY_LITERAL_REQUIRES_ONE_DIMENSION, "Only one-dimensional array literals are implemented")
@@ -1464,7 +1464,7 @@ Type TBccMessages
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_HEAP_ARRAY_INDEX_RANK_MISMATCH, "Heap-array indexing requires one index per declared rank")
 	End Function
 	Function IrLoweringSliceReceiverTypeUnsupported:TLocalisedMessage(typeName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_SLICE_RECEIVER_TYPE_UNSUPPORTED, "Slice receiver type '{typeName}' is outside the String and one-dimensional heap Array slice", [TMessageArg.Create("typeName", typeName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_SLICE_RECEIVER_TYPE_UNSUPPORTED, "Cannot slice '{typeName}'. Slicing here requires a String or a one-dimensional Array.", [TMessageArg.Create("typeName", typeName)])
 	End Function
 	Function IrLoweringVarPtrOperandNotAddressable:TLocalisedMessage()
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_VAR_PTR_OPERAND_NOT_ADDRESSABLE, "VarPtr operand is not addressable in typed compiler IR")
@@ -1608,7 +1608,7 @@ Type TBccMessages
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_FIELD_ACCESS_OUTSIDE_OBJECT_LAYOUT, "Field access is outside the lowered object layout ({layoutDetail})", [TMessageArg.Create("layoutDetail", layoutDetail)])
 	End Function
 	Function IrLoweringImportedFieldTypeOutsideValueAbi:TLocalisedMessage(typeName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_IMPORTED_FIELD_TYPE_OUTSIDE_VALUE_ABI, "Imported field type '{typeName}' is outside the current value ABI slice", [TMessageArg.Create("typeName", typeName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_IMPORTED_FIELD_TYPE_OUTSIDE_VALUE_ABI, "Imported field type '{typeName}' is unsupported here", [TMessageArg.Create("typeName", typeName)])
 	End Function
 	Function IrLoweringResolvedCallRoutineMissing:TLocalisedMessage()
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_RESOLVED_CALL_ROUTINE_MISSING, "Resolved call did not retain its selected routine while lowering arguments")
@@ -1620,7 +1620,7 @@ Type TBccMessages
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_OMITTED_ARGUMENT_DEFAULT_MISSING, "Omitted argument for parameter {parameterIndex} has no semantic default", [TMessageArg.CreateInt("parameterIndex", parameterIndex)])
 	End Function
 	Function IrLoweringCallableDefaultOutsideFunctionPointerSlice:TLocalisedMessage()
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_CALLABLE_DEFAULT_OUTSIDE_FUNCTION_POINTER_SLICE, "Callable default argument is outside the ordinary-C function-pointer IR slice")
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_CALLABLE_DEFAULT_OUTSIDE_FUNCTION_POINTER_SLICE, "This default argument cannot be used with a Function pointer")
 	End Function
 	Function IrLoweringCallableDefaultTargetUnsupported:TLocalisedMessage()
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_CALLABLE_DEFAULT_TARGET_UNSUPPORTED, "Callable default target must be a lowered source or imported ordinary-C free routine")
@@ -1665,10 +1665,10 @@ Type TBccMessages
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_IMPORTED_NATIVE_ABI_NAME_REQUIRES_LINKER_REPRESENTATION, "Imported/native ABI name '{abiName}' requires an explicit linker-name representation", [TMessageArg.Create("abiName", abiName)])
 	End Function
 	Function IrLoweringImportedRoutineReturnOutsideScalarAbi:TLocalisedMessage(typeName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_IMPORTED_ROUTINE_RETURN_OUTSIDE_SCALAR_ABI, "Imported routine return type '{typeName}' is outside the scalar ABI slice", [TMessageArg.Create("typeName", typeName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_IMPORTED_ROUTINE_RETURN_OUTSIDE_SCALAR_ABI, "Imported routine return type '{typeName}' is unsupported for an imported Function or Method", [TMessageArg.Create("typeName", typeName)])
 	End Function
 	Function IrLoweringImportedRoutineParameterOutsideOrdinaryCAbi:TLocalisedMessage(routineName:String, parameterType:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_IMPORTED_ROUTINE_PARAMETER_OUTSIDE_ORDINARY_C_ABI, "Imported routine '{routineName}' parameter type '{parameterType}' is outside the supported ordinary-C ABI slice", [TMessageArg.Create("routineName", routineName), TMessageArg.Create("parameterType", parameterType)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_IMPORTED_ROUTINE_PARAMETER_OUTSIDE_ORDINARY_C_ABI, "Imported routine '{routineName}' parameter type '{parameterType}' cannot be passed using this calling convention", [TMessageArg.Create("routineName", routineName), TMessageArg.Create("parameterType", parameterType)])
 	End Function
 	Function IrLoweringImportedRoutineVarParameterTypeUnsupported:TLocalisedMessage()
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_IMPORTED_ROUTINE_VAR_PARAMETER_TYPE_UNSUPPORTED, "Imported routine Var parameters require a directly addressable value ABI type")
@@ -1686,7 +1686,7 @@ Type TBccMessages
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_GENERIC_IMPORTED_METHOD_REQUIRES_SPECIALIZATION, "Generic imported method '{methodName}' requires canonical specialization lowering", [TMessageArg.Create("methodName", methodName)])
 	End Function
 	Function IrLoweringImportedMethodReturnTypeUnsupported:TLocalisedMessage(typeName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_IMPORTED_METHOD_RETURN_TYPE_UNSUPPORTED, "Imported method return type '{typeName}' is outside the current value ABI slice", [TMessageArg.Create("typeName", typeName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_IMPORTED_METHOD_RETURN_TYPE_UNSUPPORTED, "Imported method return type '{typeName}' is unsupported here", [TMessageArg.Create("typeName", typeName)])
 	End Function
 	Function IrLoweringImportedMethodParameterTypeUnsupported:TLocalisedMessage()
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_IMPORTED_METHOD_PARAMETER_TYPE_UNSUPPORTED, "Imported method parameters require supported ordinary-C ABI value types")
@@ -1710,7 +1710,7 @@ Type TBccMessages
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_IMPORTED_GLOBAL_ABI_NAME_MISSING, "Imported/native Global '{globalName}' has no ABI name", [TMessageArg.Create("globalName", globalName)])
 	End Function
 	Function IrLoweringImportedGlobalTypeOutsideAbiSlice:TLocalisedMessage(typeName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_IMPORTED_GLOBAL_TYPE_OUTSIDE_ABI_SLICE, "Imported/native Global type '{typeName}' is outside the scalar, pointer, and callable ABI slice", [TMessageArg.Create("typeName", typeName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_IMPORTED_GLOBAL_TYPE_OUTSIDE_ABI_SLICE, "Imported/native Global type '{typeName}' is unsupported for an imported or native Global", [TMessageArg.Create("typeName", typeName)])
 	End Function
 	Function IrLoweringImportedStructValueLayoutCycle:TLocalisedMessage(structName:String)
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_IMPORTED_STRUCT_VALUE_LAYOUT_CYCLE, "Imported Struct value layout cycle involving '{structName}'", [TMessageArg.Create("structName", structName)])
@@ -1722,13 +1722,13 @@ Type TBccMessages
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_IMPORTED_STRUCT_ABI_NAME_MISSING, "Imported Struct '{structName}' has no usable C ABI name", [TMessageArg.Create("structName", structName)])
 	End Function
 	Function IrLoweringImportedStructFieldTypeOutsideLayout:TLocalisedMessage(typeName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_IMPORTED_STRUCT_FIELD_TYPE_OUTSIDE_LAYOUT, "Imported Struct field type '{typeName}' is outside the current layout slice", [TMessageArg.Create("typeName", typeName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_IMPORTED_STRUCT_FIELD_TYPE_OUTSIDE_LAYOUT, "Imported Struct field type '{typeName}' is unsupported in an imported Struct", [TMessageArg.Create("typeName", typeName)])
 	End Function
 	Function IrLoweringImportedStructRoutineAbiIdentityMissing:TLocalisedMessage(routineName:String)
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_IMPORTED_STRUCT_ROUTINE_ABI_IDENTITY_MISSING, "Imported Struct routine '{routineName}' has no supported ABI identity", [TMessageArg.Create("routineName", routineName)])
 	End Function
 	Function IrLoweringImportedStructRoutineReturnTypeUnsupported:TLocalisedMessage(typeName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_IMPORTED_STRUCT_ROUTINE_RETURN_TYPE_UNSUPPORTED, "Imported Struct routine return type '{typeName}' is outside the current value slice", [TMessageArg.Create("typeName", typeName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_IMPORTED_STRUCT_ROUTINE_RETURN_TYPE_UNSUPPORTED, "Imported Struct routine return type '{typeName}' is unsupported for a routine on an imported Struct", [TMessageArg.Create("typeName", typeName)])
 	End Function
 	Function IrLoweringImportedStructRoutineParameterTypeUnsupported:TLocalisedMessage()
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_IR_LOWERING_IMPORTED_STRUCT_ROUTINE_PARAMETER_TYPE_UNSUPPORTED, "Imported Struct routine parameters require supported value ABI types")
@@ -1785,7 +1785,7 @@ Type TBccMessages
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_C_BACKEND_RUNTIME_EMISSION_INITIALIZATION_PLAN_REQUIRED, "Runtime-compatible C emission requires an initialization plan")
 	End Function
 	Function CBackendPicoImportedTypeFieldUnsupported:TLocalisedMessage(typeName:String, fieldName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_C_BACKEND_PICO_IMPORTED_TYPE_FIELD_UNSUPPORTED, "Imported Type field '{typeName}.{fieldName}' is outside the current Pico object-layout slice", [TMessageArg.Create("typeName", typeName), TMessageArg.Create("fieldName", fieldName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_C_BACKEND_PICO_IMPORTED_TYPE_FIELD_UNSUPPORTED, "Imported Type field '{typeName}.{fieldName}' is unsupported on the Pico target", [TMessageArg.Create("typeName", typeName), TMessageArg.Create("fieldName", fieldName)])
 	End Function
 	Function CBackendPicoImportedTypeDescriptorAbiMissing:TLocalisedMessage(typeName:String)
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_C_BACKEND_PICO_IMPORTED_TYPE_DESCRIPTOR_ABI_MISSING, "Imported Type '{typeName}' has no Pico descriptor ABI", [TMessageArg.Create("typeName", typeName)])
@@ -2412,13 +2412,13 @@ Type TBccMessages
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_COMPUTED_METHOD_RECEIVER_CANONICAL_CLOSURE_FIELD, "computed Method receiver has no canonical closure field")
 	End Function
 	Function GenericRoutineGlobalValueAbiUnsupported:TLocalisedMessage(globalName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_ROUTINE_GLOBAL_VALUE_ABI_UNSUPPORTED, "generic routine Global '{globalName}' has no supported closed value ABI", [TMessageArg.Create("globalName", globalName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_ROUTINE_GLOBAL_VALUE_ABI_UNSUPPORTED, "The compiler cannot store Global '{globalName}' for this generic specialization.", [TMessageArg.Create("globalName", globalName)])
 	End Function
 	Function GenericEmbeddedRoutineGlobalRequiresPersistentRoots:TLocalisedMessage(globalName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_EMBEDDED_ROUTINE_GLOBAL_REQUIRES_PERSISTENT_ROOTS, "managed generic routine Global '{globalName}' requires persistent roots on the embedded target", [TMessageArg.Create("globalName", globalName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_EMBEDDED_ROUTINE_GLOBAL_REQUIRES_PERSISTENT_ROOTS, "This embedded target does not yet support a Global '{globalName}' of this type inside a generic Function or Method.", [TMessageArg.Create("globalName", globalName)])
 	End Function
 	Function GenericRoutineGlobalStaticArrayInitializerUnsupported:TLocalisedMessage(globalName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_ROUTINE_GLOBAL_STATIC_ARRAY_INITIALIZER_UNSUPPORTED, "generic StaticArray Global '{globalName}' cannot have an aggregate initializer", [TMessageArg.Create("globalName", globalName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_ROUTINE_GLOBAL_STATIC_ARRAY_INITIALIZER_UNSUPPORTED, "StaticArray Global '{globalName}' inside a generic Function or Method cannot be initialized with a value at its declaration.", [TMessageArg.Create("globalName", globalName)])
 	End Function
 	Function GenericTypedGenericSpecializationIrRequiredImplementationEmission:TLocalisedMessage()
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_TYPED_GENERIC_SPECIALIZATION_IR_REQUIRED_IMPLEMENTATION_EMISSION, "typed generic specialization IR is required for implementation emission")
@@ -2511,34 +2511,34 @@ Type TBccMessages
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_BRANCH_BODY_NOT_BOUND_TEMPLATE_BLOCK, "generic branch body is not a bound template block")
 	End Function
 	Function GenericSequentialBodyUnexpectedNestedBlock:TLocalisedMessage()
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_SEQUENTIAL_BODY_UNEXPECTED_NESTED_BLOCK, "generic sequential body contains an unexpected nested block")
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_SEQUENTIAL_BODY_UNEXPECTED_NESTED_BLOCK, "This generic Function or Method contains a nested block the compiler cannot specialize.")
 	End Function
 	Function GenericLocalValueAbiUnsupported:TLocalisedMessage(localName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_LOCAL_VALUE_ABI_UNSUPPORTED, "generic local '{localName}' has no supported closed value ABI", [TMessageArg.Create("localName", localName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_LOCAL_VALUE_ABI_UNSUPPORTED, "The compiler cannot store Local '{localName}' for this generic specialization.", [TMessageArg.Create("localName", localName)])
 	End Function
 	Function GenericLocalStaticArrayInitializerUnsupported:TLocalisedMessage(localName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_LOCAL_STATIC_ARRAY_INITIALIZER_UNSUPPORTED, "generic StaticArray local '{localName}' cannot have an aggregate initializer", [TMessageArg.Create("localName", localName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_LOCAL_STATIC_ARRAY_INITIALIZER_UNSUPPORTED, "StaticArray Local '{localName}' inside a generic Function or Method cannot be initialized with a value at its declaration.", [TMessageArg.Create("localName", localName)])
 	End Function
 	Function GenericDuplicateLocal:TLocalisedMessage(localName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_DUPLICATE_LOCAL, "generic local '{localName}' is declared more than once in one specialization scope", [TMessageArg.Create("localName", localName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_DUPLICATE_LOCAL, "Local '{localName}' is declared more than once in the same scope.", [TMessageArg.Create("localName", localName)])
 	End Function
 	Function GenericSequentialAssignmentRequiresTargetAndValue:TLocalisedMessage()
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_SEQUENTIAL_ASSIGNMENT_REQUIRES_TARGET_AND_VALUE, "generic sequential assignment must contain one target and one value")
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_SEQUENTIAL_ASSIGNMENT_REQUIRES_TARGET_AND_VALUE, "An assignment in a generic Function or Method must have a target and a value.")
 	End Function
 	Function GenericSequentialAssignmentHasNoCLowering:TLocalisedMessage(operatorText:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_SEQUENTIAL_ASSIGNMENT_HAS_NO_C_LOWERING, "generic sequential assignment operator '{operatorText}' has no C lowering", [TMessageArg.Create("operatorText", operatorText)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_SEQUENTIAL_ASSIGNMENT_HAS_NO_C_LOWERING, "The compiler cannot generate code for assignment operator '{operatorText}' in this generic specialization.", [TMessageArg.Create("operatorText", operatorText)])
 	End Function
 	Function GenericArrayCompoundAssignmentOperandsIncompatible:TLocalisedMessage()
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_ARRAY_COMPOUND_ASSIGNMENT_OPERANDS_INCOMPATIBLE, "generic Array compound assignment requires matching closed one-dimensional managed Array operands")
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_ARRAY_COMPOUND_ASSIGNMENT_OPERANDS_INCOMPATIBLE, "Compound assignment on Arrays in a generic specialization requires two one-dimensional Arrays of the same type.")
 	End Function
 	Function GenericArrayCompoundAssignmentTargetUnsupported:TLocalisedMessage()
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_ARRAY_COMPOUND_ASSIGNMENT_TARGET_UNSUPPORTED, "generic Array compound assignment currently requires a stable Local, field, or Self field target")
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_ARRAY_COMPOUND_ASSIGNMENT_TARGET_UNSUPPORTED, "Compound assignment on an Array in a generic specialization requires a Local or field as its target.")
 	End Function
 	Function GenericArrayCompoundAssignmentElementEncodingMissing:TLocalisedMessage()
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_ARRAY_COMPOUND_ASSIGNMENT_ELEMENT_ENCODING_MISSING, "generic Array compound assignment element type has no runtime encoding")
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_ARRAY_COMPOUND_ASSIGNMENT_ELEMENT_ENCODING_MISSING, "The Array element type is unsupported for compound assignment in this generic specialization.")
 	End Function
 	Function GenericCompoundAssignmentRequiresNumericOperands:TLocalisedMessage(operatorText:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_COMPOUND_ASSIGNMENT_REQUIRES_NUMERIC_OPERANDS, "generic compound assignment operator '{operatorText}' requires closed scalar numeric operands", [TMessageArg.Create("operatorText", operatorText)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_COMPOUND_ASSIGNMENT_REQUIRES_NUMERIC_OPERANDS, "Compound assignment operator '{operatorText}' requires numeric operands in this generic specialization.", [TMessageArg.Create("operatorText", operatorText)])
 	End Function
 	Function GenericExpressionStatementRequiresRetainedExpression:TLocalisedMessage()
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_EXPRESSION_STATEMENT_REQUIRES_RETAINED_EXPRESSION, "generic expression statement requires one retained expression")
@@ -3063,10 +3063,10 @@ Type TBccMessages
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_MANAGED_ARRAY_ALLOCATION_REQUIRES_DIMENSION_PER_DECLARED_RANK, "generic managed Array allocation requires one dimension per declared rank")
 	End Function
 	Function GenericThreadedGlobalInRoutineUnsupported:TLocalisedMessage()
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_THREADED_GLOBAL_IN_ROUTINE_UNSUPPORTED, "ThreadedGlobal inside a generic routine is unsupported")
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_THREADED_GLOBAL_IN_ROUTINE_UNSUPPORTED, "ThreadedGlobal is not supported inside a generic Function or Method.")
 	End Function
 	Function GenericSequentialBodyDeclarationKindUnsupported:TLocalisedMessage()
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_SEQUENTIAL_BODY_DECLARATION_KIND_UNSUPPORTED, "generic sequential bodies require semantic Local, local Const, or routine Global declarations")
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_SEQUENTIAL_BODY_DECLARATION_KIND_UNSUPPORTED, "This declaration is unsupported in a generic Function or Method body. Use Local, Const or Global.")
 	End Function
 	Function GenericUsingResourceNotExposeIcloseableInterfaceContract:TLocalisedMessage(symbolName:String)
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_USING_RESOURCE_NOT_EXPOSE_ICLOSEABLE_INTERFACE_CONTRACT, "generic Using resource '{symbolName}' does not expose an ICloseable Interface contract", [TMessageArg.Create("symbolName", symbolName)])
@@ -3114,7 +3114,7 @@ Type TBccMessages
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_RESOLVED_CANONICAL_LOOP_TARGET, "generic {resultName} has no resolved canonical loop target", [TMessageArg.Create("resultName", resultName)])
 	End Function
 	Function GenericSequentialAssignmentOperatorUnsupported:TLocalisedMessage(operatorText:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_SEQUENTIAL_ASSIGNMENT_OPERATOR_UNSUPPORTED, "generic sequential assignment operator '{operatorText}' is outside the first local-body slice", [TMessageArg.Create("operatorText", operatorText)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_SEQUENTIAL_ASSIGNMENT_OPERATOR_UNSUPPORTED, "Assignment operator '{operatorText}' is unsupported in a generic Function or Method.", [TMessageArg.Create("operatorText", operatorText)])
 	End Function
 	Function GenericThrowRequiresBoundExpression:TLocalisedMessage()
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_THROW_REQUIRES_BOUND_EXPRESSION, "generic Throw requires a bound expression")
@@ -3135,7 +3135,7 @@ Type TBccMessages
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_ERRONEOUS_UNBOUND_STATEMENT_BE_RETAINED_CANONICAL_GENERIC_TEMPLATE, "erroneous or unbound statement cannot be retained in a canonical generic template")
 	End Function
 	Function GenericBoundStatementKindOutsideFirstGenericTemplateBodySlice:TLocalisedMessage(boundKind:Long, unsupportedLocation:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_BOUND_STATEMENT_KIND_OUTSIDE_FIRST_GENERIC_TEMPLATE_BODY_SLICE, "bound statement kind {boundKind}{unsupportedLocation} is outside the first generic template body slice", [TMessageArg.CreateInt("boundKind", boundKind), TMessageArg.Create("unsupportedLocation", unsupportedLocation)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_BOUND_STATEMENT_KIND_OUTSIDE_FIRST_GENERIC_TEMPLATE_BODY_SLICE, "bound statement kind {boundKind}{unsupportedLocation} is unsupported in a generic Function or Method body", [TMessageArg.CreateInt("boundKind", boundKind), TMessageArg.Create("unsupportedLocation", unsupportedLocation)])
 	End Function
 	Function GenericResolvedOperandType:TLocalisedMessage(operatorText:String)
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_RESOLVED_OPERAND_TYPE, "generic {operatorText} has no resolved operand type", [TMessageArg.Create("operatorText", operatorText)])
@@ -3243,7 +3243,7 @@ Type TBccMessages
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_ERRONEOUS_UNBOUND_EXPRESSION_BE_RETAINED_CANONICAL_GENERIC_TEMPLATE, "erroneous or unbound expression cannot be retained in a canonical generic template")
 	End Function
 	Function GenericBoundExpressionKindOutsideFirstGenericTemplateBodySlice:TLocalisedMessage(boundKind:Long)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_BOUND_EXPRESSION_KIND_OUTSIDE_FIRST_GENERIC_TEMPLATE_BODY_SLICE, "bound expression kind {boundKind} is outside the first generic template body slice", [TMessageArg.CreateInt("boundKind", boundKind)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_BOUND_EXPRESSION_KIND_OUTSIDE_FIRST_GENERIC_TEMPLATE_BODY_SLICE, "bound expression kind {boundKind} is unsupported in a generic Function or Method body", [TMessageArg.CreateInt("boundKind", boundKind)])
 	End Function
 	Function GenericBoundMethodReferenceRequiresCompleteManagedClosureSignature:TLocalisedMessage()
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_BOUND_METHOD_REFERENCE_REQUIRES_COMPLETE_MANAGED_CLOSURE_SIGNATURE, "bound Method reference requires a complete managed Closure signature")
@@ -3276,7 +3276,7 @@ Type TBccMessages
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_LOCAL_ROUTINE_CLOSED_CANONICAL_SIGNATURE, "local routine '{routineName}' has no closed canonical signature", [TMessageArg.Create("routineName", routineName)])
 	End Function
 	Function GenericLocalRoutineBoundSemanticBody:TLocalisedMessage(routineName:String)
-		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_LOCAL_ROUTINE_BOUND_SEMANTIC_BODY, "local routine '{routineName}' has no bound semantic body", [TMessageArg.Create("routineName", routineName)])
+		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_LOCAL_ROUTINE_BOUND_SEMANTIC_BODY, "local routine '{routineName}' has no body the compiler can specialize", [TMessageArg.Create("routineName", routineName)])
 	End Function
 	Function GenericLegacyGenericInterfaceBridgeRequiresImportedSemanticInterfaceDeclaration:TLocalisedMessage()
 		Return TLocalisedMessage.Create("bcc", BCC_MSG_GENERIC_LEGACY_GENERIC_INTERFACE_BRIDGE_REQUIRES_IMPORTED_SEMANTIC_INTERFACE_DECLARATION, "legacy generic Interface bridge requires an imported semantic Interface declaration")

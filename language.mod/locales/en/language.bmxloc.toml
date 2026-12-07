@@ -1,7 +1,7 @@
 format = 1
 domain = "language"
 locale = "en"
-next_id = 272
+next_id = 410
 
 [[message]]
 id = 1
@@ -1614,7 +1614,7 @@ placeholders = [{ name = "targetName", type = "string" }]
 [[message]]
 id = 203
 name = "snapshot.generic_template_format_unsupported"
-text = "Generic template reference for '{recordName}' uses unsupported format {formatVersion}."
+text = "The generic template for '{recordName}' uses unsupported format {formatVersion}. Rebuild the module or source file that provides it with this compiler."
 description = "Reported when a compiler-interface generic template reference uses a format outside the supported read range."
 diagnostic_codes = ["BMX4010"]
 placeholders = [{ name = "recordName", type = "string" }, { name = "formatVersion", type = "integer" }]
@@ -1622,7 +1622,7 @@ placeholders = [{ name = "recordName", type = "string" }, { name = "formatVersio
 [[message]]
 id = 204
 name = "snapshot.generic_template_artifact_unavailable"
-text = "Generic template artifact '{artifactReference}' for '{recordName}' is unavailable from the compiler interface."
+text = "Cannot find generic template '{artifactReference}' for '{recordName}'. Rebuild the module or source file that provides it."
 description = "Reported when a referenced generic template artifact cannot be resolved beside its compiler interface."
 diagnostic_codes = ["BMX4011"]
 placeholders = [{ name = "artifactReference", type = "string" }, { name = "recordName", type = "string" }]
@@ -1630,7 +1630,7 @@ placeholders = [{ name = "artifactReference", type = "string" }, { name = "recor
 [[message]]
 id = 205
 name = "snapshot.generic_template_artifact_invalid"
-text = "Generic template artifact '{artifactPath}' for '{recordName}' is invalid.{detail}"
+text = "Cannot use generic template '{artifactPath}' for '{recordName}'.{detail}"
 description = "Reported when a generic template artifact cannot be decoded or validated; detail is empty or begins with a space and contains the first codec diagnostic."
 diagnostic_codes = ["BMX4012"]
 placeholders = [{ name = "artifactPath", type = "string" }, { name = "recordName", type = "string" }, { name = "detail", type = "string" }]
@@ -1638,7 +1638,7 @@ placeholders = [{ name = "artifactPath", type = "string" }, { name = "recordName
 [[message]]
 id = 206
 name = "snapshot.generic_template_identity_mismatch"
-text = "Generic template artifact identity '{artifactIdentity}' does not match interface identity '{interfaceIdentity}'."
+text = "The generic template identifies '{artifactIdentity}', but the compiler interface expects '{interfaceIdentity}'. Rebuild the module or source file that provides them."
 description = "Reported when a decoded generic template artifact has a different stable identity from its compiler-interface reference."
 diagnostic_codes = ["BMX4013"]
 placeholders = [{ name = "artifactIdentity", type = "string" }, { name = "interfaceIdentity", type = "string" }]
@@ -1646,7 +1646,7 @@ placeholders = [{ name = "artifactIdentity", type = "string" }, { name = "interf
 [[message]]
 id = 207
 name = "snapshot.generic_template_language_revision_mismatch"
-text = "Generic template artifact language revision does not match its interface reference."
+text = "The generic template and compiler interface use different language revisions. Rebuild the module or source file that provides them."
 description = "Reported when a generic template artifact was written for a different language-linkage revision from its compiler-interface reference."
 diagnostic_codes = ["BMX4014"]
 placeholders = []
@@ -2162,3 +2162,969 @@ text = "Unexpected token '{token}' after generic constraints."
 description = "Reported when invalid tokens follow a generic Where clause in a routine or type declaration."
 diagnostic_codes = ["BMX2205"]
 placeholders = [{ name = "token", type = "string" }]
+
+[[message]]
+id = 272
+name = "artifact.identity_missing"
+text = "The generic template does not identify the declaration it belongs to."
+diagnostic_codes = ["BMXGT100"]
+placeholders = []
+
+[[message]]
+id = 273
+name = "artifact.version_unsupported"
+text = "This compiler does not support generic template format {version}. Rebuild the module or source file that provides it with this compiler."
+diagnostic_codes = ["BMXGT101"]
+placeholders = [{ name = "version", type = "integer" }]
+
+[[message]]
+id = 274
+name = "artifact.revision_does_not_match_contents"
+text = "The generic template's recorded revision does not match its contents."
+diagnostic_codes = ["BMXGT102"]
+placeholders = []
+
+[[message]]
+id = 275
+name = "artifact.header_invalid"
+text = "The file has a missing or unsupported generic template header. Rebuild the module or source file that provides it with this compiler."
+diagnostic_codes = ["BMXGT103"]
+placeholders = []
+
+[[message]]
+id = 276
+name = "artifact.revision_missing"
+text = "The generic template has no revision header."
+diagnostic_codes = ["BMXGT104"]
+placeholders = []
+
+[[message]]
+id = 277
+name = "artifact.revision_invalid"
+text = "The generic template's revision must be a 64-character checksum."
+diagnostic_codes = ["BMXGT104"]
+placeholders = []
+
+[[message]]
+id = 278
+name = "artifact.checksum_mismatch"
+text = "The generic template's checksum does not match its contents. Rebuild the module or source file that provides it."
+diagnostic_codes = ["BMXGT105"]
+placeholders = []
+
+[[message]]
+id = 279
+name = "artifact.revision_does_not_match_interface"
+text = "The compiler interface and generic template are from different revisions. Rebuild the module or source file that provides them."
+diagnostic_codes = ["BMXGT106"]
+placeholders = []
+
+[[message]]
+id = 280
+name = "artifact.record_limit_exceeded"
+text = "The generic template contains more records than this compiler supports."
+diagnostic_codes = ["BMXGT107"]
+placeholders = []
+
+[[message]]
+id = 281
+name = "artifact.function_signature_missing"
+text = "The generic Function or Method template is missing its signature."
+diagnostic_codes = ["BMXGT137"]
+placeholders = []
+
+[[message]]
+id = 282
+name = "artifact.unexpected_function_signature"
+text = "The template has a Function or Method signature for a declaration that is neither."
+diagnostic_codes = ["BMXGT137"]
+placeholders = []
+
+[[message]]
+id = 283
+name = "artifact.unexpected_method_marker"
+text = "The template marks a declaration as a Method, but it has no Function or Method declaration."
+diagnostic_codes = ["BMXGT137"]
+placeholders = []
+
+[[message]]
+id = 284
+name = "artifact.owner_fields_require_newer_format"
+text = "Generic Method templates that describe fields of the containing Type require format 14 or later."
+diagnostic_codes = ["BMXGT138"]
+placeholders = []
+
+[[message]]
+id = 285
+name = "artifact.member_linkage_requires_newer_format"
+text = "Generic templates that reference a member's compiled name require format 15 or later."
+diagnostic_codes = ["BMXGT139"]
+placeholders = []
+
+[[message]]
+id = 286
+name = "artifact.default_arguments_require_newer_format"
+text = "Default parameter values in generic templates require format 18 or later."
+diagnostic_codes = ["BMXGT140"]
+placeholders = []
+
+[[message]]
+id = 287
+name = "artifact.static_storage_requires_newer_format"
+text = "Globals with separate storage for each generic specialization require template format 23 or later."
+diagnostic_codes = ["BMXGT143"]
+placeholders = []
+
+[[message]]
+id = 288
+name = "artifact.interface_method_kinds_require_newer_format"
+text = "Generic templates that distinguish Interface method declarations from default implementations require format 24 or later."
+diagnostic_codes = ["BMXGT144"]
+placeholders = []
+
+[[message]]
+id = 289
+name = "artifact.reflection_metadata_requires_newer_format"
+text = "Reflection metadata in generic templates requires format 26 or later."
+diagnostic_codes = ["BMXGT145"]
+placeholders = []
+
+[[message]]
+id = 290
+name = "artifact.type_functions_require_newer_format"
+text = "Type Functions in generic templates require format 30 or later."
+diagnostic_codes = ["BMXGT146"]
+placeholders = []
+
+[[message]]
+id = 291
+name = "artifact.member_kind_missing_or_unknown"
+text = "The generic template contains a member with a missing or unrecognized declaration kind."
+diagnostic_codes = ["BMXGT121"]
+placeholders = []
+
+[[message]]
+id = 292
+name = "artifact.static_marker_invalid"
+text = "The generic template has an invalid static storage marker."
+diagnostic_codes = ["BMXGT143"]
+placeholders = []
+
+[[message]]
+id = 293
+name = "artifact.static_member_kind_invalid"
+text = "This kind of member cannot use static storage in a generic template."
+diagnostic_codes = ["BMXGT143"]
+placeholders = []
+
+[[message]]
+id = 294
+name = "artifact.type_function_marker_invalid"
+text = "The generic template has an invalid Type Function marker."
+diagnostic_codes = ["BMXGT146"]
+placeholders = []
+
+[[message]]
+id = 295
+name = "artifact.type_function_member_kind_invalid"
+text = "The generic template marks a member as a Type Function, but it has no Function or Method signature."
+diagnostic_codes = ["BMXGT146"]
+placeholders = []
+
+[[message]]
+id = 296
+name = "artifact.interface_method_kind_invalid"
+text = "The generic template has an invalid Interface method implementation kind."
+diagnostic_codes = ["BMXGT144"]
+placeholders = []
+
+[[message]]
+id = 297
+name = "artifact.unexpected_interface_method_kind"
+text = "The generic template has Interface method information on a member that has no Method signature."
+diagnostic_codes = ["BMXGT144"]
+placeholders = []
+
+[[message]]
+id = 298
+name = "artifact.optional_default_missing"
+text = "Optional parameter '{parameterName}' is missing its default value in the generic template."
+diagnostic_codes = ["BMXGT140"]
+placeholders = [{ name = "parameterName", type = "string" }]
+
+[[message]]
+id = 299
+name = "artifact.required_parameter_has_default"
+text = "Required parameter '{parameterName}' has an unexpected default value in the generic template."
+diagnostic_codes = ["BMXGT140"]
+placeholders = [{ name = "parameterName", type = "string" }]
+
+[[message]]
+id = 300
+name = "artifact.reflection_metadata_invalid"
+text = "The generic template contains an invalid reflection metadata entry."
+diagnostic_codes = ["BMXGT145"]
+placeholders = []
+
+[[message]]
+id = 301
+name = "artifact.constraint_invalid"
+text = "The generic template specifies an unrecognized constraint on a type parameter."
+diagnostic_codes = ["BMXGT146"]
+placeholders = []
+
+[[message]]
+id = 302
+name = "artifact.constraints_require_newer_format"
+text = "Numeric constraints on generic type parameters require template format 33 or later."
+diagnostic_codes = ["BMXGT146"]
+placeholders = []
+
+[[message]]
+id = 303
+name = "artifact.floating_constraint_requires_newer_format"
+text = "The Floating constraint on a generic type parameter requires template format 34 or later."
+diagnostic_codes = ["BMXGT146"]
+placeholders = []
+
+[[message]]
+id = 304
+name = "artifact.inheritance_reference_invalid"
+text = "The generic template contains an invalid reference to a base Type or Interface."
+diagnostic_codes = ["BMXGT126"]
+placeholders = []
+
+[[message]]
+id = 305
+name = "artifact.interface_inheritance_too_deep"
+text = "Interface inheritance in the generic template is nested too deeply."
+diagnostic_codes = ["BMXGT110"]
+placeholders = []
+
+[[message]]
+id = 306
+name = "artifact.interface_layout_marker_invalid"
+text = "The generic template has an invalid marker for an imported Interface layout."
+diagnostic_codes = ["BMXGT148"]
+placeholders = []
+
+[[message]]
+id = 307
+name = "artifact.interface_layout_type_missing"
+text = "The generic template describes an Interface layout without identifying the imported Interface."
+diagnostic_codes = ["BMXGT148"]
+placeholders = []
+
+[[message]]
+id = 308
+name = "artifact.interface_layout_marker_missing"
+text = "The generic template describes imported Interface methods or parents without a layout marker."
+diagnostic_codes = ["BMXGT148"]
+placeholders = []
+
+[[message]]
+id = 309
+name = "artifact.interface_method_signature_invalid"
+text = "The generic template contains an invalid signature for an imported Interface method."
+diagnostic_codes = ["BMXGT148"]
+placeholders = []
+
+[[message]]
+id = 310
+name = "artifact.interface_method_parameter_invalid"
+text = "An imported Interface method in the generic template has an invalid parameter type or passing mode."
+diagnostic_codes = ["BMXGT148"]
+placeholders = []
+
+[[message]]
+id = 311
+name = "artifact.interface_layout_requires_newer_format"
+text = "Imported Interface method layouts in generic templates require format 35 or later."
+diagnostic_codes = ["BMXGT148"]
+placeholders = []
+
+[[message]]
+id = 312
+name = "artifact.type_reference_invalid_or_too_deep"
+text = "The generic template contains a type reference that is invalid or nested too deeply."
+diagnostic_codes = ["BMXGT108"]
+placeholders = []
+
+[[message]]
+id = 313
+name = "artifact.type_kind_unknown"
+text = "The generic template contains an unrecognized type kind ({kind})."
+diagnostic_codes = ["BMXGT122"]
+placeholders = [{ name = "kind", type = "integer" }]
+
+[[message]]
+id = 314
+name = "artifact.function_types_require_newer_format"
+text = "Function types in generic templates require format 21 or later."
+diagnostic_codes = ["BMXGT141"]
+placeholders = []
+
+[[message]]
+id = 315
+name = "artifact.closure_types_require_newer_format"
+text = "Closure types in generic templates require format 27 or later."
+diagnostic_codes = ["BMXGT142"]
+placeholders = []
+
+[[message]]
+id = 316
+name = "artifact.closure_names_count_mismatch"
+text = "The Closure in the generic template has a different number of parameter names and parameter types."
+diagnostic_codes = ["BMXGT142"]
+placeholders = []
+
+[[message]]
+id = 317
+name = "artifact.unexpected_closure_parameter_names"
+text = "The generic template includes Closure parameter names on a type other than a Closure."
+diagnostic_codes = ["BMXGT142"]
+placeholders = []
+
+[[message]]
+id = 318
+name = "artifact.return_type_missing"
+text = "The generic template is missing the return type of a Function or Closure."
+diagnostic_codes = ["BMXGT141"]
+placeholders = []
+
+[[message]]
+id = 319
+name = "artifact.parameter_modes_count_mismatch"
+text = "The generic template does not specify how every Function or Closure parameter is passed."
+diagnostic_codes = ["BMXGT141"]
+placeholders = []
+
+[[message]]
+id = 320
+name = "artifact.parameter_mode_invalid"
+text = "The generic template has an invalid parameter passing mode. Expected a value parameter or Var."
+diagnostic_codes = ["BMXGT141"]
+placeholders = []
+
+[[message]]
+id = 321
+name = "artifact.unexpected_parameter_modes"
+text = "The generic template specifies Function parameter passing modes on a type that is neither a Function nor a Closure."
+diagnostic_codes = ["BMXGT141"]
+placeholders = []
+
+[[message]]
+id = 322
+name = "artifact.static_array_requires_newer_format"
+text = "StaticArray types in generic templates require format 6 or later."
+diagnostic_codes = ["BMXGT129"]
+placeholders = []
+
+[[message]]
+id = 323
+name = "artifact.static_array_length_invalid"
+text = "A StaticArray in the generic template must have a fixed length greater than zero."
+diagnostic_codes = ["BMXGT129"]
+placeholders = []
+
+[[message]]
+id = 324
+name = "artifact.unexpected_static_array_length"
+text = "The generic template specifies a fixed length on a type other than a StaticArray."
+diagnostic_codes = ["BMXGT129"]
+placeholders = []
+
+[[message]]
+id = 325
+name = "artifact.runtime_type_kind_unknown"
+text = "The generic template contains an unrecognized imported type kind ({kind})."
+diagnostic_codes = ["BMXGT130"]
+placeholders = [{ name = "kind", type = "integer" }]
+
+[[message]]
+id = 326
+name = "artifact.runtime_type_name_missing"
+text = "The generic template must identify the imported type by name."
+diagnostic_codes = ["BMXGT130"]
+placeholders = []
+
+[[message]]
+id = 327
+name = "artifact.compiled_type_name_missing"
+text = "The generic template is missing the imported type's compiled name. Only a generic type with type arguments can defer that name until specialization."
+diagnostic_codes = ["BMXGT130"]
+placeholders = []
+
+[[message]]
+id = 328
+name = "artifact.compiled_type_kind_missing"
+text = "The generic template gives an imported type's compiled name without saying what kind of type it is."
+diagnostic_codes = ["BMXGT130"]
+placeholders = []
+
+[[message]]
+id = 329
+name = "artifact.runtime_types_require_newer_format"
+text = "Imported runtime type information in generic templates requires format 7 or later."
+diagnostic_codes = ["BMXGT130"]
+placeholders = []
+
+[[message]]
+id = 330
+name = "artifact.struct_layout_requires_newer_format"
+text = "Imported Struct information in generic templates requires format 14 or later."
+diagnostic_codes = ["BMXGT138"]
+placeholders = []
+
+[[message]]
+id = 331
+name = "artifact.enum_value_type_invalid"
+text = "An imported Enum in the generic template must use a supported integer type for its values."
+diagnostic_codes = ["BMXGT140"]
+placeholders = []
+
+[[message]]
+id = 332
+name = "artifact.unexpected_enum_value_type"
+text = "The generic template specifies an Enum value type on a declaration other than an Enum."
+diagnostic_codes = ["BMXGT140"]
+placeholders = []
+
+[[message]]
+id = 333
+name = "artifact.enums_require_newer_format"
+text = "Imported Enum information in generic templates requires format 18 or later."
+diagnostic_codes = ["BMXGT140"]
+placeholders = []
+
+[[message]]
+id = 334
+name = "artifact.dependency_missing"
+text = "The generic template is missing a reference to a declaration it depends on."
+diagnostic_codes = ["BMXGT109"]
+placeholders = []
+
+[[message]]
+id = 335
+name = "artifact.body_invalid_or_too_deep"
+text = "The generic template contains a statement or expression that is invalid or nested too deeply."
+diagnostic_codes = ["BMXGT110"]
+placeholders = []
+
+[[message]]
+id = 336
+name = "artifact.body_kind_unknown"
+text = "The generic template contains an unrecognized statement or expression kind ({kind})."
+diagnostic_codes = ["BMXGT124"]
+placeholders = [{ name = "kind", type = "integer" }]
+
+[[message]]
+id = 337
+name = "artifact.loop_control_requires_newer_format"
+text = "Loop control in generic templates requires format 5 or later."
+diagnostic_codes = ["BMXGT124"]
+placeholders = []
+
+[[message]]
+id = 338
+name = "artifact.receiver_requires_newer_format"
+text = "Self and Super references in generic templates require format 9 or later."
+diagnostic_codes = ["BMXGT132"]
+placeholders = []
+
+[[message]]
+id = 339
+name = "artifact.array_operations_require_newer_format"
+text = "Array length and indexing in generic templates require format 10 or later."
+diagnostic_codes = ["BMXGT133"]
+placeholders = []
+
+[[message]]
+id = 340
+name = "artifact.array_slicing_requires_newer_format"
+text = "Array slicing in generic templates requires format 11 or later."
+diagnostic_codes = ["BMXGT134"]
+placeholders = []
+
+[[message]]
+id = 341
+name = "artifact.expression_statements_require_newer_format"
+text = "Standalone expressions in generic templates require format 12 or later."
+diagnostic_codes = ["BMXGT135"]
+placeholders = []
+
+[[message]]
+id = 342
+name = "artifact.assert_requires_newer_format"
+text = "Assert in generic templates requires format 16 or later."
+diagnostic_codes = ["BMXGT137"]
+placeholders = []
+
+[[message]]
+id = 343
+name = "artifact.statements_require_newer_format"
+text = "Select, Array literals, Try and Using in generic templates require format 20 or later."
+diagnostic_codes = ["BMXGT139"]
+placeholders = []
+
+[[message]]
+id = 344
+name = "artifact.data_statements_require_newer_format"
+text = "DefData, ReadData and RestoreData in generic templates require format 21 or later."
+diagnostic_codes = ["BMXGT141"]
+placeholders = []
+
+[[message]]
+id = 345
+name = "artifact.function_literals_require_newer_format"
+text = "Function literals in generic templates require format 27 or later."
+diagnostic_codes = ["BMXGT142"]
+placeholders = []
+
+[[message]]
+id = 346
+name = "artifact.method_receiver_capture_invalid"
+text = "Capturing the result of an expression as a Method receiver requires a typed initializer and template format 35 or later."
+diagnostic_codes = ["BMXGT147"]
+placeholders = []
+
+[[message]]
+id = 347
+name = "artifact.field_accessor_invalid"
+text = "Reading an imported field through an accessor requires a valid field entry with a type and template format 35 or later."
+diagnostic_codes = ["BMXGT147"]
+placeholders = []
+
+[[message]]
+id = 348
+name = "artifact.release_requires_newer_format"
+text = "Release in generic templates requires format 29 or later."
+diagnostic_codes = ["BMXGT143"]
+placeholders = []
+
+[[message]]
+id = 349
+name = "artifact.yield_requires_newer_format"
+text = "Yield in generic templates requires format 31 or later."
+diagnostic_codes = ["BMXGT144"]
+placeholders = []
+
+[[message]]
+id = 350
+name = "artifact.catch_routing_requires_newer_format"
+text = "Try blocks with Catch in generic templates require format 21 or later."
+diagnostic_codes = ["BMXGT141"]
+placeholders = []
+
+[[message]]
+id = 351
+name = "artifact.local_routines_require_newer_format"
+text = "Local Functions and Methods in generic templates require format 17 or later."
+diagnostic_codes = ["BMXGT138"]
+placeholders = []
+
+[[message]]
+id = 352
+name = "artifact.local_routine_identity_missing"
+text = "The generic template does not identify a local Function or Method."
+diagnostic_codes = ["BMXGT138"]
+placeholders = []
+
+[[message]]
+id = 353
+name = "artifact.local_routine_body_missing"
+text = "A local Function or Method signature in the generic template is missing its body."
+diagnostic_codes = ["BMXGT138"]
+placeholders = []
+
+[[message]]
+id = 354
+name = "artifact.local_parameter_mode_invalid"
+text = "A local Function or Method in the generic template has an invalid parameter passing mode. Expected a value parameter or Var."
+diagnostic_codes = ["BMXGT141"]
+placeholders = []
+
+[[message]]
+id = 355
+name = "artifact.array_length_target_invalid"
+text = "An Array length expression in the generic template must identify the Array."
+diagnostic_codes = ["BMXGT133"]
+placeholders = []
+
+[[message]]
+id = 356
+name = "artifact.array_index_invalid"
+text = "An Array access in the generic template must identify the Array and its index."
+diagnostic_codes = ["BMXGT133"]
+placeholders = []
+
+[[message]]
+id = 357
+name = "artifact.array_indexes_invalid"
+text = "An Array or StaticArray access in the generic template must identify the array and at least one index."
+diagnostic_codes = ["BMXGT142"]
+placeholders = []
+
+[[message]]
+id = 358
+name = "artifact.array_slice_invalid"
+text = "An Array slice in the generic template must identify the Array and both slice bounds."
+diagnostic_codes = ["BMXGT134"]
+placeholders = []
+
+[[message]]
+id = 359
+name = "artifact.expression_statement_invalid"
+text = "A standalone expression in the generic template must contain exactly one expression."
+diagnostic_codes = ["BMXGT135"]
+placeholders = []
+
+[[message]]
+id = 360
+name = "artifact.throw_expression_invalid"
+text = "A Throw statement in the generic template must contain exactly one expression."
+diagnostic_codes = ["BMXGT136"]
+placeholders = []
+
+[[message]]
+id = 361
+name = "artifact.assert_invalid"
+text = "An Assert statement in the generic template must have a condition and can have one message."
+diagnostic_codes = ["BMXGT137"]
+placeholders = []
+
+[[message]]
+id = 362
+name = "artifact.release_invalid"
+text = "A Release statement in the generic template must have one integer operand whose storage can be addressed."
+diagnostic_codes = ["BMXGT143"]
+placeholders = []
+
+[[message]]
+id = 363
+name = "artifact.yield_invalid"
+text = "A Yield statement in the generic template must have one expression and can have one cleanup entry."
+diagnostic_codes = ["BMXGT144"]
+placeholders = []
+
+[[message]]
+id = 364
+name = "artifact.yield_cleanup_invalid"
+text = "The generic template's Yield cleanup entry is invalid."
+diagnostic_codes = ["BMXGT144"]
+placeholders = []
+
+[[message]]
+id = 365
+name = "artifact.select_expression_missing"
+text = "A Select statement in the generic template is missing the expression it selects on."
+diagnostic_codes = ["BMXGT139"]
+placeholders = []
+
+[[message]]
+id = 366
+name = "artifact.array_literal_type_missing"
+text = "An Array literal in the generic template is missing its Array type."
+diagnostic_codes = ["BMXGT139"]
+placeholders = []
+
+[[message]]
+id = 367
+name = "artifact.try_handler_kind_invalid"
+text = "The generic template has an invalid handler kind for a Try block."
+diagnostic_codes = ["BMXGT139"]
+placeholders = []
+
+[[message]]
+id = 368
+name = "artifact.try_body_or_handlers_missing"
+text = "A Try statement in the generic template must have a body and at least one Catch or Finally handler."
+diagnostic_codes = ["BMXGT139"]
+placeholders = []
+
+[[message]]
+id = 369
+name = "artifact.try_handler_invalid"
+text = "A Try statement in the generic template contains an invalid Catch or Finally handler."
+diagnostic_codes = ["BMXGT139"]
+placeholders = []
+
+[[message]]
+id = 370
+name = "artifact.try_handlers_do_not_match"
+text = "The Catch and Finally handlers in the generic template do not match the recorded handler kind for their Try block."
+diagnostic_codes = ["BMXGT139"]
+placeholders = []
+
+[[message]]
+id = 371
+name = "artifact.data_operation_invalid"
+text = "The generic template contains an unrecognized DefData, ReadData or RestoreData operation."
+diagnostic_codes = ["BMXGT141"]
+placeholders = []
+
+[[message]]
+id = 372
+name = "artifact.data_definition_missing"
+text = "A DefData or RestoreData statement in the generic template does not identify the data definition."
+diagnostic_codes = ["BMXGT141"]
+placeholders = []
+
+[[message]]
+id = 373
+name = "artifact.restore_data_has_values"
+text = "A RestoreData statement in the generic template contains unexpected value expressions."
+diagnostic_codes = ["BMXGT141"]
+placeholders = []
+
+[[message]]
+id = 374
+name = "artifact.read_data_target_invalid"
+text = "A ReadData target in the generic template has invalid type conversion or destination information."
+diagnostic_codes = ["BMXGT141"]
+placeholders = []
+
+[[message]]
+id = 375
+name = "artifact.using_invalid"
+text = "A Using statement in the generic template must have at least one resource and a body."
+diagnostic_codes = ["BMXGT139"]
+placeholders = []
+
+[[message]]
+id = 376
+name = "artifact.receiver_invalid"
+text = "The generic template has receiver '{receiver}', where it requires Self or Super."
+diagnostic_codes = ["BMXGT132"]
+placeholders = [{ name = "receiver", type = "string" }]
+
+[[message]]
+id = 377
+name = "artifact.receiver_type_missing"
+text = "A Self or Super reference in the generic template is missing its type."
+diagnostic_codes = ["BMXGT132"]
+placeholders = []
+
+[[message]]
+id = 378
+name = "artifact.loop_identity_missing"
+text = "The generic template is missing the identity of a loop or the target of a loop-control statement."
+diagnostic_codes = ["BMXGT124"]
+placeholders = []
+
+[[message]]
+id = 379
+name = "artifact.method_dispatch_kind_unknown"
+text = "The generic template contains an unrecognized method dispatch kind ({kind})."
+diagnostic_codes = ["BMXGT131"]
+placeholders = [{ name = "kind", type = "integer" }]
+
+[[message]]
+id = 380
+name = "artifact.unexpected_method_dispatch_index"
+text = "The generic template has a Method table index for a call that does not use that table."
+diagnostic_codes = ["BMXGT131"]
+placeholders = []
+
+[[message]]
+id = 381
+name = "artifact.method_dispatch_invalid"
+text = "Dispatch through an imported Type's Method table requires a call and a non-negative table index."
+diagnostic_codes = ["BMXGT131"]
+placeholders = []
+
+[[message]]
+id = 382
+name = "artifact.method_dispatch_requires_newer_format"
+text = "Calls through an imported Type's Method table require template format 8 or later."
+diagnostic_codes = ["BMXGT131"]
+placeholders = []
+
+[[message]]
+id = 383
+name = "artifact.unexpected_end"
+text = "The generic template ended before all its records could be read."
+diagnostic_codes = ["BMXGT111"]
+placeholders = []
+
+[[message]]
+id = 384
+name = "artifact.record_unexpected"
+text = "Expected generic template record '{expected}', but found '{actual}'."
+diagnostic_codes = ["BMXGT112"]
+placeholders = [{ name = "expected", type = "string" }, { name = "actual", type = "string" }]
+
+[[message]]
+id = 385
+name = "artifact.string_record_expected"
+text = "Expected an encoded String record in the generic template."
+diagnostic_codes = ["BMXGT113"]
+placeholders = []
+
+[[message]]
+id = 386
+name = "artifact.string_record_invalid"
+text = "The generic template contains an invalid encoded String record."
+diagnostic_codes = ["BMXGT113"]
+placeholders = []
+
+[[message]]
+id = 387
+name = "artifact.int_record_expected"
+text = "Expected an Int record in the generic template."
+diagnostic_codes = ["BMXGT114"]
+placeholders = []
+
+[[message]]
+id = 388
+name = "artifact.long_record_expected"
+text = "Expected a Long record in the generic template."
+diagnostic_codes = ["BMXGT128"]
+placeholders = []
+
+[[message]]
+id = 389
+name = "artifact.record_count_expected"
+text = "Expected a count for '{recordName}' records in the generic template."
+diagnostic_codes = ["BMXGT115"]
+placeholders = [{ name = "recordName", type = "string" }]
+
+[[message]]
+id = 390
+name = "artifact.record_count_invalid"
+text = "The number of '{recordName}' records in the generic template is outside the supported range."
+diagnostic_codes = ["BMXGT116"]
+placeholders = [{ name = "recordName", type = "string" }]
+
+[[message]]
+id = 391
+name = "artifact.declaration_kind_unknown"
+text = "The generic template contains an unrecognized declaration kind ({kind})."
+diagnostic_codes = ["BMXGT118"]
+placeholders = [{ name = "kind", type = "integer" }]
+
+[[message]]
+id = 392
+name = "artifact.storage_kind_unknown"
+text = "The generic template contains an unrecognized storage kind ({kind})."
+diagnostic_codes = ["BMXGT119"]
+placeholders = [{ name = "kind", type = "integer" }]
+
+[[message]]
+id = 393
+name = "artifact.cache_marker_invalid"
+text = "The generic template has an invalid marker for reuse in the compiler cache."
+diagnostic_codes = ["BMXGT120"]
+placeholders = []
+
+[[message]]
+id = 394
+name = "artifact.type_declaration_kind_unknown"
+text = "The generic template has an unrecognized Type, Struct or Interface declaration kind ({kind})."
+diagnostic_codes = ["BMXGT127"]
+placeholders = [{ name = "kind", type = "integer" }]
+
+[[message]]
+id = 395
+name = "artifact.type_visibility_invalid"
+text = "The generic template has an invalid visibility setting for a Type."
+diagnostic_codes = ["BMXGT145"]
+placeholders = []
+
+[[message]]
+id = 396
+name = "artifact.abstract_type_marker_invalid"
+text = "The generic template has an invalid Abstract marker for a Type."
+diagnostic_codes = ["BMXGT145"]
+placeholders = []
+
+[[message]]
+id = 397
+name = "artifact.method_marker_invalid"
+text = "The generic template has an invalid Method marker."
+diagnostic_codes = ["BMXGT137"]
+placeholders = []
+
+[[message]]
+id = 398
+name = "artifact.method_owner_missing"
+text = "The generic Method template does not identify the Type it belongs to."
+diagnostic_codes = ["BMXGT137"]
+placeholders = []
+
+[[message]]
+id = 399
+name = "artifact.unexpected_method_owner"
+text = "The generic template gives a containing Type for a routine that is not a Method."
+diagnostic_codes = ["BMXGT137"]
+placeholders = []
+
+[[message]]
+id = 400
+name = "artifact.trailing_records"
+text = "The generic template contains extra records after its end."
+diagnostic_codes = ["BMXGT117"]
+placeholders = []
+
+[[message]]
+id = 401
+name = "artifact.member_kind_unknown"
+text = "The generic template contains an unrecognized member kind ({kind})."
+diagnostic_codes = ["BMXGT121"]
+placeholders = [{ name = "kind", type = "integer" }]
+
+[[message]]
+id = 402
+name = "artifact.optional_parameter_marker_invalid"
+text = "The generic template has an invalid optional parameter marker."
+diagnostic_codes = ["BMXGT140"]
+placeholders = []
+
+[[message]]
+id = 403
+name = "artifact.type_reference_too_deep"
+text = "A type reference in the generic template is nested too deeply."
+diagnostic_codes = ["BMXGT108"]
+placeholders = []
+
+[[message]]
+id = 404
+name = "artifact.enum_value_type_or_version_invalid"
+text = "Imported Enums in generic templates require format 18 or later and a supported integer value type."
+diagnostic_codes = ["BMXGT140"]
+placeholders = []
+
+[[message]]
+id = 405
+name = "artifact.source_span_invalid"
+text = "The generic template contains an invalid source text range."
+diagnostic_codes = ["BMXGT123"]
+placeholders = []
+
+[[message]]
+id = 406
+name = "artifact.source_position_invalid"
+text = "The generic template contains an invalid source line or column."
+diagnostic_codes = ["BMXGT123"]
+placeholders = []
+
+[[message]]
+id = 407
+name = "artifact.body_too_deep"
+text = "A statement or expression in the generic template is nested too deeply."
+diagnostic_codes = ["BMXGT110"]
+placeholders = []
+
+[[message]]
+id = 408
+name = "artifact.constructor_delegation_requires_newer_format"
+text = "Calls to another constructor from New require template format 4 or later."
+diagnostic_codes = ["BMXGT124"]
+placeholders = []
+
+[[message]]
+id = 409
+name = "artifact.optional_record_marker_invalid"
+text = "The generic template has an invalid marker for whether an optional record is present."
+diagnostic_codes = ["BMXGT125"]
+placeholders = []

@@ -354,17 +354,32 @@ Type TCompilationSnapshotBuilder
 							decoded = New TGenericTemplateArtifactDecodeResult
 							decoded.artifact = resolved.genericTemplateArtifact
 							decoded.diagnostics = resolved.genericTemplateDiagnostics[..]
+							decoded.structuredDiagnostics = resolved.genericTemplateStructuredDiagnostics[..]
 							If decoded.artifact And record.genericTemplateRevision.length And decoded.artifact.EffectiveContentRevision().ToLower() <> record.genericTemplateRevision.ToLower() Then
 								decoded.artifact = Null
-								decoded.diagnostics = ["BMXGT106 generic template artifact revision does not match the interface reference"]
+								decoded.SetDiagnostics([TDiagnostic.Create("BMXGT106", TLanguageMessages.ArtifactRevisionDoesNotMatchInterface(), DIAGNOSTIC_ERROR, Null)])
 							End If
 						Else
 							decoded = TGenericTemplateArtifactCodec.Decode(resolved.text, record.genericTemplateRevision)
 						End If
 						If Not decoded.Succeeded() Then
 							Local detail:String
-							If decoded.diagnostics.length Then detail = " " + decoded.diagnostics[0]
-							AddDiagnostic("BMX4012", TLanguageMessages.SnapshotGenericTemplateArtifactInvalid(resolved.path, record.name, detail), resolved.path)
+							Local nestedMessage:TLocalisedMessage
+							If decoded.structuredDiagnostics.length Then
+								Local diagnostic:TDiagnostic = decoded.structuredDiagnostics[0]
+								detail = " " + diagnostic.code + ": "
+								nestedMessage = diagnostic.localisedMessage
+								If Not nestedMessage Then detail :+ diagnostic.message
+							Else If decoded.diagnostics.length Then
+								detail = " " + decoded.diagnostics[0]
+							End If
+							Local message:TLocalisedMessage = TLanguageMessages.SnapshotGenericTemplateArtifactInvalid(resolved.path, record.name, detail)
+							If nestedMessage Then
+								For Local argument:TMessageArg = EachIn message.arguments
+									If argument.name = "detail" Then argument.nestedMessage = nestedMessage
+								Next
+							End If
+							AddDiagnostic("BMX4012", message, resolved.path)
 						Else If decoded.artifact.identity.StableName() <> record.genericTemplateIdentity.ToLower() Then
 							AddDiagnostic("BMX4013", TLanguageMessages.SnapshotGenericTemplateIdentityMismatch(decoded.artifact.identity.StableName(), record.genericTemplateIdentity), resolved.path)
 						Else If decoded.artifact.languageLinkageRevision.ToLower() <> record.genericTemplateLanguageRevision.ToLower() Then

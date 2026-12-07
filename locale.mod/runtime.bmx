@@ -32,6 +32,8 @@ Type TMessageArg
 	Field value:String
 	Field kind:Int
 	Field integerValue:Long
+	' A diagnostic can supply a prefix in value and render its detail in the same locale.
+	Field nestedMessage:TLocalisedMessage
 
 	Function Create:TMessageArg(name:String, value:String)
 		Local argument:TMessageArg = New TMessageArg
@@ -344,6 +346,7 @@ Type TLocaleContext
 					For Local argument:TMessageArg = EachIn arguments
 						If argument And argument.name = name Then
 							replacement = argument.value
+							If argument.nestedMessage Then replacement :+ Render(argument.nestedMessage)
 							found = True
 							Exit
 						End If

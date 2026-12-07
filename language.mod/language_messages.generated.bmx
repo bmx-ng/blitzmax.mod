@@ -276,6 +276,144 @@ Const LANGUAGE_MSG_SNAPSHOT_IMPORT_AFTER_SOURCE:Int = 268
 Const LANGUAGE_MSG_BINDING_CANNOT_INSTANTIATE_MISSING_MEMBER:Int = 269
 Const LANGUAGE_MSG_BINDING_CANNOT_INSTANTIATE_MISSING_MEMBERS:Int = 270
 Const LANGUAGE_MSG_PARSER_UNEXPECTED_TOKEN_AFTER_GENERIC_CONSTRAINTS:Int = 271
+Const LANGUAGE_MSG_ARTIFACT_IDENTITY_MISSING:Int = 272
+Const LANGUAGE_MSG_ARTIFACT_VERSION_UNSUPPORTED:Int = 273
+Const LANGUAGE_MSG_ARTIFACT_REVISION_DOES_NOT_MATCH_CONTENTS:Int = 274
+Const LANGUAGE_MSG_ARTIFACT_HEADER_INVALID:Int = 275
+Const LANGUAGE_MSG_ARTIFACT_REVISION_MISSING:Int = 276
+Const LANGUAGE_MSG_ARTIFACT_REVISION_INVALID:Int = 277
+Const LANGUAGE_MSG_ARTIFACT_CHECKSUM_MISMATCH:Int = 278
+Const LANGUAGE_MSG_ARTIFACT_REVISION_DOES_NOT_MATCH_INTERFACE:Int = 279
+Const LANGUAGE_MSG_ARTIFACT_RECORD_LIMIT_EXCEEDED:Int = 280
+Const LANGUAGE_MSG_ARTIFACT_FUNCTION_SIGNATURE_MISSING:Int = 281
+Const LANGUAGE_MSG_ARTIFACT_UNEXPECTED_FUNCTION_SIGNATURE:Int = 282
+Const LANGUAGE_MSG_ARTIFACT_UNEXPECTED_METHOD_MARKER:Int = 283
+Const LANGUAGE_MSG_ARTIFACT_OWNER_FIELDS_REQUIRE_NEWER_FORMAT:Int = 284
+Const LANGUAGE_MSG_ARTIFACT_MEMBER_LINKAGE_REQUIRES_NEWER_FORMAT:Int = 285
+Const LANGUAGE_MSG_ARTIFACT_DEFAULT_ARGUMENTS_REQUIRE_NEWER_FORMAT:Int = 286
+Const LANGUAGE_MSG_ARTIFACT_STATIC_STORAGE_REQUIRES_NEWER_FORMAT:Int = 287
+Const LANGUAGE_MSG_ARTIFACT_INTERFACE_METHOD_KINDS_REQUIRE_NEWER_FORMAT:Int = 288
+Const LANGUAGE_MSG_ARTIFACT_REFLECTION_METADATA_REQUIRES_NEWER_FORMAT:Int = 289
+Const LANGUAGE_MSG_ARTIFACT_TYPE_FUNCTIONS_REQUIRE_NEWER_FORMAT:Int = 290
+Const LANGUAGE_MSG_ARTIFACT_MEMBER_KIND_MISSING_OR_UNKNOWN:Int = 291
+Const LANGUAGE_MSG_ARTIFACT_STATIC_MARKER_INVALID:Int = 292
+Const LANGUAGE_MSG_ARTIFACT_STATIC_MEMBER_KIND_INVALID:Int = 293
+Const LANGUAGE_MSG_ARTIFACT_TYPE_FUNCTION_MARKER_INVALID:Int = 294
+Const LANGUAGE_MSG_ARTIFACT_TYPE_FUNCTION_MEMBER_KIND_INVALID:Int = 295
+Const LANGUAGE_MSG_ARTIFACT_INTERFACE_METHOD_KIND_INVALID:Int = 296
+Const LANGUAGE_MSG_ARTIFACT_UNEXPECTED_INTERFACE_METHOD_KIND:Int = 297
+Const LANGUAGE_MSG_ARTIFACT_OPTIONAL_DEFAULT_MISSING:Int = 298
+Const LANGUAGE_MSG_ARTIFACT_REQUIRED_PARAMETER_HAS_DEFAULT:Int = 299
+Const LANGUAGE_MSG_ARTIFACT_REFLECTION_METADATA_INVALID:Int = 300
+Const LANGUAGE_MSG_ARTIFACT_CONSTRAINT_INVALID:Int = 301
+Const LANGUAGE_MSG_ARTIFACT_CONSTRAINTS_REQUIRE_NEWER_FORMAT:Int = 302
+Const LANGUAGE_MSG_ARTIFACT_FLOATING_CONSTRAINT_REQUIRES_NEWER_FORMAT:Int = 303
+Const LANGUAGE_MSG_ARTIFACT_INHERITANCE_REFERENCE_INVALID:Int = 304
+Const LANGUAGE_MSG_ARTIFACT_INTERFACE_INHERITANCE_TOO_DEEP:Int = 305
+Const LANGUAGE_MSG_ARTIFACT_INTERFACE_LAYOUT_MARKER_INVALID:Int = 306
+Const LANGUAGE_MSG_ARTIFACT_INTERFACE_LAYOUT_TYPE_MISSING:Int = 307
+Const LANGUAGE_MSG_ARTIFACT_INTERFACE_LAYOUT_MARKER_MISSING:Int = 308
+Const LANGUAGE_MSG_ARTIFACT_INTERFACE_METHOD_SIGNATURE_INVALID:Int = 309
+Const LANGUAGE_MSG_ARTIFACT_INTERFACE_METHOD_PARAMETER_INVALID:Int = 310
+Const LANGUAGE_MSG_ARTIFACT_INTERFACE_LAYOUT_REQUIRES_NEWER_FORMAT:Int = 311
+Const LANGUAGE_MSG_ARTIFACT_TYPE_REFERENCE_INVALID_OR_TOO_DEEP:Int = 312
+Const LANGUAGE_MSG_ARTIFACT_TYPE_KIND_UNKNOWN:Int = 313
+Const LANGUAGE_MSG_ARTIFACT_FUNCTION_TYPES_REQUIRE_NEWER_FORMAT:Int = 314
+Const LANGUAGE_MSG_ARTIFACT_CLOSURE_TYPES_REQUIRE_NEWER_FORMAT:Int = 315
+Const LANGUAGE_MSG_ARTIFACT_CLOSURE_NAMES_COUNT_MISMATCH:Int = 316
+Const LANGUAGE_MSG_ARTIFACT_UNEXPECTED_CLOSURE_PARAMETER_NAMES:Int = 317
+Const LANGUAGE_MSG_ARTIFACT_RETURN_TYPE_MISSING:Int = 318
+Const LANGUAGE_MSG_ARTIFACT_PARAMETER_MODES_COUNT_MISMATCH:Int = 319
+Const LANGUAGE_MSG_ARTIFACT_PARAMETER_MODE_INVALID:Int = 320
+Const LANGUAGE_MSG_ARTIFACT_UNEXPECTED_PARAMETER_MODES:Int = 321
+Const LANGUAGE_MSG_ARTIFACT_STATIC_ARRAY_REQUIRES_NEWER_FORMAT:Int = 322
+Const LANGUAGE_MSG_ARTIFACT_STATIC_ARRAY_LENGTH_INVALID:Int = 323
+Const LANGUAGE_MSG_ARTIFACT_UNEXPECTED_STATIC_ARRAY_LENGTH:Int = 324
+Const LANGUAGE_MSG_ARTIFACT_RUNTIME_TYPE_KIND_UNKNOWN:Int = 325
+Const LANGUAGE_MSG_ARTIFACT_RUNTIME_TYPE_NAME_MISSING:Int = 326
+Const LANGUAGE_MSG_ARTIFACT_COMPILED_TYPE_NAME_MISSING:Int = 327
+Const LANGUAGE_MSG_ARTIFACT_COMPILED_TYPE_KIND_MISSING:Int = 328
+Const LANGUAGE_MSG_ARTIFACT_RUNTIME_TYPES_REQUIRE_NEWER_FORMAT:Int = 329
+Const LANGUAGE_MSG_ARTIFACT_STRUCT_LAYOUT_REQUIRES_NEWER_FORMAT:Int = 330
+Const LANGUAGE_MSG_ARTIFACT_ENUM_VALUE_TYPE_INVALID:Int = 331
+Const LANGUAGE_MSG_ARTIFACT_UNEXPECTED_ENUM_VALUE_TYPE:Int = 332
+Const LANGUAGE_MSG_ARTIFACT_ENUMS_REQUIRE_NEWER_FORMAT:Int = 333
+Const LANGUAGE_MSG_ARTIFACT_DEPENDENCY_MISSING:Int = 334
+Const LANGUAGE_MSG_ARTIFACT_BODY_INVALID_OR_TOO_DEEP:Int = 335
+Const LANGUAGE_MSG_ARTIFACT_BODY_KIND_UNKNOWN:Int = 336
+Const LANGUAGE_MSG_ARTIFACT_LOOP_CONTROL_REQUIRES_NEWER_FORMAT:Int = 337
+Const LANGUAGE_MSG_ARTIFACT_RECEIVER_REQUIRES_NEWER_FORMAT:Int = 338
+Const LANGUAGE_MSG_ARTIFACT_ARRAY_OPERATIONS_REQUIRE_NEWER_FORMAT:Int = 339
+Const LANGUAGE_MSG_ARTIFACT_ARRAY_SLICING_REQUIRES_NEWER_FORMAT:Int = 340
+Const LANGUAGE_MSG_ARTIFACT_EXPRESSION_STATEMENTS_REQUIRE_NEWER_FORMAT:Int = 341
+Const LANGUAGE_MSG_ARTIFACT_ASSERT_REQUIRES_NEWER_FORMAT:Int = 342
+Const LANGUAGE_MSG_ARTIFACT_STATEMENTS_REQUIRE_NEWER_FORMAT:Int = 343
+Const LANGUAGE_MSG_ARTIFACT_DATA_STATEMENTS_REQUIRE_NEWER_FORMAT:Int = 344
+Const LANGUAGE_MSG_ARTIFACT_FUNCTION_LITERALS_REQUIRE_NEWER_FORMAT:Int = 345
+Const LANGUAGE_MSG_ARTIFACT_METHOD_RECEIVER_CAPTURE_INVALID:Int = 346
+Const LANGUAGE_MSG_ARTIFACT_FIELD_ACCESSOR_INVALID:Int = 347
+Const LANGUAGE_MSG_ARTIFACT_RELEASE_REQUIRES_NEWER_FORMAT:Int = 348
+Const LANGUAGE_MSG_ARTIFACT_YIELD_REQUIRES_NEWER_FORMAT:Int = 349
+Const LANGUAGE_MSG_ARTIFACT_CATCH_ROUTING_REQUIRES_NEWER_FORMAT:Int = 350
+Const LANGUAGE_MSG_ARTIFACT_LOCAL_ROUTINES_REQUIRE_NEWER_FORMAT:Int = 351
+Const LANGUAGE_MSG_ARTIFACT_LOCAL_ROUTINE_IDENTITY_MISSING:Int = 352
+Const LANGUAGE_MSG_ARTIFACT_LOCAL_ROUTINE_BODY_MISSING:Int = 353
+Const LANGUAGE_MSG_ARTIFACT_LOCAL_PARAMETER_MODE_INVALID:Int = 354
+Const LANGUAGE_MSG_ARTIFACT_ARRAY_LENGTH_TARGET_INVALID:Int = 355
+Const LANGUAGE_MSG_ARTIFACT_ARRAY_INDEX_INVALID:Int = 356
+Const LANGUAGE_MSG_ARTIFACT_ARRAY_INDEXES_INVALID:Int = 357
+Const LANGUAGE_MSG_ARTIFACT_ARRAY_SLICE_INVALID:Int = 358
+Const LANGUAGE_MSG_ARTIFACT_EXPRESSION_STATEMENT_INVALID:Int = 359
+Const LANGUAGE_MSG_ARTIFACT_THROW_EXPRESSION_INVALID:Int = 360
+Const LANGUAGE_MSG_ARTIFACT_ASSERT_INVALID:Int = 361
+Const LANGUAGE_MSG_ARTIFACT_RELEASE_INVALID:Int = 362
+Const LANGUAGE_MSG_ARTIFACT_YIELD_INVALID:Int = 363
+Const LANGUAGE_MSG_ARTIFACT_YIELD_CLEANUP_INVALID:Int = 364
+Const LANGUAGE_MSG_ARTIFACT_SELECT_EXPRESSION_MISSING:Int = 365
+Const LANGUAGE_MSG_ARTIFACT_ARRAY_LITERAL_TYPE_MISSING:Int = 366
+Const LANGUAGE_MSG_ARTIFACT_TRY_HANDLER_KIND_INVALID:Int = 367
+Const LANGUAGE_MSG_ARTIFACT_TRY_BODY_OR_HANDLERS_MISSING:Int = 368
+Const LANGUAGE_MSG_ARTIFACT_TRY_HANDLER_INVALID:Int = 369
+Const LANGUAGE_MSG_ARTIFACT_TRY_HANDLERS_DO_NOT_MATCH:Int = 370
+Const LANGUAGE_MSG_ARTIFACT_DATA_OPERATION_INVALID:Int = 371
+Const LANGUAGE_MSG_ARTIFACT_DATA_DEFINITION_MISSING:Int = 372
+Const LANGUAGE_MSG_ARTIFACT_RESTORE_DATA_HAS_VALUES:Int = 373
+Const LANGUAGE_MSG_ARTIFACT_READ_DATA_TARGET_INVALID:Int = 374
+Const LANGUAGE_MSG_ARTIFACT_USING_INVALID:Int = 375
+Const LANGUAGE_MSG_ARTIFACT_RECEIVER_INVALID:Int = 376
+Const LANGUAGE_MSG_ARTIFACT_RECEIVER_TYPE_MISSING:Int = 377
+Const LANGUAGE_MSG_ARTIFACT_LOOP_IDENTITY_MISSING:Int = 378
+Const LANGUAGE_MSG_ARTIFACT_METHOD_DISPATCH_KIND_UNKNOWN:Int = 379
+Const LANGUAGE_MSG_ARTIFACT_UNEXPECTED_METHOD_DISPATCH_INDEX:Int = 380
+Const LANGUAGE_MSG_ARTIFACT_METHOD_DISPATCH_INVALID:Int = 381
+Const LANGUAGE_MSG_ARTIFACT_METHOD_DISPATCH_REQUIRES_NEWER_FORMAT:Int = 382
+Const LANGUAGE_MSG_ARTIFACT_UNEXPECTED_END:Int = 383
+Const LANGUAGE_MSG_ARTIFACT_RECORD_UNEXPECTED:Int = 384
+Const LANGUAGE_MSG_ARTIFACT_STRING_RECORD_EXPECTED:Int = 385
+Const LANGUAGE_MSG_ARTIFACT_STRING_RECORD_INVALID:Int = 386
+Const LANGUAGE_MSG_ARTIFACT_INT_RECORD_EXPECTED:Int = 387
+Const LANGUAGE_MSG_ARTIFACT_LONG_RECORD_EXPECTED:Int = 388
+Const LANGUAGE_MSG_ARTIFACT_RECORD_COUNT_EXPECTED:Int = 389
+Const LANGUAGE_MSG_ARTIFACT_RECORD_COUNT_INVALID:Int = 390
+Const LANGUAGE_MSG_ARTIFACT_DECLARATION_KIND_UNKNOWN:Int = 391
+Const LANGUAGE_MSG_ARTIFACT_STORAGE_KIND_UNKNOWN:Int = 392
+Const LANGUAGE_MSG_ARTIFACT_CACHE_MARKER_INVALID:Int = 393
+Const LANGUAGE_MSG_ARTIFACT_TYPE_DECLARATION_KIND_UNKNOWN:Int = 394
+Const LANGUAGE_MSG_ARTIFACT_TYPE_VISIBILITY_INVALID:Int = 395
+Const LANGUAGE_MSG_ARTIFACT_ABSTRACT_TYPE_MARKER_INVALID:Int = 396
+Const LANGUAGE_MSG_ARTIFACT_METHOD_MARKER_INVALID:Int = 397
+Const LANGUAGE_MSG_ARTIFACT_METHOD_OWNER_MISSING:Int = 398
+Const LANGUAGE_MSG_ARTIFACT_UNEXPECTED_METHOD_OWNER:Int = 399
+Const LANGUAGE_MSG_ARTIFACT_TRAILING_RECORDS:Int = 400
+Const LANGUAGE_MSG_ARTIFACT_MEMBER_KIND_UNKNOWN:Int = 401
+Const LANGUAGE_MSG_ARTIFACT_OPTIONAL_PARAMETER_MARKER_INVALID:Int = 402
+Const LANGUAGE_MSG_ARTIFACT_TYPE_REFERENCE_TOO_DEEP:Int = 403
+Const LANGUAGE_MSG_ARTIFACT_ENUM_VALUE_TYPE_OR_VERSION_INVALID:Int = 404
+Const LANGUAGE_MSG_ARTIFACT_SOURCE_SPAN_INVALID:Int = 405
+Const LANGUAGE_MSG_ARTIFACT_SOURCE_POSITION_INVALID:Int = 406
+Const LANGUAGE_MSG_ARTIFACT_BODY_TOO_DEEP:Int = 407
+Const LANGUAGE_MSG_ARTIFACT_CONSTRUCTOR_DELEGATION_REQUIRES_NEWER_FORMAT:Int = 408
+Const LANGUAGE_MSG_ARTIFACT_OPTIONAL_RECORD_MARKER_INVALID:Int = 409
 
 Type TLanguageMessages
 	Function ParserExpressionNestingTooDeep:TLocalisedMessage()
@@ -885,19 +1023,19 @@ Type TLanguageMessages
 		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_SNAPSHOT_COMPILER_INTERFACE_UNAVAILABLE, "Compiler interface for '{targetName}' is unavailable.", [TMessageArg.Create("targetName", targetName)])
 	End Function
 	Function SnapshotGenericTemplateFormatUnsupported:TLocalisedMessage(recordName:String, formatVersion:Long)
-		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_SNAPSHOT_GENERIC_TEMPLATE_FORMAT_UNSUPPORTED, "Generic template reference for '{recordName}' uses unsupported format {formatVersion}.", [TMessageArg.Create("recordName", recordName), TMessageArg.CreateInt("formatVersion", formatVersion)])
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_SNAPSHOT_GENERIC_TEMPLATE_FORMAT_UNSUPPORTED, "The generic template for '{recordName}' uses unsupported format {formatVersion}. Rebuild the module or source file that provides it with this compiler.", [TMessageArg.Create("recordName", recordName), TMessageArg.CreateInt("formatVersion", formatVersion)])
 	End Function
 	Function SnapshotGenericTemplateArtifactUnavailable:TLocalisedMessage(artifactReference:String, recordName:String)
-		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_SNAPSHOT_GENERIC_TEMPLATE_ARTIFACT_UNAVAILABLE, "Generic template artifact '{artifactReference}' for '{recordName}' is unavailable from the compiler interface.", [TMessageArg.Create("artifactReference", artifactReference), TMessageArg.Create("recordName", recordName)])
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_SNAPSHOT_GENERIC_TEMPLATE_ARTIFACT_UNAVAILABLE, "Cannot find generic template '{artifactReference}' for '{recordName}'. Rebuild the module or source file that provides it.", [TMessageArg.Create("artifactReference", artifactReference), TMessageArg.Create("recordName", recordName)])
 	End Function
 	Function SnapshotGenericTemplateArtifactInvalid:TLocalisedMessage(artifactPath:String, recordName:String, detail:String)
-		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_SNAPSHOT_GENERIC_TEMPLATE_ARTIFACT_INVALID, "Generic template artifact '{artifactPath}' for '{recordName}' is invalid.{detail}", [TMessageArg.Create("artifactPath", artifactPath), TMessageArg.Create("recordName", recordName), TMessageArg.Create("detail", detail)])
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_SNAPSHOT_GENERIC_TEMPLATE_ARTIFACT_INVALID, "Cannot use generic template '{artifactPath}' for '{recordName}'.{detail}", [TMessageArg.Create("artifactPath", artifactPath), TMessageArg.Create("recordName", recordName), TMessageArg.Create("detail", detail)])
 	End Function
 	Function SnapshotGenericTemplateIdentityMismatch:TLocalisedMessage(artifactIdentity:String, interfaceIdentity:String)
-		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_SNAPSHOT_GENERIC_TEMPLATE_IDENTITY_MISMATCH, "Generic template artifact identity '{artifactIdentity}' does not match interface identity '{interfaceIdentity}'.", [TMessageArg.Create("artifactIdentity", artifactIdentity), TMessageArg.Create("interfaceIdentity", interfaceIdentity)])
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_SNAPSHOT_GENERIC_TEMPLATE_IDENTITY_MISMATCH, "The generic template identifies '{artifactIdentity}', but the compiler interface expects '{interfaceIdentity}'. Rebuild the module or source file that provides them.", [TMessageArg.Create("artifactIdentity", artifactIdentity), TMessageArg.Create("interfaceIdentity", interfaceIdentity)])
 	End Function
 	Function SnapshotGenericTemplateLanguageRevisionMismatch:TLocalisedMessage()
-		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_SNAPSHOT_GENERIC_TEMPLATE_LANGUAGE_REVISION_MISMATCH, "Generic template artifact language revision does not match its interface reference.")
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_SNAPSHOT_GENERIC_TEMPLATE_LANGUAGE_REVISION_MISMATCH, "The generic template and compiler interface use different language revisions. Rebuild the module or source file that provides them.")
 	End Function
 	Function LexerNumericExponentRequiresDigit:TLocalisedMessage()
 		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_LEXER_NUMERIC_EXPONENT_REQUIRES_DIGIT, "A numeric exponent requires at least one digit.")
@@ -1090,5 +1228,419 @@ Type TLanguageMessages
 	End Function
 	Function ParserUnexpectedTokenAfterGenericConstraints:TLocalisedMessage(token:String)
 		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_PARSER_UNEXPECTED_TOKEN_AFTER_GENERIC_CONSTRAINTS, "Unexpected token '{token}' after generic constraints.", [TMessageArg.Create("token", token)])
+	End Function
+	Function ArtifactIdentityMissing:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_IDENTITY_MISSING, "The generic template does not identify the declaration it belongs to.")
+	End Function
+	Function ArtifactVersionUnsupported:TLocalisedMessage(version:Long)
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_VERSION_UNSUPPORTED, "This compiler does not support generic template format {version}. Rebuild the module or source file that provides it with this compiler.", [TMessageArg.CreateInt("version", version)])
+	End Function
+	Function ArtifactRevisionDoesNotMatchContents:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_REVISION_DOES_NOT_MATCH_CONTENTS, "The generic template's recorded revision does not match its contents.")
+	End Function
+	Function ArtifactHeaderInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_HEADER_INVALID, "The file has a missing or unsupported generic template header. Rebuild the module or source file that provides it with this compiler.")
+	End Function
+	Function ArtifactRevisionMissing:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_REVISION_MISSING, "The generic template has no revision header.")
+	End Function
+	Function ArtifactRevisionInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_REVISION_INVALID, "The generic template's revision must be a 64-character checksum.")
+	End Function
+	Function ArtifactChecksumMismatch:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_CHECKSUM_MISMATCH, "The generic template's checksum does not match its contents. Rebuild the module or source file that provides it.")
+	End Function
+	Function ArtifactRevisionDoesNotMatchInterface:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_REVISION_DOES_NOT_MATCH_INTERFACE, "The compiler interface and generic template are from different revisions. Rebuild the module or source file that provides them.")
+	End Function
+	Function ArtifactRecordLimitExceeded:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_RECORD_LIMIT_EXCEEDED, "The generic template contains more records than this compiler supports.")
+	End Function
+	Function ArtifactFunctionSignatureMissing:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_FUNCTION_SIGNATURE_MISSING, "The generic Function or Method template is missing its signature.")
+	End Function
+	Function ArtifactUnexpectedFunctionSignature:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_UNEXPECTED_FUNCTION_SIGNATURE, "The template has a Function or Method signature for a declaration that is neither.")
+	End Function
+	Function ArtifactUnexpectedMethodMarker:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_UNEXPECTED_METHOD_MARKER, "The template marks a declaration as a Method, but it has no Function or Method declaration.")
+	End Function
+	Function ArtifactOwnerFieldsRequireNewerFormat:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_OWNER_FIELDS_REQUIRE_NEWER_FORMAT, "Generic Method templates that describe fields of the containing Type require format 14 or later.")
+	End Function
+	Function ArtifactMemberLinkageRequiresNewerFormat:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_MEMBER_LINKAGE_REQUIRES_NEWER_FORMAT, "Generic templates that reference a member's compiled name require format 15 or later.")
+	End Function
+	Function ArtifactDefaultArgumentsRequireNewerFormat:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_DEFAULT_ARGUMENTS_REQUIRE_NEWER_FORMAT, "Default parameter values in generic templates require format 18 or later.")
+	End Function
+	Function ArtifactStaticStorageRequiresNewerFormat:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_STATIC_STORAGE_REQUIRES_NEWER_FORMAT, "Globals with separate storage for each generic specialization require template format 23 or later.")
+	End Function
+	Function ArtifactInterfaceMethodKindsRequireNewerFormat:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_INTERFACE_METHOD_KINDS_REQUIRE_NEWER_FORMAT, "Generic templates that distinguish Interface method declarations from default implementations require format 24 or later.")
+	End Function
+	Function ArtifactReflectionMetadataRequiresNewerFormat:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_REFLECTION_METADATA_REQUIRES_NEWER_FORMAT, "Reflection metadata in generic templates requires format 26 or later.")
+	End Function
+	Function ArtifactTypeFunctionsRequireNewerFormat:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_TYPE_FUNCTIONS_REQUIRE_NEWER_FORMAT, "Type Functions in generic templates require format 30 or later.")
+	End Function
+	Function ArtifactMemberKindMissingOrUnknown:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_MEMBER_KIND_MISSING_OR_UNKNOWN, "The generic template contains a member with a missing or unrecognized declaration kind.")
+	End Function
+	Function ArtifactStaticMarkerInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_STATIC_MARKER_INVALID, "The generic template has an invalid static storage marker.")
+	End Function
+	Function ArtifactStaticMemberKindInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_STATIC_MEMBER_KIND_INVALID, "This kind of member cannot use static storage in a generic template.")
+	End Function
+	Function ArtifactTypeFunctionMarkerInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_TYPE_FUNCTION_MARKER_INVALID, "The generic template has an invalid Type Function marker.")
+	End Function
+	Function ArtifactTypeFunctionMemberKindInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_TYPE_FUNCTION_MEMBER_KIND_INVALID, "The generic template marks a member as a Type Function, but it has no Function or Method signature.")
+	End Function
+	Function ArtifactInterfaceMethodKindInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_INTERFACE_METHOD_KIND_INVALID, "The generic template has an invalid Interface method implementation kind.")
+	End Function
+	Function ArtifactUnexpectedInterfaceMethodKind:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_UNEXPECTED_INTERFACE_METHOD_KIND, "The generic template has Interface method information on a member that has no Method signature.")
+	End Function
+	Function ArtifactOptionalDefaultMissing:TLocalisedMessage(parameterName:String)
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_OPTIONAL_DEFAULT_MISSING, "Optional parameter '{parameterName}' is missing its default value in the generic template.", [TMessageArg.Create("parameterName", parameterName)])
+	End Function
+	Function ArtifactRequiredParameterHasDefault:TLocalisedMessage(parameterName:String)
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_REQUIRED_PARAMETER_HAS_DEFAULT, "Required parameter '{parameterName}' has an unexpected default value in the generic template.", [TMessageArg.Create("parameterName", parameterName)])
+	End Function
+	Function ArtifactReflectionMetadataInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_REFLECTION_METADATA_INVALID, "The generic template contains an invalid reflection metadata entry.")
+	End Function
+	Function ArtifactConstraintInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_CONSTRAINT_INVALID, "The generic template specifies an unrecognized constraint on a type parameter.")
+	End Function
+	Function ArtifactConstraintsRequireNewerFormat:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_CONSTRAINTS_REQUIRE_NEWER_FORMAT, "Numeric constraints on generic type parameters require template format 33 or later.")
+	End Function
+	Function ArtifactFloatingConstraintRequiresNewerFormat:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_FLOATING_CONSTRAINT_REQUIRES_NEWER_FORMAT, "The Floating constraint on a generic type parameter requires template format 34 or later.")
+	End Function
+	Function ArtifactInheritanceReferenceInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_INHERITANCE_REFERENCE_INVALID, "The generic template contains an invalid reference to a base Type or Interface.")
+	End Function
+	Function ArtifactInterfaceInheritanceTooDeep:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_INTERFACE_INHERITANCE_TOO_DEEP, "Interface inheritance in the generic template is nested too deeply.")
+	End Function
+	Function ArtifactInterfaceLayoutMarkerInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_INTERFACE_LAYOUT_MARKER_INVALID, "The generic template has an invalid marker for an imported Interface layout.")
+	End Function
+	Function ArtifactInterfaceLayoutTypeMissing:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_INTERFACE_LAYOUT_TYPE_MISSING, "The generic template describes an Interface layout without identifying the imported Interface.")
+	End Function
+	Function ArtifactInterfaceLayoutMarkerMissing:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_INTERFACE_LAYOUT_MARKER_MISSING, "The generic template describes imported Interface methods or parents without a layout marker.")
+	End Function
+	Function ArtifactInterfaceMethodSignatureInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_INTERFACE_METHOD_SIGNATURE_INVALID, "The generic template contains an invalid signature for an imported Interface method.")
+	End Function
+	Function ArtifactInterfaceMethodParameterInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_INTERFACE_METHOD_PARAMETER_INVALID, "An imported Interface method in the generic template has an invalid parameter type or passing mode.")
+	End Function
+	Function ArtifactInterfaceLayoutRequiresNewerFormat:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_INTERFACE_LAYOUT_REQUIRES_NEWER_FORMAT, "Imported Interface method layouts in generic templates require format 35 or later.")
+	End Function
+	Function ArtifactTypeReferenceInvalidOrTooDeep:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_TYPE_REFERENCE_INVALID_OR_TOO_DEEP, "The generic template contains a type reference that is invalid or nested too deeply.")
+	End Function
+	Function ArtifactTypeKindUnknown:TLocalisedMessage(kind:Long)
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_TYPE_KIND_UNKNOWN, "The generic template contains an unrecognized type kind ({kind}).", [TMessageArg.CreateInt("kind", kind)])
+	End Function
+	Function ArtifactFunctionTypesRequireNewerFormat:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_FUNCTION_TYPES_REQUIRE_NEWER_FORMAT, "Function types in generic templates require format 21 or later.")
+	End Function
+	Function ArtifactClosureTypesRequireNewerFormat:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_CLOSURE_TYPES_REQUIRE_NEWER_FORMAT, "Closure types in generic templates require format 27 or later.")
+	End Function
+	Function ArtifactClosureNamesCountMismatch:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_CLOSURE_NAMES_COUNT_MISMATCH, "The Closure in the generic template has a different number of parameter names and parameter types.")
+	End Function
+	Function ArtifactUnexpectedClosureParameterNames:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_UNEXPECTED_CLOSURE_PARAMETER_NAMES, "The generic template includes Closure parameter names on a type other than a Closure.")
+	End Function
+	Function ArtifactReturnTypeMissing:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_RETURN_TYPE_MISSING, "The generic template is missing the return type of a Function or Closure.")
+	End Function
+	Function ArtifactParameterModesCountMismatch:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_PARAMETER_MODES_COUNT_MISMATCH, "The generic template does not specify how every Function or Closure parameter is passed.")
+	End Function
+	Function ArtifactParameterModeInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_PARAMETER_MODE_INVALID, "The generic template has an invalid parameter passing mode. Expected a value parameter or Var.")
+	End Function
+	Function ArtifactUnexpectedParameterModes:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_UNEXPECTED_PARAMETER_MODES, "The generic template specifies Function parameter passing modes on a type that is neither a Function nor a Closure.")
+	End Function
+	Function ArtifactStaticArrayRequiresNewerFormat:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_STATIC_ARRAY_REQUIRES_NEWER_FORMAT, "StaticArray types in generic templates require format 6 or later.")
+	End Function
+	Function ArtifactStaticArrayLengthInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_STATIC_ARRAY_LENGTH_INVALID, "A StaticArray in the generic template must have a fixed length greater than zero.")
+	End Function
+	Function ArtifactUnexpectedStaticArrayLength:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_UNEXPECTED_STATIC_ARRAY_LENGTH, "The generic template specifies a fixed length on a type other than a StaticArray.")
+	End Function
+	Function ArtifactRuntimeTypeKindUnknown:TLocalisedMessage(kind:Long)
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_RUNTIME_TYPE_KIND_UNKNOWN, "The generic template contains an unrecognized imported type kind ({kind}).", [TMessageArg.CreateInt("kind", kind)])
+	End Function
+	Function ArtifactRuntimeTypeNameMissing:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_RUNTIME_TYPE_NAME_MISSING, "The generic template must identify the imported type by name.")
+	End Function
+	Function ArtifactCompiledTypeNameMissing:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_COMPILED_TYPE_NAME_MISSING, "The generic template is missing the imported type's compiled name. Only a generic type with type arguments can defer that name until specialization.")
+	End Function
+	Function ArtifactCompiledTypeKindMissing:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_COMPILED_TYPE_KIND_MISSING, "The generic template gives an imported type's compiled name without saying what kind of type it is.")
+	End Function
+	Function ArtifactRuntimeTypesRequireNewerFormat:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_RUNTIME_TYPES_REQUIRE_NEWER_FORMAT, "Imported runtime type information in generic templates requires format 7 or later.")
+	End Function
+	Function ArtifactStructLayoutRequiresNewerFormat:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_STRUCT_LAYOUT_REQUIRES_NEWER_FORMAT, "Imported Struct information in generic templates requires format 14 or later.")
+	End Function
+	Function ArtifactEnumValueTypeInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_ENUM_VALUE_TYPE_INVALID, "An imported Enum in the generic template must use a supported integer type for its values.")
+	End Function
+	Function ArtifactUnexpectedEnumValueType:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_UNEXPECTED_ENUM_VALUE_TYPE, "The generic template specifies an Enum value type on a declaration other than an Enum.")
+	End Function
+	Function ArtifactEnumsRequireNewerFormat:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_ENUMS_REQUIRE_NEWER_FORMAT, "Imported Enum information in generic templates requires format 18 or later.")
+	End Function
+	Function ArtifactDependencyMissing:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_DEPENDENCY_MISSING, "The generic template is missing a reference to a declaration it depends on.")
+	End Function
+	Function ArtifactBodyInvalidOrTooDeep:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_BODY_INVALID_OR_TOO_DEEP, "The generic template contains a statement or expression that is invalid or nested too deeply.")
+	End Function
+	Function ArtifactBodyKindUnknown:TLocalisedMessage(kind:Long)
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_BODY_KIND_UNKNOWN, "The generic template contains an unrecognized statement or expression kind ({kind}).", [TMessageArg.CreateInt("kind", kind)])
+	End Function
+	Function ArtifactLoopControlRequiresNewerFormat:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_LOOP_CONTROL_REQUIRES_NEWER_FORMAT, "Loop control in generic templates requires format 5 or later.")
+	End Function
+	Function ArtifactReceiverRequiresNewerFormat:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_RECEIVER_REQUIRES_NEWER_FORMAT, "Self and Super references in generic templates require format 9 or later.")
+	End Function
+	Function ArtifactArrayOperationsRequireNewerFormat:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_ARRAY_OPERATIONS_REQUIRE_NEWER_FORMAT, "Array length and indexing in generic templates require format 10 or later.")
+	End Function
+	Function ArtifactArraySlicingRequiresNewerFormat:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_ARRAY_SLICING_REQUIRES_NEWER_FORMAT, "Array slicing in generic templates requires format 11 or later.")
+	End Function
+	Function ArtifactExpressionStatementsRequireNewerFormat:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_EXPRESSION_STATEMENTS_REQUIRE_NEWER_FORMAT, "Standalone expressions in generic templates require format 12 or later.")
+	End Function
+	Function ArtifactAssertRequiresNewerFormat:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_ASSERT_REQUIRES_NEWER_FORMAT, "Assert in generic templates requires format 16 or later.")
+	End Function
+	Function ArtifactStatementsRequireNewerFormat:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_STATEMENTS_REQUIRE_NEWER_FORMAT, "Select, Array literals, Try and Using in generic templates require format 20 or later.")
+	End Function
+	Function ArtifactDataStatementsRequireNewerFormat:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_DATA_STATEMENTS_REQUIRE_NEWER_FORMAT, "DefData, ReadData and RestoreData in generic templates require format 21 or later.")
+	End Function
+	Function ArtifactFunctionLiteralsRequireNewerFormat:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_FUNCTION_LITERALS_REQUIRE_NEWER_FORMAT, "Function literals in generic templates require format 27 or later.")
+	End Function
+	Function ArtifactMethodReceiverCaptureInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_METHOD_RECEIVER_CAPTURE_INVALID, "Capturing the result of an expression as a Method receiver requires a typed initializer and template format 35 or later.")
+	End Function
+	Function ArtifactFieldAccessorInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_FIELD_ACCESSOR_INVALID, "Reading an imported field through an accessor requires a valid field entry with a type and template format 35 or later.")
+	End Function
+	Function ArtifactReleaseRequiresNewerFormat:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_RELEASE_REQUIRES_NEWER_FORMAT, "Release in generic templates requires format 29 or later.")
+	End Function
+	Function ArtifactYieldRequiresNewerFormat:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_YIELD_REQUIRES_NEWER_FORMAT, "Yield in generic templates requires format 31 or later.")
+	End Function
+	Function ArtifactCatchRoutingRequiresNewerFormat:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_CATCH_ROUTING_REQUIRES_NEWER_FORMAT, "Try blocks with Catch in generic templates require format 21 or later.")
+	End Function
+	Function ArtifactLocalRoutinesRequireNewerFormat:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_LOCAL_ROUTINES_REQUIRE_NEWER_FORMAT, "Local Functions and Methods in generic templates require format 17 or later.")
+	End Function
+	Function ArtifactLocalRoutineIdentityMissing:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_LOCAL_ROUTINE_IDENTITY_MISSING, "The generic template does not identify a local Function or Method.")
+	End Function
+	Function ArtifactLocalRoutineBodyMissing:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_LOCAL_ROUTINE_BODY_MISSING, "A local Function or Method signature in the generic template is missing its body.")
+	End Function
+	Function ArtifactLocalParameterModeInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_LOCAL_PARAMETER_MODE_INVALID, "A local Function or Method in the generic template has an invalid parameter passing mode. Expected a value parameter or Var.")
+	End Function
+	Function ArtifactArrayLengthTargetInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_ARRAY_LENGTH_TARGET_INVALID, "An Array length expression in the generic template must identify the Array.")
+	End Function
+	Function ArtifactArrayIndexInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_ARRAY_INDEX_INVALID, "An Array access in the generic template must identify the Array and its index.")
+	End Function
+	Function ArtifactArrayIndexesInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_ARRAY_INDEXES_INVALID, "An Array or StaticArray access in the generic template must identify the array and at least one index.")
+	End Function
+	Function ArtifactArraySliceInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_ARRAY_SLICE_INVALID, "An Array slice in the generic template must identify the Array and both slice bounds.")
+	End Function
+	Function ArtifactExpressionStatementInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_EXPRESSION_STATEMENT_INVALID, "A standalone expression in the generic template must contain exactly one expression.")
+	End Function
+	Function ArtifactThrowExpressionInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_THROW_EXPRESSION_INVALID, "A Throw statement in the generic template must contain exactly one expression.")
+	End Function
+	Function ArtifactAssertInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_ASSERT_INVALID, "An Assert statement in the generic template must have a condition and can have one message.")
+	End Function
+	Function ArtifactReleaseInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_RELEASE_INVALID, "A Release statement in the generic template must have one integer operand whose storage can be addressed.")
+	End Function
+	Function ArtifactYieldInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_YIELD_INVALID, "A Yield statement in the generic template must have one expression and can have one cleanup entry.")
+	End Function
+	Function ArtifactYieldCleanupInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_YIELD_CLEANUP_INVALID, "The generic template's Yield cleanup entry is invalid.")
+	End Function
+	Function ArtifactSelectExpressionMissing:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_SELECT_EXPRESSION_MISSING, "A Select statement in the generic template is missing the expression it selects on.")
+	End Function
+	Function ArtifactArrayLiteralTypeMissing:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_ARRAY_LITERAL_TYPE_MISSING, "An Array literal in the generic template is missing its Array type.")
+	End Function
+	Function ArtifactTryHandlerKindInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_TRY_HANDLER_KIND_INVALID, "The generic template has an invalid handler kind for a Try block.")
+	End Function
+	Function ArtifactTryBodyOrHandlersMissing:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_TRY_BODY_OR_HANDLERS_MISSING, "A Try statement in the generic template must have a body and at least one Catch or Finally handler.")
+	End Function
+	Function ArtifactTryHandlerInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_TRY_HANDLER_INVALID, "A Try statement in the generic template contains an invalid Catch or Finally handler.")
+	End Function
+	Function ArtifactTryHandlersDoNotMatch:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_TRY_HANDLERS_DO_NOT_MATCH, "The Catch and Finally handlers in the generic template do not match the recorded handler kind for their Try block.")
+	End Function
+	Function ArtifactDataOperationInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_DATA_OPERATION_INVALID, "The generic template contains an unrecognized DefData, ReadData or RestoreData operation.")
+	End Function
+	Function ArtifactDataDefinitionMissing:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_DATA_DEFINITION_MISSING, "A DefData or RestoreData statement in the generic template does not identify the data definition.")
+	End Function
+	Function ArtifactRestoreDataHasValues:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_RESTORE_DATA_HAS_VALUES, "A RestoreData statement in the generic template contains unexpected value expressions.")
+	End Function
+	Function ArtifactReadDataTargetInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_READ_DATA_TARGET_INVALID, "A ReadData target in the generic template has invalid type conversion or destination information.")
+	End Function
+	Function ArtifactUsingInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_USING_INVALID, "A Using statement in the generic template must have at least one resource and a body.")
+	End Function
+	Function ArtifactReceiverInvalid:TLocalisedMessage(receiver:String)
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_RECEIVER_INVALID, "The generic template has receiver '{receiver}', where it requires Self or Super.", [TMessageArg.Create("receiver", receiver)])
+	End Function
+	Function ArtifactReceiverTypeMissing:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_RECEIVER_TYPE_MISSING, "A Self or Super reference in the generic template is missing its type.")
+	End Function
+	Function ArtifactLoopIdentityMissing:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_LOOP_IDENTITY_MISSING, "The generic template is missing the identity of a loop or the target of a loop-control statement.")
+	End Function
+	Function ArtifactMethodDispatchKindUnknown:TLocalisedMessage(kind:Long)
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_METHOD_DISPATCH_KIND_UNKNOWN, "The generic template contains an unrecognized method dispatch kind ({kind}).", [TMessageArg.CreateInt("kind", kind)])
+	End Function
+	Function ArtifactUnexpectedMethodDispatchIndex:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_UNEXPECTED_METHOD_DISPATCH_INDEX, "The generic template has a Method table index for a call that does not use that table.")
+	End Function
+	Function ArtifactMethodDispatchInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_METHOD_DISPATCH_INVALID, "Dispatch through an imported Type's Method table requires a call and a non-negative table index.")
+	End Function
+	Function ArtifactMethodDispatchRequiresNewerFormat:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_METHOD_DISPATCH_REQUIRES_NEWER_FORMAT, "Calls through an imported Type's Method table require template format 8 or later.")
+	End Function
+	Function ArtifactUnexpectedEnd:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_UNEXPECTED_END, "The generic template ended before all its records could be read.")
+	End Function
+	Function ArtifactRecordUnexpected:TLocalisedMessage(expected:String, actual:String)
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_RECORD_UNEXPECTED, "Expected generic template record '{expected}', but found '{actual}'.", [TMessageArg.Create("expected", expected), TMessageArg.Create("actual", actual)])
+	End Function
+	Function ArtifactStringRecordExpected:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_STRING_RECORD_EXPECTED, "Expected an encoded String record in the generic template.")
+	End Function
+	Function ArtifactStringRecordInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_STRING_RECORD_INVALID, "The generic template contains an invalid encoded String record.")
+	End Function
+	Function ArtifactIntRecordExpected:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_INT_RECORD_EXPECTED, "Expected an Int record in the generic template.")
+	End Function
+	Function ArtifactLongRecordExpected:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_LONG_RECORD_EXPECTED, "Expected a Long record in the generic template.")
+	End Function
+	Function ArtifactRecordCountExpected:TLocalisedMessage(recordName:String)
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_RECORD_COUNT_EXPECTED, "Expected a count for '{recordName}' records in the generic template.", [TMessageArg.Create("recordName", recordName)])
+	End Function
+	Function ArtifactRecordCountInvalid:TLocalisedMessage(recordName:String)
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_RECORD_COUNT_INVALID, "The number of '{recordName}' records in the generic template is outside the supported range.", [TMessageArg.Create("recordName", recordName)])
+	End Function
+	Function ArtifactDeclarationKindUnknown:TLocalisedMessage(kind:Long)
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_DECLARATION_KIND_UNKNOWN, "The generic template contains an unrecognized declaration kind ({kind}).", [TMessageArg.CreateInt("kind", kind)])
+	End Function
+	Function ArtifactStorageKindUnknown:TLocalisedMessage(kind:Long)
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_STORAGE_KIND_UNKNOWN, "The generic template contains an unrecognized storage kind ({kind}).", [TMessageArg.CreateInt("kind", kind)])
+	End Function
+	Function ArtifactCacheMarkerInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_CACHE_MARKER_INVALID, "The generic template has an invalid marker for reuse in the compiler cache.")
+	End Function
+	Function ArtifactTypeDeclarationKindUnknown:TLocalisedMessage(kind:Long)
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_TYPE_DECLARATION_KIND_UNKNOWN, "The generic template has an unrecognized Type, Struct or Interface declaration kind ({kind}).", [TMessageArg.CreateInt("kind", kind)])
+	End Function
+	Function ArtifactTypeVisibilityInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_TYPE_VISIBILITY_INVALID, "The generic template has an invalid visibility setting for a Type.")
+	End Function
+	Function ArtifactAbstractTypeMarkerInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_ABSTRACT_TYPE_MARKER_INVALID, "The generic template has an invalid Abstract marker for a Type.")
+	End Function
+	Function ArtifactMethodMarkerInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_METHOD_MARKER_INVALID, "The generic template has an invalid Method marker.")
+	End Function
+	Function ArtifactMethodOwnerMissing:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_METHOD_OWNER_MISSING, "The generic Method template does not identify the Type it belongs to.")
+	End Function
+	Function ArtifactUnexpectedMethodOwner:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_UNEXPECTED_METHOD_OWNER, "The generic template gives a containing Type for a routine that is not a Method.")
+	End Function
+	Function ArtifactTrailingRecords:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_TRAILING_RECORDS, "The generic template contains extra records after its end.")
+	End Function
+	Function ArtifactMemberKindUnknown:TLocalisedMessage(kind:Long)
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_MEMBER_KIND_UNKNOWN, "The generic template contains an unrecognized member kind ({kind}).", [TMessageArg.CreateInt("kind", kind)])
+	End Function
+	Function ArtifactOptionalParameterMarkerInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_OPTIONAL_PARAMETER_MARKER_INVALID, "The generic template has an invalid optional parameter marker.")
+	End Function
+	Function ArtifactTypeReferenceTooDeep:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_TYPE_REFERENCE_TOO_DEEP, "A type reference in the generic template is nested too deeply.")
+	End Function
+	Function ArtifactEnumValueTypeOrVersionInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_ENUM_VALUE_TYPE_OR_VERSION_INVALID, "Imported Enums in generic templates require format 18 or later and a supported integer value type.")
+	End Function
+	Function ArtifactSourceSpanInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_SOURCE_SPAN_INVALID, "The generic template contains an invalid source text range.")
+	End Function
+	Function ArtifactSourcePositionInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_SOURCE_POSITION_INVALID, "The generic template contains an invalid source line or column.")
+	End Function
+	Function ArtifactBodyTooDeep:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_BODY_TOO_DEEP, "A statement or expression in the generic template is nested too deeply.")
+	End Function
+	Function ArtifactConstructorDelegationRequiresNewerFormat:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_CONSTRUCTOR_DELEGATION_REQUIRES_NEWER_FORMAT, "Calls to another constructor from New require template format 4 or later.")
+	End Function
+	Function ArtifactOptionalRecordMarkerInvalid:TLocalisedMessage()
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_OPTIONAL_RECORD_MARKER_INVALID, "The generic template has an invalid marker for whether an optional record is present.")
 	End Function
 End Type

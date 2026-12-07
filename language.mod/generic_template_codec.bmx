@@ -7,7 +7,11 @@ Import BRL.Base64
 Import BRL.StringBuilder
 Import Crypto.SHA256Digest
 
+Import BlitzMax.Locale
+
 Import "generic_template_model.bmx"
+Import "diagnostic.bmx"
+Import "language_messages.generated.bmx"
 
 Const GENERIC_TEMPLATE_ARTIFACT_MAGIC:String = "BMXGT"
 Const GENERIC_TEMPLATE_ARTIFACT_MAX_RECORDS:Int = 100000
@@ -17,7 +21,14 @@ Const GENERIC_TEMPLATE_PARAMETER_PASS_VAR:Int = 2
 
 Type TGenericTemplateArtifactDecodeResult
 	Field artifact:TGenericTemplateArtifact
+		' The rendered diagnostics remain available to callers of Decode.
 	Field diagnostics:String[] = New String[0]
+	Field structuredDiagnostics:TDiagnostic[] = New TDiagnostic[0]
+
+	Method SetDiagnostics(values:TDiagnostic[])
+		structuredDiagnostics = values
+		diagnostics = TGenericTemplateArtifactCodec.RenderDiagnostics(values)
+	End Method
 
 	Method Succeeded:Int()
 		Return artifact <> Null And diagnostics.length = 0
@@ -34,6 +45,13 @@ Type TGenericTemplateArtifactCodec
 	End Function
 
 	Function Encode:String(artifact:TGenericTemplateArtifact, diagnostics:String[] Var)
+		Local structured:TDiagnostic[]
+		Local result:String = Encode(artifact, structured)
+		diagnostics = RenderDiagnostics(structured)
+		Return result
+	End Function
+
+	Function Encode:String(artifact:TGenericTemplateArtifact, diagnostics:TDiagnostic[] Var)
 		Return EncodeCore(artifact, diagnostics, False)
 	End Function
 
@@ -41,24 +59,38 @@ Type TGenericTemplateArtifactCodec
 	' path and specialization keys can be finalized. Compute the canonical
 	' payload once, assign that revision, and return the matching encoding.
 	Function FinalizeAndEncode:String(artifact:TGenericTemplateArtifact, diagnostics:String[] Var)
+		Local structured:TDiagnostic[]
+		Local result:String = FinalizeAndEncode(artifact, structured)
+		diagnostics = RenderDiagnostics(structured)
+		Return result
+	End Function
+
+	Function FinalizeAndEncode:String(artifact:TGenericTemplateArtifact, diagnostics:TDiagnostic[] Var)
 		Return EncodeCore(artifact, diagnostics, True)
 	End Function
 
 	Function EncodeCore:String(artifact:TGenericTemplateArtifact, diagnostics:String[] Var, assignRevision:Int)
-		diagnostics = New String[0]
+		Local structured:TDiagnostic[]
+		Local result:String = EncodeCore(artifact, structured, assignRevision)
+		diagnostics = RenderDiagnostics(structured)
+		Return result
+	End Function
+
+	Function EncodeCore:String(artifact:TGenericTemplateArtifact, diagnostics:TDiagnostic[] Var, assignRevision:Int)
+		diagnostics = New TDiagnostic[0]
 		If Not artifact Or Not artifact.identity Then
-			diagnostics :+ ["BMXGT100 generic template artifact identity is required"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT100", TLanguageMessages.ArtifactIdentityMissing(), DIAGNOSTIC_ERROR, Null)]
 			Return ""
 		End If
 		If artifact.formatVersion <> GENERIC_TEMPLATE_FORMAT_VERSION Then
-			diagnostics :+ ["BMXGT101 unsupported generic template artifact version " + artifact.formatVersion]
+			diagnostics :+ [TDiagnostic.Create("BMXGT101", TLanguageMessages.ArtifactVersionUnsupported(artifact.formatVersion), DIAGNOSTIC_ERROR, Null)]
 			Return ""
 		End If
 		Local payload:String = CanonicalPayload(artifact, diagnostics)
 		If diagnostics.length Then Return ""
 		Local revision:String = Digest(payload)
 		If artifact.EffectiveContentRevision().length And artifact.EffectiveContentRevision().ToLower() <> revision Then
-			diagnostics :+ ["BMXGT102 artifact content revision does not match its canonical payload"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT102", TLanguageMessages.ArtifactRevisionDoesNotMatchContents(), DIAGNOSTIC_ERROR, Null)]
 			Return ""
 		End If
 		If assignRevision Then artifact.contentRevision = revision
@@ -75,16 +107,16 @@ Type TGenericTemplateArtifactCodec
 			If TGenericTemplateRecordReader.IsInteger(versionText) Then documentVersion = Int(versionText)
 		End If
 		If lines.length < 3 Or documentVersion < GENERIC_TEMPLATE_MIN_READ_VERSION Or documentVersion > GENERIC_TEMPLATE_FORMAT_VERSION Then
-			result.diagnostics :+ ["BMXGT103 missing or unsupported generic template artifact header"]
+			result.SetDiagnostics([TDiagnostic.Create("BMXGT103", TLanguageMessages.ArtifactHeaderInvalid(), DIAGNOSTIC_ERROR, Null)])
 			Return result
 		End If
 		If Not lines[1].StartsWith("revision ") Then
-			result.diagnostics :+ ["BMXGT104 generic template artifact revision header is missing"]
+			result.SetDiagnostics([TDiagnostic.Create("BMXGT104", TLanguageMessages.ArtifactRevisionMissing(), DIAGNOSTIC_ERROR, Null)])
 			Return result
 		End If
 		Local revision:String = lines[1][9..].ToLower()
 		If revision.length <> 64 Then
-			result.diagnostics :+ ["BMXGT104 generic template artifact revision is malformed"]
+			result.SetDiagnostics([TDiagnostic.Create("BMXGT104", TLanguageMessages.ArtifactRevisionInvalid(), DIAGNOSTIC_ERROR, Null)])
 			Return result
 		End If
 		Local payloadBuilder:TStringBuilder = New TStringBuilder(Max(4096, text.length))
@@ -94,35 +126,57 @@ Type TGenericTemplateArtifactCodec
 		Next
 		Local payload:String = payloadBuilder.ToString()
 		If Digest(payload) <> revision Then
-			result.diagnostics :+ ["BMXGT105 generic template artifact payload digest mismatch"]
+			result.SetDiagnostics([TDiagnostic.Create("BMXGT105", TLanguageMessages.ArtifactChecksumMismatch(), DIAGNOSTIC_ERROR, Null)])
 			Return result
 		End If
 		If expectedRevision.length And expectedRevision.ToLower() <> revision Then
-			result.diagnostics :+ ["BMXGT106 generic template artifact revision does not match the interface reference"]
+			result.SetDiagnostics([TDiagnostic.Create("BMXGT106", TLanguageMessages.ArtifactRevisionDoesNotMatchInterface(), DIAGNOSTIC_ERROR, Null)])
 			Return result
 		End If
 		Local reader:TGenericTemplateRecordReader = New TGenericTemplateRecordReader
 		reader.lines = lines[2..]
 		reader.documentVersion = documentVersion
 		result.artifact = reader.ReadArtifact()
-		result.diagnostics = reader.diagnostics
+		result.SetDiagnostics(reader.diagnostics)
 		If result.diagnostics.length Then result.artifact = Null; Return result
 		result.artifact.contentRevision = revision
 		Return result
 	End Function
 
 	Function ComputeContentRevision:String(artifact:TGenericTemplateArtifact, diagnostics:String[] Var)
-		diagnostics = New String[0]
+		Local structured:TDiagnostic[]
+		Local result:String = ComputeContentRevision(artifact, structured)
+		diagnostics = RenderDiagnostics(structured)
+		Return result
+	End Function
+
+	Function ComputeContentRevision:String(artifact:TGenericTemplateArtifact, diagnostics:TDiagnostic[] Var)
+		diagnostics = New TDiagnostic[0]
 		Local payload:String = CanonicalPayload(artifact, diagnostics)
 		If diagnostics.length Then Return ""
 		Return Digest(payload)
 	End Function
 
 	Function CanonicalPayload:String(artifact:TGenericTemplateArtifact, diagnostics:String[] Var)
+		Local structured:TDiagnostic[]
+		Local result:String = CanonicalPayload(artifact, structured)
+		diagnostics = RenderDiagnostics(structured)
+		Return result
+	End Function
+
+	Function CanonicalPayload:String(artifact:TGenericTemplateArtifact, diagnostics:TDiagnostic[] Var)
 		Local writer:TGenericTemplateRecordWriter = New TGenericTemplateRecordWriter
 		writer.WriteArtifact(artifact)
 		diagnostics = writer.diagnostics
 		Return writer.text.ToString()
+	End Function
+
+	Function RenderDiagnostics:String[](diagnostics:TDiagnostic[])
+		Local rendered:String[] = New String[diagnostics.length]
+		For Local index:Int = 0 Until diagnostics.length
+			rendered[index] = diagnostics[index].code + " " + diagnostics[index].message
+		Next
+		Return rendered
 	End Function
 
 	Function Digest:String(value:String)
@@ -133,13 +187,13 @@ End Type
 
 Type TGenericTemplateRecordWriter
 	Field text:TStringBuilder = New TStringBuilder(4096)
-	Field diagnostics:String[] = New String[0]
+	Field diagnostics:TDiagnostic[] = New TDiagnostic[0]
 	Field recordCount:Int
 	Field documentVersion:Int
 
 	Method Line(value:String)
 		If recordCount >= GENERIC_TEMPLATE_ARTIFACT_MAX_RECORDS Then
-			If Not diagnostics.length Then diagnostics :+ ["BMXGT107 generic template artifact exceeds the record limit"]
+			If Not diagnostics.length Then diagnostics :+ [TDiagnostic.Create("BMXGT107", TLanguageMessages.ArtifactRecordLimitExceeded(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If text.Length() Then text.Append("~n")
@@ -161,50 +215,50 @@ Type TGenericTemplateRecordWriter
 
 	Method WriteArtifact(artifact:TGenericTemplateArtifact)
 		If Not artifact Or Not artifact.identity Then
-			diagnostics :+ ["BMXGT100 generic template artifact identity is required"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT100", TLanguageMessages.ArtifactIdentityMissing(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		documentVersion = artifact.formatVersion
 		If documentVersion >= 13 Then
 			If artifact.identity.declarationKind = GENERIC_DECLARATION_ROUTINE And Not artifact.identity.signatureKey.length Then
-				diagnostics :+ ["BMXGT137 generic routine artifact requires an open signature identity"]
+				diagnostics :+ [TDiagnostic.Create("BMXGT137", TLanguageMessages.ArtifactFunctionSignatureMissing(), DIAGNOSTIC_ERROR, Null)]
 				Return
 			End If
 			If artifact.identity.declarationKind <> GENERIC_DECLARATION_ROUTINE And artifact.identity.signatureKey.length Then
-				diagnostics :+ ["BMXGT137 non-routine template carries an open signature identity"]
+				diagnostics :+ [TDiagnostic.Create("BMXGT137", TLanguageMessages.ArtifactUnexpectedFunctionSignature(), DIAGNOSTIC_ERROR, Null)]
 				Return
 			End If
 			If artifact.isMethod And artifact.identity.declarationKind <> GENERIC_DECLARATION_ROUTINE Then
-				diagnostics :+ ["BMXGT137 generic method flag requires a routine artifact"]
+				diagnostics :+ [TDiagnostic.Create("BMXGT137", TLanguageMessages.ArtifactUnexpectedMethodMarker(), DIAGNOSTIC_ERROR, Null)]
 				Return
 			End If
 		End If
 		If documentVersion < 14 And artifact.containingFields.length Then
-			diagnostics :+ ["BMXGT138 containing-owner field layout requires generic template artifact format 14"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT138", TLanguageMessages.ArtifactOwnerFieldsRequireNewerFormat(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If documentVersion < 15 And MembersCarryLinkage(artifact.containingFields + artifact.members) Then
-			diagnostics :+ ["BMXGT139 member language-linkage identity requires generic template artifact format 15"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT139", TLanguageMessages.ArtifactMemberLinkageRequiresNewerFormat(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If documentVersion < 18 And MembersCarryOptionalDefaults(artifact.containingFields + artifact.members) Then
-			diagnostics :+ ["BMXGT140 optional value-parameter defaults require generic template artifact format 18"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT140", TLanguageMessages.ArtifactDefaultArgumentsRequireNewerFormat(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If documentVersion < 23 And MembersCarryStaticStorage(artifact.containingFields + artifact.members) Then
-			diagnostics :+ ["BMXGT143 specialization-owned static storage requires generic template artifact format 23"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT143", TLanguageMessages.ArtifactStaticStorageRequiresNewerFormat(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If documentVersion < 24 And MembersCarryInterfaceMethodKinds(artifact.containingFields + artifact.members) Then
-			diagnostics :+ ["BMXGT144 Interface method implementation kinds require generic template artifact format 24"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT144", TLanguageMessages.ArtifactInterfaceMethodKindsRequireNewerFormat(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If documentVersion < 26 And (artifact.visibility Or artifact.isAbstract Or artifact.metadata.length Or MembersCarryMetadata(artifact.containingFields + artifact.members)) Then
-			diagnostics :+ ["BMXGT145 generic reflection metadata requires generic template artifact format 26"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT145", TLanguageMessages.ArtifactReflectionMetadataRequiresNewerFormat(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If documentVersion < 30 And MembersCarryTypeFunctions(artifact.containingFields + artifact.members) Then
-			diagnostics :+ ["BMXGT146 generic Type Function identity requires generic template artifact format 30"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT146", TLanguageMessages.ArtifactTypeFunctionsRequireNewerFormat(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		Line("artifact")
@@ -254,33 +308,33 @@ Type TGenericTemplateRecordWriter
 		Line(label + " " + members.length)
 		For Local member:TGenericTemplateMember = EachIn members
 			If Not member Or (member.kind <> TEMPLATE_MEMBER_FIELD And member.kind <> TEMPLATE_MEMBER_METHOD) Then
-				diagnostics :+ ["BMXGT121 unknown or missing generic template member kind"]
+				diagnostics :+ [TDiagnostic.Create("BMXGT121", TLanguageMessages.ArtifactMemberKindMissingOrUnknown(), DIAGNOSTIC_ERROR, Null)]
 				Continue
 			End If
 			If member.isStatic <> 0 And member.isStatic <> 1 Then
-				diagnostics :+ ["BMXGT143 invalid static template-member flag"]
+				diagnostics :+ [TDiagnostic.Create("BMXGT143", TLanguageMessages.ArtifactStaticMarkerInvalid(), DIAGNOSTIC_ERROR, Null)]
 				Continue
 			End If
 			If member.isStatic And member.kind <> TEMPLATE_MEMBER_FIELD And member.kind <> TEMPLATE_MEMBER_METHOD Then
-				diagnostics :+ ["BMXGT143 only field- or routine-shaped template members may be static"]
+				diagnostics :+ [TDiagnostic.Create("BMXGT143", TLanguageMessages.ArtifactStaticMemberKindInvalid(), DIAGNOSTIC_ERROR, Null)]
 				Continue
 			End If
 			If member.isTypeFunction <> 0 And member.isTypeFunction <> 1 Then
-				diagnostics :+ ["BMXGT146 invalid Type Function template-member flag"]
+				diagnostics :+ [TDiagnostic.Create("BMXGT146", TLanguageMessages.ArtifactTypeFunctionMarkerInvalid(), DIAGNOSTIC_ERROR, Null)]
 				Continue
 			End If
 			If member.isTypeFunction And member.kind <> TEMPLATE_MEMBER_METHOD Then
-				diagnostics :+ ["BMXGT146 only method-shaped template members may be Type Functions"]
+				diagnostics :+ [TDiagnostic.Create("BMXGT146", TLanguageMessages.ArtifactTypeFunctionMemberKindInvalid(), DIAGNOSTIC_ERROR, Null)]
 				Continue
 			End If
 			Line("member")
 			IntValue(member.kind)
 			If member.interfaceMethodKind < TEMPLATE_INTERFACE_METHOD_NONE Or member.interfaceMethodKind > TEMPLATE_INTERFACE_METHOD_REABSTRACT Then
-				diagnostics :+ ["BMXGT144 invalid Interface method implementation kind"]
+				diagnostics :+ [TDiagnostic.Create("BMXGT144", TLanguageMessages.ArtifactInterfaceMethodKindInvalid(), DIAGNOSTIC_ERROR, Null)]
 				Continue
 			End If
 			If member.interfaceMethodKind And member.kind <> TEMPLATE_MEMBER_METHOD Then
-				diagnostics :+ ["BMXGT144 only method-shaped template members may carry an Interface implementation kind"]
+				diagnostics :+ [TDiagnostic.Create("BMXGT144", TLanguageMessages.ArtifactUnexpectedInterfaceMethodKind(), DIAGNOSTIC_ERROR, Null)]
 				Continue
 			End If
 			StringValue(member.identity)
@@ -302,8 +356,8 @@ Type TGenericTemplateRecordWriter
 				If documentVersion >= 18 Then
 					IntValue(parameter.optional)
 					WriteOptionalNode(parameter.defaultValue, 0)
-					If parameter.optional And Not parameter.defaultValue Then diagnostics :+ ["BMXGT140 optional value parameter '" + parameter.name + "' requires a retained default expression"]
-					If Not parameter.optional And parameter.defaultValue Then diagnostics :+ ["BMXGT140 non-optional value parameter '" + parameter.name + "' carries a default expression"]
+					If parameter.optional And Not parameter.defaultValue Then diagnostics :+ [TDiagnostic.Create("BMXGT140", TLanguageMessages.ArtifactOptionalDefaultMissing(parameter.name), DIAGNOSTIC_ERROR, Null)]
+					If Not parameter.optional And parameter.defaultValue Then diagnostics :+ [TDiagnostic.Create("BMXGT140", TLanguageMessages.ArtifactRequiredParameterHasDefault(parameter.name), DIAGNOSTIC_ERROR, Null)]
 				End If
 				WriteSource(parameter.source)
 			Next
@@ -315,7 +369,7 @@ Type TGenericTemplateRecordWriter
 	Method WriteMetadata(label:String, entries:TGenericTemplateMetadataEntry[])
 		Line(label + " " + entries.length)
 		For Local entry:TGenericTemplateMetadataEntry = EachIn entries
-			If Not entry Or Not entry.key.length Then diagnostics :+ ["BMXGT145 invalid generic reflection metadata entry"]; Continue
+			If Not entry Or Not entry.key.length Then diagnostics :+ [TDiagnostic.Create("BMXGT145", TLanguageMessages.ArtifactReflectionMetadataInvalid(), DIAGNOSTIC_ERROR, Null)]; Continue
 			Line("metadata")
 			StringValue(entry.key)
 			StringValue(entry.value)
@@ -369,9 +423,9 @@ Type TGenericTemplateRecordWriter
 	End Function
 
 	Method WriteParameter(parameter:TGenericTemplateParameter)
-		If parameter.capability <> 0 And parameter.capability <> 1 And parameter.capability <> 2 And parameter.capability <> 4 Then diagnostics :+ ["BMXGT146 invalid generic capability"]
-		If documentVersion < 33 And parameter.capability Then diagnostics :+ ["BMXGT146 generic capabilities require artifact version 33"]
-		If documentVersion < 34 And parameter.capability = 4 Then diagnostics :+ ["BMXGT146 Floating capability requires artifact version 34"]
+		If parameter.capability <> 0 And parameter.capability <> 1 And parameter.capability <> 2 And parameter.capability <> 4 Then diagnostics :+ [TDiagnostic.Create("BMXGT146", TLanguageMessages.ArtifactConstraintInvalid(), DIAGNOSTIC_ERROR, Null)]
+		If documentVersion < 33 And parameter.capability Then diagnostics :+ [TDiagnostic.Create("BMXGT146", TLanguageMessages.ArtifactConstraintsRequireNewerFormat(), DIAGNOSTIC_ERROR, Null)]
+		If documentVersion < 34 And parameter.capability = 4 Then diagnostics :+ [TDiagnostic.Create("BMXGT146", TLanguageMessages.ArtifactFloatingConstraintRequiresNewerFormat(), DIAGNOSTIC_ERROR, Null)]
 		Line("parameter")
 		StringValue(parameter.name)
 		IntValue(parameter.ordinal)
@@ -387,20 +441,20 @@ Type TGenericTemplateRecordWriter
 	End Method
 
 	Method WriteInheritance(value:TGenericTemplateInheritanceReference, depth:Int)
-		If Not value Or Not value.semanticType Then diagnostics :+ ["BMXGT126 invalid generic template inheritance reference"]; Return
-		If depth > GENERIC_TEMPLATE_ARTIFACT_MAX_DEPTH Then diagnostics :+ ["BMXGT110 excessively nested Interface inheritance record"]; Return
+		If Not value Or Not value.semanticType Then diagnostics :+ [TDiagnostic.Create("BMXGT126", TLanguageMessages.ArtifactInheritanceReferenceInvalid(), DIAGNOSTIC_ERROR, Null)]; Return
+		If depth > GENERIC_TEMPLATE_ARTIFACT_MAX_DEPTH Then diagnostics :+ [TDiagnostic.Create("BMXGT110", TLanguageMessages.ArtifactInterfaceInheritanceTooDeep(), DIAGNOSTIC_ERROR, Null)]; Return
 		Line("inheritance")
 		WriteType(value.semanticType, depth)
 		WriteSource(value.source)
 		If documentVersion >= 35 Then
-			If value.runtimeInterfaceLayoutPublished <> 0 And value.runtimeInterfaceLayoutPublished <> 1 Then diagnostics :+ ["BMXGT148 invalid ordinary Interface layout marker"]; Return
-			If value.runtimeInterfaceLayoutPublished And (value.semanticType.runtimeKind <> TEMPLATE_RUNTIME_INTERFACE Or Not value.semanticType.runtimeAbiName.length) Then diagnostics :+ ["BMXGT148 ordinary Interface layout requires a runtime Interface identity"]; Return
-			If Not value.runtimeInterfaceLayoutPublished And (value.runtimeInterfaceSlots.length Or value.runtimeInterfaceParents.length) Then diagnostics :+ ["BMXGT148 ordinary Interface slot records require a published layout marker"]; Return
+			If value.runtimeInterfaceLayoutPublished <> 0 And value.runtimeInterfaceLayoutPublished <> 1 Then diagnostics :+ [TDiagnostic.Create("BMXGT148", TLanguageMessages.ArtifactInterfaceLayoutMarkerInvalid(), DIAGNOSTIC_ERROR, Null)]; Return
+			If value.runtimeInterfaceLayoutPublished And (value.semanticType.runtimeKind <> TEMPLATE_RUNTIME_INTERFACE Or Not value.semanticType.runtimeAbiName.length) Then diagnostics :+ [TDiagnostic.Create("BMXGT148", TLanguageMessages.ArtifactInterfaceLayoutTypeMissing(), DIAGNOSTIC_ERROR, Null)]; Return
+			If Not value.runtimeInterfaceLayoutPublished And (value.runtimeInterfaceSlots.length Or value.runtimeInterfaceParents.length) Then diagnostics :+ [TDiagnostic.Create("BMXGT148", TLanguageMessages.ArtifactInterfaceLayoutMarkerMissing(), DIAGNOSTIC_ERROR, Null)]; Return
 			For Local slotIndex:Int = 0 Until value.runtimeInterfaceSlots.length
 				Local slot:TGenericTemplateMember = value.runtimeInterfaceSlots[slotIndex]
-				If Not slot Or slot.kind <> TEMPLATE_MEMBER_METHOD Or Not slot.name.length Or Not slot.semanticType Or slot.isStatic Or slot.body Or slot.identity <> "runtime-slot:" + slotIndex Then diagnostics :+ ["BMXGT148 invalid ordinary Interface slot signature"]; Return
+				If Not slot Or slot.kind <> TEMPLATE_MEMBER_METHOD Or Not slot.name.length Or Not slot.semanticType Or slot.isStatic Or slot.body Or slot.identity <> "runtime-slot:" + slotIndex Then diagnostics :+ [TDiagnostic.Create("BMXGT148", TLanguageMessages.ArtifactInterfaceMethodSignatureInvalid(), DIAGNOSTIC_ERROR, Null)]; Return
 				For Local parameter:TGenericTemplateValueParameter = EachIn slot.parameters
-					If Not parameter Or Not parameter.semanticType Or parameter.optional Or (parameter.passingMode <> GENERIC_TEMPLATE_PARAMETER_PASS_VALUE And parameter.passingMode <> GENERIC_TEMPLATE_PARAMETER_PASS_VAR) Then diagnostics :+ ["BMXGT148 invalid ordinary Interface slot parameter ABI"]; Return
+					If Not parameter Or Not parameter.semanticType Or parameter.optional Or (parameter.passingMode <> GENERIC_TEMPLATE_PARAMETER_PASS_VALUE And parameter.passingMode <> GENERIC_TEMPLATE_PARAMETER_PASS_VAR) Then diagnostics :+ [TDiagnostic.Create("BMXGT148", TLanguageMessages.ArtifactInterfaceMethodParameterInvalid(), DIAGNOSTIC_ERROR, Null)]; Return
 				Next
 			Next
 			IntValue(value.runtimeInterfaceLayoutPublished)
@@ -410,7 +464,7 @@ Type TGenericTemplateRecordWriter
 				WriteInheritance(parent, depth + 1)
 			Next
 		Else If value.runtimeInterfaceLayoutPublished Or value.runtimeInterfaceSlots.length Or value.runtimeInterfaceParents.length Then
-			diagnostics :+ ["BMXGT148 ordinary Interface slots require artifact format 35"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT148", TLanguageMessages.ArtifactInterfaceLayoutRequiresNewerFormat(), DIAGNOSTIC_ERROR, Null)]
 		End If
 	End Method
 
@@ -420,95 +474,95 @@ Type TGenericTemplateRecordWriter
 
 	Method WriteType(value:TTemplateTypeReference, depth:Int)
 		If depth > GENERIC_TEMPLATE_ARTIFACT_MAX_DEPTH Or Not value Then
-			diagnostics :+ ["BMXGT108 invalid or excessively nested template type reference"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT108", TLanguageMessages.ArtifactTypeReferenceInvalidOrTooDeep(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.kind < TEMPLATE_TYPE_BUILTIN Or value.kind > TEMPLATE_TYPE_CLOSURE Then
-			diagnostics :+ ["BMXGT122 unknown generic template type kind " + value.kind]
+			diagnostics :+ [TDiagnostic.Create("BMXGT122", TLanguageMessages.ArtifactTypeKindUnknown(value.kind), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.kind = TEMPLATE_TYPE_CALLABLE And documentVersion < 21 Then
-			diagnostics :+ ["BMXGT141 callable template types require generic template artifact format 21"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT141", TLanguageMessages.ArtifactFunctionTypesRequireNewerFormat(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.kind = TEMPLATE_TYPE_CLOSURE And documentVersion < 27 Then
-			diagnostics :+ ["BMXGT142 Closure template types require generic template artifact format 27"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT142", TLanguageMessages.ArtifactClosureTypesRequireNewerFormat(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.kind = TEMPLATE_TYPE_CLOSURE And value.callableParameterNames.length <> value.arguments.length Then
-			diagnostics :+ ["BMXGT142 Closure template type parameter names do not match its parameter types"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT142", TLanguageMessages.ArtifactClosureNamesCountMismatch(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.kind <> TEMPLATE_TYPE_CLOSURE And value.callableParameterNames.length Then
-			diagnostics :+ ["BMXGT142 non-Closure template type carries Closure parameter names"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT142", TLanguageMessages.ArtifactUnexpectedClosureParameterNames(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.kind = TEMPLATE_TYPE_CALLABLE Or value.kind = TEMPLATE_TYPE_CLOSURE Then
 			If Not value.elementType Then
-				diagnostics :+ ["BMXGT141 callable template type requires a return type"]
+				diagnostics :+ [TDiagnostic.Create("BMXGT141", TLanguageMessages.ArtifactReturnTypeMissing(), DIAGNOSTIC_ERROR, Null)]
 				Return
 			End If
 			If value.callableParameterModes.length <> value.arguments.length Then
-				diagnostics :+ ["BMXGT141 callable template type parameter modes do not match its parameter types"]
+				diagnostics :+ [TDiagnostic.Create("BMXGT141", TLanguageMessages.ArtifactParameterModesCountMismatch(), DIAGNOSTIC_ERROR, Null)]
 				Return
 			End If
 			For Local mode:Int = EachIn value.callableParameterModes
 				If mode <> GENERIC_TEMPLATE_PARAMETER_PASS_VALUE And mode <> GENERIC_TEMPLATE_PARAMETER_PASS_VAR Then
-					diagnostics :+ ["BMXGT141 callable template type has an unknown parameter mode"]
+					diagnostics :+ [TDiagnostic.Create("BMXGT141", TLanguageMessages.ArtifactParameterModeInvalid(), DIAGNOSTIC_ERROR, Null)]
 					Return
 				End If
 			Next
 		Else If value.callableParameterModes.length Or value.callableParameterNames.length Then
-			diagnostics :+ ["BMXGT141 non-callable template type carries callable parameter modes"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT141", TLanguageMessages.ArtifactUnexpectedParameterModes(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.kind = TEMPLATE_TYPE_STATIC_ARRAY And documentVersion < 6 Then
-			diagnostics :+ ["BMXGT129 StaticArray template type requires generic template artifact format 6"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT129", TLanguageMessages.ArtifactStaticArrayRequiresNewerFormat(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.kind = TEMPLATE_TYPE_STATIC_ARRAY And value.staticArrayLength <= 0 Then
-			diagnostics :+ ["BMXGT129 StaticArray template type requires a positive fixed extent"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT129", TLanguageMessages.ArtifactStaticArrayLengthInvalid(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.kind <> TEMPLATE_TYPE_STATIC_ARRAY And value.staticArrayLength <> 0 Then
-			diagnostics :+ ["BMXGT129 non-StaticArray template type carries a fixed extent"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT129", TLanguageMessages.ArtifactUnexpectedStaticArrayLength(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.runtimeKind < TEMPLATE_RUNTIME_NONE Or value.runtimeKind > TEMPLATE_RUNTIME_ENUM Then
-			diagnostics :+ ["BMXGT130 unknown ordinary runtime type identity kind " + value.runtimeKind]
+			diagnostics :+ [TDiagnostic.Create("BMXGT130", TLanguageMessages.ArtifactRuntimeTypeKindUnknown(value.runtimeKind), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.runtimeKind <> TEMPLATE_RUNTIME_NONE And value.kind <> TEMPLATE_TYPE_NAMED Then
-			diagnostics :+ ["BMXGT130 ordinary runtime identity requires a named template type"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT130", TLanguageMessages.ArtifactRuntimeTypeNameMissing(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.runtimeKind <> TEMPLATE_RUNTIME_NONE And Not value.runtimeAbiName.length And (documentVersion < 28 Or Not value.arguments.length) Then
-			diagnostics :+ ["BMXGT130 ordinary runtime identity requires a stable language-linkage name; only constructed generic runtime categories may defer their specialization ABI"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT130", TLanguageMessages.ArtifactCompiledTypeNameMissing(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.runtimeKind = TEMPLATE_RUNTIME_NONE And value.runtimeAbiName.length Then
-			diagnostics :+ ["BMXGT130 ordinary runtime linkage name requires a runtime identity kind"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT130", TLanguageMessages.ArtifactCompiledTypeKindMissing(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.runtimeKind <> TEMPLATE_RUNTIME_NONE And documentVersion < 7 Then
-			diagnostics :+ ["BMXGT130 ordinary runtime type identity requires generic template artifact format 7"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT130", TLanguageMessages.ArtifactRuntimeTypesRequireNewerFormat(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.runtimeKind = TEMPLATE_RUNTIME_STRUCT And documentVersion < 14 Then
-			diagnostics :+ ["BMXGT138 ordinary Struct runtime identity requires generic template artifact format 14"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT138", TLanguageMessages.ArtifactStructLayoutRequiresNewerFormat(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If documentVersion >= 18 Then
 			If value.runtimeKind = TEMPLATE_RUNTIME_ENUM And Not TGenericTemplateArtifactCodec.IsEnumValueType(value.runtimeValueType) Then
-				diagnostics :+ ["BMXGT140 ordinary Enum runtime identity requires a supported integral value type"]
+				diagnostics :+ [TDiagnostic.Create("BMXGT140", TLanguageMessages.ArtifactEnumValueTypeInvalid(), DIAGNOSTIC_ERROR, Null)]
 				Return
 			End If
 			If value.runtimeKind <> TEMPLATE_RUNTIME_ENUM And value.runtimeValueType.length Then
-				diagnostics :+ ["BMXGT140 non-Enum runtime identity carries an Enum value type"]
+				diagnostics :+ [TDiagnostic.Create("BMXGT140", TLanguageMessages.ArtifactUnexpectedEnumValueType(), DIAGNOSTIC_ERROR, Null)]
 				Return
 			End If
 		Else If value.runtimeKind = TEMPLATE_RUNTIME_ENUM Or value.runtimeValueType.length Then
-			diagnostics :+ ["BMXGT140 ordinary Enum runtime identity requires generic template artifact format 18"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT140", TLanguageMessages.ArtifactEnumsRequireNewerFormat(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		Line("type")
@@ -544,7 +598,7 @@ Type TGenericTemplateRecordWriter
 	End Method
 
 	Method WriteSymbol(value:TTemplateSymbolReference)
-		If Not value Then diagnostics :+ ["BMXGT109 null symbolic dependency reference"]; Return
+		If Not value Then diagnostics :+ [TDiagnostic.Create("BMXGT109", TLanguageMessages.ArtifactDependencyMissing(), DIAGNOSTIC_ERROR, Null)]; Return
 		Line("symbol")
 		StringValue(value.moduleName)
 		StringValue(value.qualifiedName)
@@ -571,80 +625,80 @@ Type TGenericTemplateRecordWriter
 
 	Method WriteNode(value:TGenericTemplateNode, depth:Int)
 		If depth > GENERIC_TEMPLATE_ARTIFACT_MAX_DEPTH Or Not value Then
-			diagnostics :+ ["BMXGT110 invalid or excessively nested template body node"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT110", TLanguageMessages.ArtifactBodyInvalidOrTooDeep(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.kind < TEMPLATE_NODE_BLOCK Or value.kind > TEMPLATE_NODE_YIELD Then
-			diagnostics :+ ["BMXGT124 unknown generic template body node kind " + value.kind]
+			diagnostics :+ [TDiagnostic.Create("BMXGT124", TLanguageMessages.ArtifactBodyKindUnknown(value.kind), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.kind = TEMPLATE_NODE_LOOP_CONTROL And documentVersion < 5 Then
-			diagnostics :+ ["BMXGT124 loop control requires generic template artifact format 5"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT124", TLanguageMessages.ArtifactLoopControlRequiresNewerFormat(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.kind = TEMPLATE_NODE_SELF And documentVersion < 9 Then
-			diagnostics :+ ["BMXGT132 Self/Super receiver identity requires generic template artifact format 9"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT132", TLanguageMessages.ArtifactReceiverRequiresNewerFormat(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If (value.kind = TEMPLATE_NODE_ARRAY_LENGTH Or value.kind = TEMPLATE_NODE_ARRAY_ELEMENT) And documentVersion < 10 Then
-			diagnostics :+ ["BMXGT133 managed array operations require generic template artifact format 10"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT133", TLanguageMessages.ArtifactArrayOperationsRequireNewerFormat(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.kind = TEMPLATE_NODE_ARRAY_SLICE And documentVersion < 11 Then
-			diagnostics :+ ["BMXGT134 managed array slicing requires generic template artifact format 11"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT134", TLanguageMessages.ArtifactArraySlicingRequiresNewerFormat(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.kind = TEMPLATE_NODE_EXPRESSION_STATEMENT And documentVersion < 12 Then
-			diagnostics :+ ["BMXGT135 expression statements require generic template artifact format 12"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT135", TLanguageMessages.ArtifactExpressionStatementsRequireNewerFormat(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.kind = TEMPLATE_NODE_ASSERT And documentVersion < 16 Then
-			diagnostics :+ ["BMXGT137 Assert statements require generic template artifact format 16"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT137", TLanguageMessages.ArtifactAssertRequiresNewerFormat(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If (value.kind = TEMPLATE_NODE_SELECT Or value.kind = TEMPLATE_NODE_ARRAY_LITERAL Or value.kind = TEMPLATE_NODE_TRY Or value.kind = TEMPLATE_NODE_USING) And documentVersion < 20 Then
-			diagnostics :+ ["BMXGT139 Select, managed Array literal, Try, and Using nodes require generic template artifact format 20"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT139", TLanguageMessages.ArtifactStatementsRequireNewerFormat(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.kind = TEMPLATE_NODE_DATA And documentVersion < 21 Then
-			diagnostics :+ ["BMXGT141 Data nodes require generic template artifact format 21"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT141", TLanguageMessages.ArtifactDataStatementsRequireNewerFormat(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.kind = TEMPLATE_NODE_FUNCTION_LITERAL And documentVersion < 27 Then
-			diagnostics :+ ["BMXGT142 Function literals require generic template artifact format 27"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT142", TLanguageMessages.ArtifactFunctionLiteralsRequireNewerFormat(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.identity = "closure-capture-bound-receiver" And (documentVersion < 35 Or value.kind <> TEMPLATE_NODE_DECLARATION Or Not value.semanticType Or Not value.valueText.length Or value.children.length <> 1) Then
-			diagnostics :+ ["BMXGT147 computed Method receiver capture requires a typed initializer in artifact format 35"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT147", TLanguageMessages.ArtifactMethodReceiverCaptureInvalid(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.identity = "ordinary-field-getter" And (documentVersion < 35 Or value.kind <> TEMPLATE_NODE_MEMBER Or Not value.semanticType Or Not value.referencedSymbol Or Not value.referencedSymbol.overloadKey.length Or value.children.length <> 1) Then
-			diagnostics :+ ["BMXGT147 ordinary field accessor requires a typed member record in artifact format 35"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT147", TLanguageMessages.ArtifactFieldAccessorInvalid(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.kind = TEMPLATE_NODE_RELEASE And documentVersion < 29 Then
-			diagnostics :+ ["BMXGT143 Release statements require generic template artifact format 29"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT143", TLanguageMessages.ArtifactReleaseRequiresNewerFormat(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.kind = TEMPLATE_NODE_YIELD And documentVersion < 31 Then
-			diagnostics :+ ["BMXGT144 Yield statements require generic template artifact format 31"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT144", TLanguageMessages.ArtifactYieldRequiresNewerFormat(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.kind = TEMPLATE_NODE_TRY And value.valueText <> "finally" And documentVersion < 21 Then
-			diagnostics :+ ["BMXGT141 Try/Catch routing requires generic template artifact format 21"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT141", TLanguageMessages.ArtifactCatchRoutingRequiresNewerFormat(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		Local localRoutineRecord:Int = value.kind = TEMPLATE_NODE_BLOCK And (value.valueText = "local-routine-signature" Or value.valueText = "local-routine-reference")
 		If localRoutineRecord And documentVersion < 17 Then
-			diagnostics :+ ["BMXGT138 local routine records require generic template artifact format 17"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT138", TLanguageMessages.ArtifactLocalRoutinesRequireNewerFormat(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If localRoutineRecord And Not value.identity.length Then
-			diagnostics :+ ["BMXGT138 local routine records require a stable semantic identity"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT138", TLanguageMessages.ArtifactLocalRoutineIdentityMissing(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.kind = TEMPLATE_NODE_BLOCK And value.valueText = "local-routine-signature" And (Not value.children.length Or value.children[value.children.length - 1].kind <> TEMPLATE_NODE_BLOCK) Then
-			diagnostics :+ ["BMXGT138 local routine signatures require a semantic body block"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT138", TLanguageMessages.ArtifactLocalRoutineBodyMissing(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If localRoutineRecord And documentVersion >= 19 Then
@@ -653,68 +707,68 @@ Type TGenericTemplateRecordWriter
 			For Local index:Int = 0 Until parameterCount
 				Local mode:Int = Int(value.children[index].identity)
 				If mode <> GENERIC_TEMPLATE_PARAMETER_PASS_VALUE And mode <> GENERIC_TEMPLATE_PARAMETER_PASS_VAR Then
-					diagnostics :+ ["BMXGT141 local routine parameter modes require generic template artifact format 19"]
+					diagnostics :+ [TDiagnostic.Create("BMXGT141", TLanguageMessages.ArtifactLocalParameterModeInvalid(), DIAGNOSTIC_ERROR, Null)]
 					Return
 				End If
 			Next
 		End If
 		If value.kind = TEMPLATE_NODE_ARRAY_LENGTH And value.children.length <> 1 Then
-			diagnostics :+ ["BMXGT133 managed array length requires one receiver child"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT133", TLanguageMessages.ArtifactArrayLengthTargetInvalid(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.kind = TEMPLATE_NODE_ARRAY_ELEMENT Then
 			If documentVersion < 22 And value.children.length <> 2 Then
-				diagnostics :+ ["BMXGT133 managed array element access requires receiver and index children"]
+				diagnostics :+ [TDiagnostic.Create("BMXGT133", TLanguageMessages.ArtifactArrayIndexInvalid(), DIAGNOSTIC_ERROR, Null)]
 				Return
 			End If
 			If documentVersion >= 22 And value.children.length < 2 Then
-				diagnostics :+ ["BMXGT142 managed or StaticArray element access requires a receiver and at least one index"]
+				diagnostics :+ [TDiagnostic.Create("BMXGT142", TLanguageMessages.ArtifactArrayIndexesInvalid(), DIAGNOSTIC_ERROR, Null)]
 				Return
 			End If
 		End If
 		If value.kind = TEMPLATE_NODE_ARRAY_SLICE And value.children.length <> 3 Then
-			diagnostics :+ ["BMXGT134 managed array slicing requires receiver, lower-bound, and upper-bound children"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT134", TLanguageMessages.ArtifactArraySliceInvalid(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.kind = TEMPLATE_NODE_EXPRESSION_STATEMENT And value.children.length <> 1 Then
-			diagnostics :+ ["BMXGT135 expression statement requires one expression child"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT135", TLanguageMessages.ArtifactExpressionStatementInvalid(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.kind = TEMPLATE_NODE_THROW And value.children.length <> 1 Then
-			diagnostics :+ ["BMXGT136 Throw statement requires one expression child"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT136", TLanguageMessages.ArtifactThrowExpressionInvalid(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.kind = TEMPLATE_NODE_ASSERT And (value.children.length < 1 Or value.children.length > 2) Then
-			diagnostics :+ ["BMXGT137 Assert statement requires a condition and optional message"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT137", TLanguageMessages.ArtifactAssertInvalid(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.kind = TEMPLATE_NODE_RELEASE And value.children.length <> 1 Then
-			diagnostics :+ ["BMXGT143 Release statement requires one addressable integer expression"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT143", TLanguageMessages.ArtifactReleaseInvalid(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.kind = TEMPLATE_NODE_YIELD And ((documentVersion < 32 And value.children.length <> 1) Or (documentVersion >= 32 And (value.children.length < 1 Or value.children.length > 2))) Then
-			diagnostics :+ ["BMXGT144 Yield statement requires one expression and an optional cleanup-edge record"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT144", TLanguageMessages.ArtifactYieldInvalid(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.kind = TEMPLATE_NODE_YIELD And value.children.length = 2 And (value.children[1].kind <> TEMPLATE_NODE_BLOCK Or value.children[1].valueText <> "cleanup-edges") Then
-			diagnostics :+ ["BMXGT144 Yield cleanup metadata requires a cleanup-edge block"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT144", TLanguageMessages.ArtifactYieldCleanupInvalid(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.kind = TEMPLATE_NODE_SELECT And Not value.children.length Then
-			diagnostics :+ ["BMXGT139 Select statement requires a selector child"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT139", TLanguageMessages.ArtifactSelectExpressionMissing(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.kind = TEMPLATE_NODE_ARRAY_LITERAL And (Not value.semanticType Or value.semanticType.kind <> TEMPLATE_TYPE_ARRAY) Then
-			diagnostics :+ ["BMXGT139 managed Array literal requires its bound Array type"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT139", TLanguageMessages.ArtifactArrayLiteralTypeMissing(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.kind = TEMPLATE_NODE_TRY Then
 			If value.valueText <> "finally" And value.valueText <> "catch" And value.valueText <> "catch-finally" Then
-				diagnostics :+ ["BMXGT139 Try node has an invalid routing identity"]
+				diagnostics :+ [TDiagnostic.Create("BMXGT139", TLanguageMessages.ArtifactTryHandlerKindInvalid(), DIAGNOSTIC_ERROR, Null)]
 				Return
 			End If
 			If value.children.length < 2 Or value.children[0].kind <> TEMPLATE_NODE_BLOCK Then
-				diagnostics :+ ["BMXGT139 Try node requires a protected body and routing records"]
+				diagnostics :+ [TDiagnostic.Create("BMXGT139", TLanguageMessages.ArtifactTryBodyOrHandlersMissing(), DIAGNOSTIC_ERROR, Null)]
 				Return
 			End If
 			Local catchCount:Int
@@ -730,67 +784,67 @@ Type TGenericTemplateRecordWriter
 					' read-only shape in current artifacts.
 					finallyCount :+ 1
 				Else
-					diagnostics :+ ["BMXGT139 Try node contains an invalid Catch or Finally record"]
+					diagnostics :+ [TDiagnostic.Create("BMXGT139", TLanguageMessages.ArtifactTryHandlerInvalid(), DIAGNOSTIC_ERROR, Null)]
 					Return
 				End If
 			Next
 			If (value.valueText = "catch" And (Not catchCount Or finallyCount)) Or (value.valueText = "finally" And (catchCount Or finallyCount <> 1)) Or (value.valueText = "catch-finally" And (Not catchCount Or finallyCount <> 1)) Then
-				diagnostics :+ ["BMXGT139 Try routing identity does not match its Catch and Finally records"]
+				diagnostics :+ [TDiagnostic.Create("BMXGT139", TLanguageMessages.ArtifactTryHandlersDoNotMatch(), DIAGNOSTIC_ERROR, Null)]
 				Return
 			End If
 		End If
 		If value.kind = TEMPLATE_NODE_DATA Then
 			If value.identity <> "define" And value.identity <> "read" And value.identity <> "restore" Then
-				diagnostics :+ ["BMXGT141 Data node has an invalid operation identity"]
+				diagnostics :+ [TDiagnostic.Create("BMXGT141", TLanguageMessages.ArtifactDataOperationInvalid(), DIAGNOSTIC_ERROR, Null)]
 				Return
 			End If
 			If (value.identity = "define" Or value.identity = "restore") And Not value.valueText.length Then
-				diagnostics :+ ["BMXGT141 Data definition or restore requires a stable definition identity"]
+				diagnostics :+ [TDiagnostic.Create("BMXGT141", TLanguageMessages.ArtifactDataDefinitionMissing(), DIAGNOSTIC_ERROR, Null)]
 				Return
 			End If
 			If value.identity = "restore" And value.children.length Then
-				diagnostics :+ ["BMXGT141 RestoreData cannot carry value children"]
+				diagnostics :+ [TDiagnostic.Create("BMXGT141", TLanguageMessages.ArtifactRestoreDataHasValues(), DIAGNOSTIC_ERROR, Null)]
 				Return
 			End If
 			If value.identity = "read" Then
 				For Local target:TGenericTemplateNode = EachIn value.children
 					If Not target Or target.kind <> TEMPLATE_NODE_BLOCK Or target.children.length <> 1 Then
-						diagnostics :+ ["BMXGT141 ReadData target has an invalid conversion/address record"]
+						diagnostics :+ [TDiagnostic.Create("BMXGT141", TLanguageMessages.ArtifactReadDataTargetInvalid(), DIAGNOSTIC_ERROR, Null)]
 						Return
 					End If
 				Next
 			End If
 		End If
 		If value.kind = TEMPLATE_NODE_USING And (value.children.length < 2 Or value.children[value.children.length - 1].kind <> TEMPLATE_NODE_BLOCK) Then
-			diagnostics :+ ["BMXGT139 Using requires resource records and a body"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT139", TLanguageMessages.ArtifactUsingInvalid(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.kind = TEMPLATE_NODE_SELF And value.valueText <> "self" And value.valueText <> "super" Then
-			diagnostics :+ ["BMXGT132 Self/Super receiver node has invalid identity '" + value.valueText + "'"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT132", TLanguageMessages.ArtifactReceiverInvalid(value.valueText), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.kind = TEMPLATE_NODE_SELF And Not value.semanticType Then
-			diagnostics :+ ["BMXGT132 Self/Super receiver node requires its bound semantic type"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT132", TLanguageMessages.ArtifactReceiverTypeMissing(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If documentVersion >= 5 And (value.kind = TEMPLATE_NODE_LOOP Or value.kind = TEMPLATE_NODE_LOOP_CONTROL) And Not value.identity.length Then
-			diagnostics :+ ["BMXGT124 generic loop and loop-control nodes require semantic identity"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT124", TLanguageMessages.ArtifactLoopIdentityMissing(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.runtimeDispatchKind < TEMPLATE_DISPATCH_NONE Or value.runtimeDispatchKind > TEMPLATE_DISPATCH_ORDINARY_CLASS Then
-			diagnostics :+ ["BMXGT131 unknown template runtime dispatch kind " + value.runtimeDispatchKind]
+			diagnostics :+ [TDiagnostic.Create("BMXGT131", TLanguageMessages.ArtifactMethodDispatchKindUnknown(value.runtimeDispatchKind), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.runtimeDispatchKind = TEMPLATE_DISPATCH_NONE And value.runtimeDispatchIndex <> -1 Then
-			diagnostics :+ ["BMXGT131 absent template runtime dispatch carries a slot ordinal"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT131", TLanguageMessages.ArtifactUnexpectedMethodDispatchIndex(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.runtimeDispatchKind <> TEMPLATE_DISPATCH_NONE And (value.kind <> TEMPLATE_NODE_CALL Or value.runtimeDispatchIndex < 0) Then
-			diagnostics :+ ["BMXGT131 ordinary class dispatch requires a call node and non-negative runtime slot ordinal"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT131", TLanguageMessages.ArtifactMethodDispatchInvalid(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		If value.runtimeDispatchKind <> TEMPLATE_DISPATCH_NONE And documentVersion < 8 Then
-			diagnostics :+ ["BMXGT131 ordinary class dispatch requires generic template artifact format 8"]
+			diagnostics :+ [TDiagnostic.Create("BMXGT131", TLanguageMessages.ArtifactMethodDispatchRequiresNewerFormat(), DIAGNOSTIC_ERROR, Null)]
 			Return
 		End If
 		Line("node")
@@ -815,30 +869,30 @@ Type TGenericTemplateRecordReader
 	Field lines:String[]
 	Field index:Int
 	Field documentVersion:Int
-	Field diagnostics:String[] = New String[0]
+	Field diagnostics:TDiagnostic[] = New TDiagnostic[0]
 
-	Method Fail(message:String)
-		If Not diagnostics.length Then diagnostics :+ [message]
+	Method Fail(code:String, message:TLocalisedMessage)
+		If Not diagnostics.length Then diagnostics :+ [TDiagnostic.Create(code, message, DIAGNOSTIC_ERROR, Null)]
 	End Method
 
 	Method ReadLine:String(expected:String = "")
 		If diagnostics.length Then Return ""
-		If index >= lines.length Then Fail("BMXGT111 unexpected end of generic template artifact"); Return ""
+		If index >= lines.length Then Fail("BMXGT111", TLanguageMessages.ArtifactUnexpectedEnd()); Return ""
 		Local value:String = lines[index]
 		index :+ 1
-		If expected.length And value <> expected Then Fail("BMXGT112 expected '" + expected + "' but found '" + value + "'")
+		If expected.length And value <> expected Then Fail("BMXGT112", TLanguageMessages.ArtifactRecordUnexpected(expected, value))
 		Return value
 	End Method
 
 	Method ReadString:String()
 		Local line:String = ReadLine()
 		If diagnostics.length Then Return ""
-		If Not line.StartsWith("s ") Then Fail("BMXGT113 expected encoded string record"); Return ""
+		If Not line.StartsWith("s ") Then Fail("BMXGT113", TLanguageMessages.ArtifactStringRecordExpected()); Return ""
 		Try
 			Local bytes:Byte[] = TBase64.Decode(line[2..])
 			Return String.FromUTF8Bytes(bytes, bytes.length)
 		Catch exception:Object
-			Fail("BMXGT113 malformed encoded string record")
+			Fail("BMXGT113", TLanguageMessages.ArtifactStringRecordInvalid())
 			Return ""
 		End Try
 	End Method
@@ -846,14 +900,14 @@ Type TGenericTemplateRecordReader
 	Method ReadInt:Int()
 		Local line:String = ReadLine()
 		If diagnostics.length Then Return 0
-		If Not line.StartsWith("i ") Or Not IsInteger(line[2..]) Then Fail("BMXGT114 expected integer record"); Return 0
+		If Not line.StartsWith("i ") Or Not IsInteger(line[2..]) Then Fail("BMXGT114", TLanguageMessages.ArtifactIntRecordExpected()); Return 0
 		Return Int(line[2..])
 	End Method
 
 	Method ReadLong:Long()
 		Local line:String = ReadLine()
 		If diagnostics.length Then Return 0
-		If Not line.StartsWith("l ") Or Not IsInteger(line[2..]) Then Fail("BMXGT128 expected long integer record"); Return 0
+		If Not line.StartsWith("l ") Or Not IsInteger(line[2..]) Then Fail("BMXGT128", TLanguageMessages.ArtifactLongRecordExpected()); Return 0
 		Return Long(line[2..])
 	End Method
 
@@ -861,9 +915,9 @@ Type TGenericTemplateRecordReader
 		Local line:String = ReadLine()
 		If diagnostics.length Then Return 0
 		Local prefix:String = tag + " "
-		If Not line.StartsWith(prefix) Or Not IsInteger(line[prefix.length..]) Then Fail("BMXGT115 expected '" + tag + "' count"); Return 0
+		If Not line.StartsWith(prefix) Or Not IsInteger(line[prefix.length..]) Then Fail("BMXGT115", TLanguageMessages.ArtifactRecordCountExpected(tag)); Return 0
 		Local result:Int = Int(line[prefix.length..])
-		If result < 0 Or result > GENERIC_TEMPLATE_ARTIFACT_MAX_RECORDS Then Fail("BMXGT116 '" + tag + "' count is outside artifact bounds"); Return 0
+		If result < 0 Or result > GENERIC_TEMPLATE_ARTIFACT_MAX_RECORDS Then Fail("BMXGT116", TLanguageMessages.ArtifactRecordCountInvalid(tag)); Return 0
 		Return result
 	End Method
 
@@ -871,42 +925,42 @@ Type TGenericTemplateRecordReader
 		ReadLine("artifact")
 		Local artifact:TGenericTemplateArtifact = New TGenericTemplateArtifact
 		artifact.formatVersion = ReadInt()
-		If artifact.formatVersion <> documentVersion Or artifact.formatVersion < GENERIC_TEMPLATE_MIN_READ_VERSION Or artifact.formatVersion > GENERIC_TEMPLATE_FORMAT_VERSION Then Fail("BMXGT101 unsupported generic template artifact version " + artifact.formatVersion)
+		If artifact.formatVersion <> documentVersion Or artifact.formatVersion < GENERIC_TEMPLATE_MIN_READ_VERSION Or artifact.formatVersion > GENERIC_TEMPLATE_FORMAT_VERSION Then Fail("BMXGT101", TLanguageMessages.ArtifactVersionUnsupported(artifact.formatVersion))
 		artifact.identity = New TGenericTemplateIdentity
 		artifact.identity.moduleName = ReadString()
 		artifact.identity.qualifiedName = ReadString()
 		artifact.identity.arity = ReadInt()
 		artifact.identity.declarationKind = ReadInt()
-		If artifact.identity.declarationKind <> GENERIC_DECLARATION_TYPE And artifact.identity.declarationKind <> GENERIC_DECLARATION_ROUTINE Then Fail("BMXGT118 unknown generic template declaration kind " + artifact.identity.declarationKind)
+		If artifact.identity.declarationKind <> GENERIC_DECLARATION_TYPE And artifact.identity.declarationKind <> GENERIC_DECLARATION_ROUTINE Then Fail("BMXGT118", TLanguageMessages.ArtifactDeclarationKindUnknown(artifact.identity.declarationKind))
 		If documentVersion >= 13 Then artifact.identity.signatureKey = ReadString()
-		If documentVersion >= 13 And artifact.identity.declarationKind = GENERIC_DECLARATION_ROUTINE And Not artifact.identity.signatureKey.length Then Fail("BMXGT137 generic routine artifact requires an open signature identity")
-		If documentVersion >= 13 And artifact.identity.declarationKind <> GENERIC_DECLARATION_ROUTINE And artifact.identity.signatureKey.length Then Fail("BMXGT137 non-routine template carries an open signature identity")
+		If documentVersion >= 13 And artifact.identity.declarationKind = GENERIC_DECLARATION_ROUTINE And Not artifact.identity.signatureKey.length Then Fail("BMXGT137", TLanguageMessages.ArtifactFunctionSignatureMissing())
+		If documentVersion >= 13 And artifact.identity.declarationKind <> GENERIC_DECLARATION_ROUTINE And artifact.identity.signatureKey.length Then Fail("BMXGT137", TLanguageMessages.ArtifactUnexpectedFunctionSignature())
 		artifact.languageLinkageRevision = ReadString()
 		artifact.storageKind = ReadInt()
-		If artifact.storageKind <> TEMPLATE_ARTIFACT_STORAGE_CANONICAL And artifact.storageKind <> TEMPLATE_ARTIFACT_STORAGE_LEGACY_BRIDGE Then Fail("BMXGT119 unknown generic template storage kind " + artifact.storageKind)
+		If artifact.storageKind <> TEMPLATE_ARTIFACT_STORAGE_CANONICAL And artifact.storageKind <> TEMPLATE_ARTIFACT_STORAGE_LEGACY_BRIDGE Then Fail("BMXGT119", TLanguageMessages.ArtifactStorageKindUnknown(artifact.storageKind))
 		artifact.cacheable = ReadInt()
-		If artifact.cacheable <> 0 And artifact.cacheable <> 1 Then Fail("BMXGT120 invalid generic template cacheable flag")
+		If artifact.cacheable <> 0 And artifact.cacheable <> 1 Then Fail("BMXGT120", TLanguageMessages.ArtifactCacheMarkerInvalid())
 		If documentVersion >= 3 Then artifact.typeDeclarationKind = ReadInt()
-		If artifact.typeDeclarationKind < GENERIC_TYPE_DECLARATION_CLASS Or artifact.typeDeclarationKind > GENERIC_TYPE_DECLARATION_STRUCT Then Fail("BMXGT127 unknown generic template Type declaration kind " + artifact.typeDeclarationKind)
+		If artifact.typeDeclarationKind < GENERIC_TYPE_DECLARATION_CLASS Or artifact.typeDeclarationKind > GENERIC_TYPE_DECLARATION_STRUCT Then Fail("BMXGT127", TLanguageMessages.ArtifactTypeDeclarationKindUnknown(artifact.typeDeclarationKind))
 		If documentVersion >= 26 Then
 			artifact.visibility = ReadInt()
-			If artifact.visibility < 0 Or artifact.visibility > 6 Then Fail("BMXGT145 invalid generic Type visibility")
+			If artifact.visibility < 0 Or artifact.visibility > 6 Then Fail("BMXGT145", TLanguageMessages.ArtifactTypeVisibilityInvalid())
 			artifact.isAbstract = ReadInt()
-			If artifact.isAbstract <> 0 And artifact.isAbstract <> 1 Then Fail("BMXGT145 invalid generic abstract-Type flag")
+			If artifact.isAbstract <> 0 And artifact.isAbstract <> 1 Then Fail("BMXGT145", TLanguageMessages.ArtifactAbstractTypeMarkerInvalid())
 			artifact.metadata = ReadMetadata("artifact-metadata")
 		End If
 		If documentVersion >= 13 Then
 			artifact.isMethod = ReadInt()
-			If artifact.isMethod <> 0 And artifact.isMethod <> 1 Then Fail("BMXGT137 invalid generic method flag")
-			If artifact.isMethod And artifact.identity.declarationKind <> GENERIC_DECLARATION_ROUTINE Then Fail("BMXGT137 generic method flag requires a routine artifact")
+			If artifact.isMethod <> 0 And artifact.isMethod <> 1 Then Fail("BMXGT137", TLanguageMessages.ArtifactMethodMarkerInvalid())
+			If artifact.isMethod And artifact.identity.declarationKind <> GENERIC_DECLARATION_ROUTINE Then Fail("BMXGT137", TLanguageMessages.ArtifactUnexpectedMethodMarker())
 			Local containingParameterCount:Int = ReadCount("containing-parameters")
 			artifact.containingParameters = New TGenericTemplateParameter[containingParameterCount]
 			For Local containingParameterIndex:Int = 0 Until containingParameterCount
 				artifact.containingParameters[containingParameterIndex] = ReadParameter()
 			Next
 			artifact.containingType = ReadOptionalType(0)
-			If artifact.isMethod And Not artifact.containingType Then Fail("BMXGT137 generic method artifact requires a containing Type")
-			If Not artifact.isMethod And (artifact.containingParameters.length Or artifact.containingType) Then Fail("BMXGT137 non-method routine carries containing-Type identity")
+			If artifact.isMethod And Not artifact.containingType Then Fail("BMXGT137", TLanguageMessages.ArtifactMethodOwnerMissing())
+			If Not artifact.isMethod And (artifact.containingParameters.length Or artifact.containingType) Then Fail("BMXGT137", TLanguageMessages.ArtifactUnexpectedMethodOwner())
 			If documentVersion >= 14 Then artifact.containingFields = ReadMembers("containing-members")
 		End If
 		Local parameterCount:Int = ReadCount("parameters")
@@ -937,7 +991,7 @@ Type TGenericTemplateRecordReader
 		ReadLine("end-artifact")
 		If index < lines.length
 			For Local trailingIndex:Int = index Until lines.length
-				If lines[trailingIndex].length Then Fail("BMXGT117 trailing records follow the generic template artifact")
+				If lines[trailingIndex].length Then Fail("BMXGT117", TLanguageMessages.ArtifactTrailingRecords())
 			Next
 		End If
 		If diagnostics.length Then Return Null
@@ -951,23 +1005,23 @@ Type TGenericTemplateRecordReader
 			ReadLine("member")
 			Local member:TGenericTemplateMember = New TGenericTemplateMember
 			member.kind = ReadInt()
-			If member.kind <> TEMPLATE_MEMBER_FIELD And member.kind <> TEMPLATE_MEMBER_METHOD Then Fail("BMXGT121 unknown generic template member kind " + member.kind)
+			If member.kind <> TEMPLATE_MEMBER_FIELD And member.kind <> TEMPLATE_MEMBER_METHOD Then Fail("BMXGT121", TLanguageMessages.ArtifactMemberKindUnknown(member.kind))
 			member.identity = ReadString()
 			member.name = ReadString()
 			If documentVersion >= 24 Then
 				member.interfaceMethodKind = ReadInt()
-				If member.interfaceMethodKind < TEMPLATE_INTERFACE_METHOD_NONE Or member.interfaceMethodKind > TEMPLATE_INTERFACE_METHOD_REABSTRACT Then Fail("BMXGT144 invalid Interface method implementation kind")
-				If member.interfaceMethodKind And member.kind <> TEMPLATE_MEMBER_METHOD Then Fail("BMXGT144 only method-shaped template members may carry an Interface implementation kind")
+				If member.interfaceMethodKind < TEMPLATE_INTERFACE_METHOD_NONE Or member.interfaceMethodKind > TEMPLATE_INTERFACE_METHOD_REABSTRACT Then Fail("BMXGT144", TLanguageMessages.ArtifactInterfaceMethodKindInvalid())
+				If member.interfaceMethodKind And member.kind <> TEMPLATE_MEMBER_METHOD Then Fail("BMXGT144", TLanguageMessages.ArtifactUnexpectedInterfaceMethodKind())
 			End If
 			If documentVersion >= 23 Then
 				member.isStatic = ReadInt()
-				If member.isStatic <> 0 And member.isStatic <> 1 Then Fail("BMXGT143 invalid static template-member flag")
-				If member.isStatic And member.kind <> TEMPLATE_MEMBER_FIELD And member.kind <> TEMPLATE_MEMBER_METHOD Then Fail("BMXGT143 only field- or routine-shaped template members may be static")
+				If member.isStatic <> 0 And member.isStatic <> 1 Then Fail("BMXGT143", TLanguageMessages.ArtifactStaticMarkerInvalid())
+				If member.isStatic And member.kind <> TEMPLATE_MEMBER_FIELD And member.kind <> TEMPLATE_MEMBER_METHOD Then Fail("BMXGT143", TLanguageMessages.ArtifactStaticMemberKindInvalid())
 			End If
 			If documentVersion >= 30 Then
 				member.isTypeFunction = ReadInt()
-				If member.isTypeFunction <> 0 And member.isTypeFunction <> 1 Then Fail("BMXGT146 invalid Type Function template-member flag")
-				If member.isTypeFunction And member.kind <> TEMPLATE_MEMBER_METHOD Then Fail("BMXGT146 only method-shaped template members may be Type Functions")
+				If member.isTypeFunction <> 0 And member.isTypeFunction <> 1 Then Fail("BMXGT146", TLanguageMessages.ArtifactTypeFunctionMarkerInvalid())
+				If member.isTypeFunction And member.kind <> TEMPLATE_MEMBER_METHOD Then Fail("BMXGT146", TLanguageMessages.ArtifactTypeFunctionMemberKindInvalid())
 			End If
 			If documentVersion >= 15 Then member.linkageName = ReadString()
 			member.visibility = ReadInt()
@@ -984,10 +1038,10 @@ Type TGenericTemplateRecordReader
 				parameter.passingMode = ReadInt()
 				If documentVersion >= 18 Then
 					parameter.optional = ReadInt()
-					If parameter.optional <> 0 And parameter.optional <> 1 Then Fail("BMXGT140 invalid optional value-parameter flag")
+					If parameter.optional <> 0 And parameter.optional <> 1 Then Fail("BMXGT140", TLanguageMessages.ArtifactOptionalParameterMarkerInvalid())
 					parameter.defaultValue = ReadOptionalNode(0)
-					If parameter.optional And Not parameter.defaultValue Then Fail("BMXGT140 optional value parameter '" + parameter.name + "' requires a retained default expression")
-					If Not parameter.optional And parameter.defaultValue Then Fail("BMXGT140 non-optional value parameter '" + parameter.name + "' carries a default expression")
+					If parameter.optional And Not parameter.defaultValue Then Fail("BMXGT140", TLanguageMessages.ArtifactOptionalDefaultMissing(parameter.name))
+					If Not parameter.optional And parameter.defaultValue Then Fail("BMXGT140", TLanguageMessages.ArtifactRequiredParameterHasDefault(parameter.name))
 				End If
 				parameter.source = ReadSource()
 				member.parameters[parameterIndex] = parameter
@@ -1008,7 +1062,7 @@ Type TGenericTemplateRecordReader
 			entry.key = ReadString()
 			entry.value = ReadString()
 			entry.source = ReadSource()
-			If Not entry.key.length Then Fail("BMXGT145 invalid generic reflection metadata entry")
+			If Not entry.key.length Then Fail("BMXGT145", TLanguageMessages.ArtifactReflectionMetadataInvalid())
 			result[index] = entry
 		Next
 		Return result
@@ -1025,8 +1079,8 @@ Type TGenericTemplateRecordReader
 			parameter.constraints[constraintIndex] = ReadType(0)
 		Next
 		If documentVersion >= 33 Then parameter.capability = ReadInt()
-		If parameter.capability <> 0 And parameter.capability <> 1 And parameter.capability <> 2 And parameter.capability <> 4 Then Fail("BMXGT146 invalid generic capability")
-		If documentVersion < 34 And parameter.capability = 4 Then Fail("BMXGT146 Floating capability requires artifact version 34")
+		If parameter.capability <> 0 And parameter.capability <> 1 And parameter.capability <> 2 And parameter.capability <> 4 Then Fail("BMXGT146", TLanguageMessages.ArtifactConstraintInvalid())
+		If documentVersion < 34 And parameter.capability = 4 Then Fail("BMXGT146", TLanguageMessages.ArtifactFloatingConstraintRequiresNewerFormat())
 		Return parameter
 	End Method
 
@@ -1036,21 +1090,21 @@ Type TGenericTemplateRecordReader
 	End Method
 
 	Method ReadInheritance:TGenericTemplateInheritanceReference(depth:Int)
-		If depth > GENERIC_TEMPLATE_ARTIFACT_MAX_DEPTH Then Fail("BMXGT110 excessively nested Interface inheritance record"); Return Null
+		If depth > GENERIC_TEMPLATE_ARTIFACT_MAX_DEPTH Then Fail("BMXGT110", TLanguageMessages.ArtifactInterfaceInheritanceTooDeep()); Return Null
 		ReadLine("inheritance")
 		Local result:TGenericTemplateInheritanceReference = New TGenericTemplateInheritanceReference
 		result.semanticType = ReadType(depth)
 		result.source = ReadSource()
 		If documentVersion >= 35 Then
 			result.runtimeInterfaceLayoutPublished = ReadInt()
-			If result.runtimeInterfaceLayoutPublished <> 0 And result.runtimeInterfaceLayoutPublished <> 1 Then Fail("BMXGT148 invalid ordinary Interface layout marker")
-			If result.runtimeInterfaceLayoutPublished And (result.semanticType.runtimeKind <> TEMPLATE_RUNTIME_INTERFACE Or Not result.semanticType.runtimeAbiName.length) Then Fail("BMXGT148 ordinary Interface layout requires a runtime Interface identity")
+			If result.runtimeInterfaceLayoutPublished <> 0 And result.runtimeInterfaceLayoutPublished <> 1 Then Fail("BMXGT148", TLanguageMessages.ArtifactInterfaceLayoutMarkerInvalid())
+			If result.runtimeInterfaceLayoutPublished And (result.semanticType.runtimeKind <> TEMPLATE_RUNTIME_INTERFACE Or Not result.semanticType.runtimeAbiName.length) Then Fail("BMXGT148", TLanguageMessages.ArtifactInterfaceLayoutTypeMissing())
 			result.runtimeInterfaceSlots = ReadMembers("runtime-interface-slots")
 			For Local slotIndex:Int = 0 Until result.runtimeInterfaceSlots.length
 				Local slot:TGenericTemplateMember = result.runtimeInterfaceSlots[slotIndex]
-				If Not slot Or slot.kind <> TEMPLATE_MEMBER_METHOD Or Not slot.name.length Or Not slot.semanticType Or slot.isStatic Or slot.body Or slot.identity <> "runtime-slot:" + slotIndex Then Fail("BMXGT148 invalid ordinary Interface slot signature")
+				If Not slot Or slot.kind <> TEMPLATE_MEMBER_METHOD Or Not slot.name.length Or Not slot.semanticType Or slot.isStatic Or slot.body Or slot.identity <> "runtime-slot:" + slotIndex Then Fail("BMXGT148", TLanguageMessages.ArtifactInterfaceMethodSignatureInvalid())
 				For Local parameter:TGenericTemplateValueParameter = EachIn slot.parameters
-					If Not parameter Or Not parameter.semanticType Or parameter.optional Or (parameter.passingMode <> GENERIC_TEMPLATE_PARAMETER_PASS_VALUE And parameter.passingMode <> GENERIC_TEMPLATE_PARAMETER_PASS_VAR) Then Fail("BMXGT148 invalid ordinary Interface slot parameter ABI")
+					If Not parameter Or Not parameter.semanticType Or parameter.optional Or (parameter.passingMode <> GENERIC_TEMPLATE_PARAMETER_PASS_VALUE And parameter.passingMode <> GENERIC_TEMPLATE_PARAMETER_PASS_VAR) Then Fail("BMXGT148", TLanguageMessages.ArtifactInterfaceMethodParameterInvalid())
 				Next
 			Next
 			Local parentCount:Int = ReadCount("runtime-interface-parents")
@@ -1058,9 +1112,9 @@ Type TGenericTemplateRecordReader
 			For Local index:Int = 0 Until parentCount
 				result.runtimeInterfaceParents[index] = ReadInheritance(depth + 1)
 			Next
-			If Not result.runtimeInterfaceLayoutPublished And (result.runtimeInterfaceSlots.length Or result.runtimeInterfaceParents.length) Then Fail("BMXGT148 ordinary Interface slot records require a published layout marker")
+			If Not result.runtimeInterfaceLayoutPublished And (result.runtimeInterfaceSlots.length Or result.runtimeInterfaceParents.length) Then Fail("BMXGT148", TLanguageMessages.ArtifactInterfaceLayoutMarkerMissing())
 		End If
-		If Not result.semanticType Then Fail("BMXGT126 invalid generic template inheritance reference")
+		If Not result.semanticType Then Fail("BMXGT126", TLanguageMessages.ArtifactInheritanceReferenceInvalid())
 		Return result
 	End Method
 
@@ -1070,7 +1124,7 @@ Type TGenericTemplateRecordReader
 	End Method
 
 	Method ReadType:TTemplateTypeReference(depth:Int)
-		If depth > GENERIC_TEMPLATE_ARTIFACT_MAX_DEPTH Then Fail("BMXGT108 excessively nested template type reference"); Return Null
+		If depth > GENERIC_TEMPLATE_ARTIFACT_MAX_DEPTH Then Fail("BMXGT108", TLanguageMessages.ArtifactTypeReferenceTooDeep()); Return Null
 		ReadLine("type")
 		Local value:TTemplateTypeReference = New TTemplateTypeReference
 		value.kind = ReadInt()
@@ -1078,7 +1132,7 @@ Type TGenericTemplateRecordReader
 		If documentVersion >= 6 Then maximumKind = TEMPLATE_TYPE_STATIC_ARRAY
 		If documentVersion >= 21 Then maximumKind = TEMPLATE_TYPE_CALLABLE
 		If documentVersion >= 27 Then maximumKind = TEMPLATE_TYPE_CLOSURE
-		If value.kind < TEMPLATE_TYPE_BUILTIN Or value.kind > maximumKind Then Fail("BMXGT122 unknown generic template type kind " + value.kind)
+		If value.kind < TEMPLATE_TYPE_BUILTIN Or value.kind > maximumKind Then Fail("BMXGT122", TLanguageMessages.ArtifactTypeKindUnknown(value.kind))
 		value.moduleName = ReadString()
 		value.symbolName = ReadString()
 		value.parameterIndex = ReadInt()
@@ -1089,32 +1143,32 @@ Type TGenericTemplateRecordReader
 			value.runtimeKind = ReadInt()
 			value.runtimeAbiName = ReadString()
 		End If
-		If value.kind = TEMPLATE_TYPE_STATIC_ARRAY And value.staticArrayLength <= 0 Then Fail("BMXGT129 StaticArray template type requires a positive fixed extent")
-		If value.kind <> TEMPLATE_TYPE_STATIC_ARRAY And value.staticArrayLength <> 0 Then Fail("BMXGT129 non-StaticArray template type carries a fixed extent")
+		If value.kind = TEMPLATE_TYPE_STATIC_ARRAY And value.staticArrayLength <= 0 Then Fail("BMXGT129", TLanguageMessages.ArtifactStaticArrayLengthInvalid())
+		If value.kind <> TEMPLATE_TYPE_STATIC_ARRAY And value.staticArrayLength <> 0 Then Fail("BMXGT129", TLanguageMessages.ArtifactUnexpectedStaticArrayLength())
 		If documentVersion >= 18 Then value.runtimeValueType = ReadString()
-		If value.runtimeKind < TEMPLATE_RUNTIME_NONE Or value.runtimeKind > TEMPLATE_RUNTIME_ENUM Then Fail("BMXGT130 unknown ordinary runtime type identity kind " + value.runtimeKind)
-		If value.runtimeKind <> TEMPLATE_RUNTIME_NONE And value.kind <> TEMPLATE_TYPE_NAMED Then Fail("BMXGT130 ordinary runtime identity requires a named template type")
-		If value.runtimeKind = TEMPLATE_RUNTIME_NONE And value.runtimeAbiName.length Then Fail("BMXGT130 ordinary runtime linkage name requires a runtime identity kind")
-		If value.runtimeKind = TEMPLATE_RUNTIME_STRUCT And documentVersion < 14 Then Fail("BMXGT138 ordinary Struct runtime identity requires generic template artifact format 14")
-		If value.runtimeKind = TEMPLATE_RUNTIME_ENUM And (documentVersion < 18 Or Not TGenericTemplateArtifactCodec.IsEnumValueType(value.runtimeValueType)) Then Fail("BMXGT140 ordinary Enum runtime identity requires a supported integral value type in artifact format 18")
-		If value.runtimeKind <> TEMPLATE_RUNTIME_ENUM And value.runtimeValueType.length Then Fail("BMXGT140 non-Enum runtime identity carries an Enum value type")
+		If value.runtimeKind < TEMPLATE_RUNTIME_NONE Or value.runtimeKind > TEMPLATE_RUNTIME_ENUM Then Fail("BMXGT130", TLanguageMessages.ArtifactRuntimeTypeKindUnknown(value.runtimeKind))
+		If value.runtimeKind <> TEMPLATE_RUNTIME_NONE And value.kind <> TEMPLATE_TYPE_NAMED Then Fail("BMXGT130", TLanguageMessages.ArtifactRuntimeTypeNameMissing())
+		If value.runtimeKind = TEMPLATE_RUNTIME_NONE And value.runtimeAbiName.length Then Fail("BMXGT130", TLanguageMessages.ArtifactCompiledTypeKindMissing())
+		If value.runtimeKind = TEMPLATE_RUNTIME_STRUCT And documentVersion < 14 Then Fail("BMXGT138", TLanguageMessages.ArtifactStructLayoutRequiresNewerFormat())
+		If value.runtimeKind = TEMPLATE_RUNTIME_ENUM And (documentVersion < 18 Or Not TGenericTemplateArtifactCodec.IsEnumValueType(value.runtimeValueType)) Then Fail("BMXGT140", TLanguageMessages.ArtifactEnumValueTypeOrVersionInvalid())
+		If value.runtimeKind <> TEMPLATE_RUNTIME_ENUM And value.runtimeValueType.length Then Fail("BMXGT140", TLanguageMessages.ArtifactUnexpectedEnumValueType())
 		value.elementType = ReadOptionalType(depth + 1)
 		Local argumentCount:Int = ReadCount("arguments")
 		value.arguments = New TTemplateTypeReference[argumentCount]
 		For Local argumentIndex:Int = 0 Until argumentCount
 			value.arguments[argumentIndex] = ReadType(depth + 1)
 		Next
-		If value.runtimeKind <> TEMPLATE_RUNTIME_NONE And Not value.runtimeAbiName.length And (documentVersion < 28 Or Not value.arguments.length) Then Fail("BMXGT130 ordinary runtime identity requires a stable language-linkage name; only constructed generic runtime categories may defer their specialization ABI")
+		If value.runtimeKind <> TEMPLATE_RUNTIME_NONE And Not value.runtimeAbiName.length And (documentVersion < 28 Or Not value.arguments.length) Then Fail("BMXGT130", TLanguageMessages.ArtifactCompiledTypeNameMissing())
 		If documentVersion >= 21 Then
 			Local modeCount:Int = ReadCount("callable-modes")
 			value.callableParameterModes = New Int[modeCount]
 			For Local modeIndex:Int = 0 Until modeCount
 				value.callableParameterModes[modeIndex] = ReadInt()
-				If value.callableParameterModes[modeIndex] <> GENERIC_TEMPLATE_PARAMETER_PASS_VALUE And value.callableParameterModes[modeIndex] <> GENERIC_TEMPLATE_PARAMETER_PASS_VAR Then Fail("BMXGT141 callable template type has an unknown parameter mode")
+				If value.callableParameterModes[modeIndex] <> GENERIC_TEMPLATE_PARAMETER_PASS_VALUE And value.callableParameterModes[modeIndex] <> GENERIC_TEMPLATE_PARAMETER_PASS_VAR Then Fail("BMXGT141", TLanguageMessages.ArtifactParameterModeInvalid())
 			Next
-			If (value.kind = TEMPLATE_TYPE_CALLABLE Or value.kind = TEMPLATE_TYPE_CLOSURE) And modeCount <> argumentCount Then Fail("BMXGT141 callable template type parameter modes do not match its parameter types")
-			If value.kind <> TEMPLATE_TYPE_CALLABLE And value.kind <> TEMPLATE_TYPE_CLOSURE And modeCount Then Fail("BMXGT141 non-callable template type carries callable parameter modes")
-			If (value.kind = TEMPLATE_TYPE_CALLABLE Or value.kind = TEMPLATE_TYPE_CLOSURE) And Not value.elementType Then Fail("BMXGT141 callable template type requires a return type")
+			If (value.kind = TEMPLATE_TYPE_CALLABLE Or value.kind = TEMPLATE_TYPE_CLOSURE) And modeCount <> argumentCount Then Fail("BMXGT141", TLanguageMessages.ArtifactParameterModesCountMismatch())
+			If value.kind <> TEMPLATE_TYPE_CALLABLE And value.kind <> TEMPLATE_TYPE_CLOSURE And modeCount Then Fail("BMXGT141", TLanguageMessages.ArtifactUnexpectedParameterModes())
+			If (value.kind = TEMPLATE_TYPE_CALLABLE Or value.kind = TEMPLATE_TYPE_CLOSURE) And Not value.elementType Then Fail("BMXGT141", TLanguageMessages.ArtifactReturnTypeMissing())
 		End If
 		If documentVersion >= 27 Then
 			Local nameCount:Int = ReadCount("callable-names")
@@ -1122,8 +1176,8 @@ Type TGenericTemplateRecordReader
 			For Local nameIndex:Int = 0 Until nameCount
 				value.callableParameterNames[nameIndex] = ReadString()
 			Next
-			If value.kind = TEMPLATE_TYPE_CLOSURE And nameCount <> argumentCount Then Fail("BMXGT142 Closure template type parameter names do not match its parameter types")
-			If value.kind <> TEMPLATE_TYPE_CLOSURE And nameCount Then Fail("BMXGT142 non-Closure template type carries Closure parameter names")
+			If value.kind = TEMPLATE_TYPE_CLOSURE And nameCount <> argumentCount Then Fail("BMXGT142", TLanguageMessages.ArtifactClosureNamesCountMismatch())
+			If value.kind <> TEMPLATE_TYPE_CLOSURE And nameCount Then Fail("BMXGT142", TLanguageMessages.ArtifactUnexpectedClosureParameterNames())
 		End If
 		Return value
 	End Method
@@ -1149,8 +1203,8 @@ Type TGenericTemplateRecordReader
 			value.line = ReadInt()
 			value.column = ReadInt()
 		End If
-		If value.start < 0 Or value.length < 0 Then Fail("BMXGT123 invalid generic template source span")
-		If value.line < 0 Or value.column < 0 Then Fail("BMXGT123 invalid generic template source position")
+		If value.start < 0 Or value.length < 0 Then Fail("BMXGT123", TLanguageMessages.ArtifactSourceSpanInvalid())
+		If value.line < 0 Or value.column < 0 Then Fail("BMXGT123", TLanguageMessages.ArtifactSourcePositionInvalid())
 		Return value
 	End Method
 
@@ -1160,7 +1214,7 @@ Type TGenericTemplateRecordReader
 	End Method
 
 	Method ReadNode:TGenericTemplateNode(depth:Int)
-		If depth > GENERIC_TEMPLATE_ARTIFACT_MAX_DEPTH Then Fail("BMXGT110 excessively nested template body node"); Return Null
+		If depth > GENERIC_TEMPLATE_ARTIFACT_MAX_DEPTH Then Fail("BMXGT110", TLanguageMessages.ArtifactBodyTooDeep()); Return Null
 		ReadLine("node")
 		Local value:TGenericTemplateNode = New TGenericTemplateNode
 		value.kind = ReadInt()
@@ -1168,20 +1222,20 @@ Type TGenericTemplateRecordReader
 		If documentVersion >= 27 Then maximumNodeKind = TEMPLATE_NODE_FUNCTION_LITERAL
 		If documentVersion >= 29 Then maximumNodeKind = TEMPLATE_NODE_RELEASE
 		If documentVersion >= 31 Then maximumNodeKind = TEMPLATE_NODE_YIELD
-		If value.kind < TEMPLATE_NODE_BLOCK Or value.kind > maximumNodeKind Then Fail("BMXGT124 unknown generic template body node kind " + value.kind)
-		If value.kind = TEMPLATE_NODE_CONSTRUCTOR_DELEGATION And documentVersion < 4 Then Fail("BMXGT124 constructor delegation requires generic template artifact format 4")
-		If value.kind = TEMPLATE_NODE_LOOP_CONTROL And documentVersion < 5 Then Fail("BMXGT124 loop control requires generic template artifact format 5")
-		If value.kind = TEMPLATE_NODE_SELF And documentVersion < 9 Then Fail("BMXGT132 Self/Super receiver identity requires generic template artifact format 9")
-		If (value.kind = TEMPLATE_NODE_ARRAY_LENGTH Or value.kind = TEMPLATE_NODE_ARRAY_ELEMENT) And documentVersion < 10 Then Fail("BMXGT133 managed array operations require generic template artifact format 10")
-		If value.kind = TEMPLATE_NODE_ARRAY_SLICE And documentVersion < 11 Then Fail("BMXGT134 managed array slicing requires generic template artifact format 11")
-		If value.kind = TEMPLATE_NODE_EXPRESSION_STATEMENT And documentVersion < 12 Then Fail("BMXGT135 expression statements require generic template artifact format 12")
-		If value.kind = TEMPLATE_NODE_ASSERT And documentVersion < 16 Then Fail("BMXGT137 Assert statements require generic template artifact format 16")
-		If (value.kind = TEMPLATE_NODE_SELECT Or value.kind = TEMPLATE_NODE_ARRAY_LITERAL Or value.kind = TEMPLATE_NODE_TRY Or value.kind = TEMPLATE_NODE_USING) And documentVersion < 20 Then Fail("BMXGT139 Select, managed Array literal, Try, and Using nodes require generic template artifact format 20")
-		If value.kind = TEMPLATE_NODE_DATA And documentVersion < 21 Then Fail("BMXGT141 Data nodes require generic template artifact format 21")
-		If value.kind = TEMPLATE_NODE_FUNCTION_LITERAL And documentVersion < 27 Then Fail("BMXGT142 Function literals require generic template artifact format 27")
-		If value.kind = TEMPLATE_NODE_RELEASE And documentVersion < 29 Then Fail("BMXGT143 Release statements require generic template artifact format 29")
-		If value.kind = TEMPLATE_NODE_YIELD And documentVersion < 31 Then Fail("BMXGT144 Yield statements require generic template artifact format 31")
-		If value.kind = TEMPLATE_NODE_TRY And value.valueText <> "finally" And documentVersion < 21 Then Fail("BMXGT141 Try/Catch routing requires generic template artifact format 21")
+		If value.kind < TEMPLATE_NODE_BLOCK Or value.kind > maximumNodeKind Then Fail("BMXGT124", TLanguageMessages.ArtifactBodyKindUnknown(value.kind))
+		If value.kind = TEMPLATE_NODE_CONSTRUCTOR_DELEGATION And documentVersion < 4 Then Fail("BMXGT124", TLanguageMessages.ArtifactConstructorDelegationRequiresNewerFormat())
+		If value.kind = TEMPLATE_NODE_LOOP_CONTROL And documentVersion < 5 Then Fail("BMXGT124", TLanguageMessages.ArtifactLoopControlRequiresNewerFormat())
+		If value.kind = TEMPLATE_NODE_SELF And documentVersion < 9 Then Fail("BMXGT132", TLanguageMessages.ArtifactReceiverRequiresNewerFormat())
+		If (value.kind = TEMPLATE_NODE_ARRAY_LENGTH Or value.kind = TEMPLATE_NODE_ARRAY_ELEMENT) And documentVersion < 10 Then Fail("BMXGT133", TLanguageMessages.ArtifactArrayOperationsRequireNewerFormat())
+		If value.kind = TEMPLATE_NODE_ARRAY_SLICE And documentVersion < 11 Then Fail("BMXGT134", TLanguageMessages.ArtifactArraySlicingRequiresNewerFormat())
+		If value.kind = TEMPLATE_NODE_EXPRESSION_STATEMENT And documentVersion < 12 Then Fail("BMXGT135", TLanguageMessages.ArtifactExpressionStatementsRequireNewerFormat())
+		If value.kind = TEMPLATE_NODE_ASSERT And documentVersion < 16 Then Fail("BMXGT137", TLanguageMessages.ArtifactAssertRequiresNewerFormat())
+		If (value.kind = TEMPLATE_NODE_SELECT Or value.kind = TEMPLATE_NODE_ARRAY_LITERAL Or value.kind = TEMPLATE_NODE_TRY Or value.kind = TEMPLATE_NODE_USING) And documentVersion < 20 Then Fail("BMXGT139", TLanguageMessages.ArtifactStatementsRequireNewerFormat())
+		If value.kind = TEMPLATE_NODE_DATA And documentVersion < 21 Then Fail("BMXGT141", TLanguageMessages.ArtifactDataStatementsRequireNewerFormat())
+		If value.kind = TEMPLATE_NODE_FUNCTION_LITERAL And documentVersion < 27 Then Fail("BMXGT142", TLanguageMessages.ArtifactFunctionLiteralsRequireNewerFormat())
+		If value.kind = TEMPLATE_NODE_RELEASE And documentVersion < 29 Then Fail("BMXGT143", TLanguageMessages.ArtifactReleaseRequiresNewerFormat())
+		If value.kind = TEMPLATE_NODE_YIELD And documentVersion < 31 Then Fail("BMXGT144", TLanguageMessages.ArtifactYieldRequiresNewerFormat())
+		If value.kind = TEMPLATE_NODE_TRY And value.valueText <> "finally" And documentVersion < 21 Then Fail("BMXGT141", TLanguageMessages.ArtifactCatchRoutingRequiresNewerFormat())
 		value.semanticType = ReadOptionalType(depth + 1)
 		If ReadPresence() Then value.referencedSymbol = ReadSymbol()
 		value.source = ReadSource()
@@ -1191,39 +1245,39 @@ Type TGenericTemplateRecordReader
 			value.runtimeDispatchKind = ReadInt()
 			value.runtimeDispatchIndex = ReadInt()
 		End If
-		If documentVersion >= 5 And (value.kind = TEMPLATE_NODE_LOOP Or value.kind = TEMPLATE_NODE_LOOP_CONTROL) And Not value.identity.length Then Fail("BMXGT124 generic loop and loop-control nodes require semantic identity")
+		If documentVersion >= 5 And (value.kind = TEMPLATE_NODE_LOOP Or value.kind = TEMPLATE_NODE_LOOP_CONTROL) And Not value.identity.length Then Fail("BMXGT124", TLanguageMessages.ArtifactLoopIdentityMissing())
 		Local localRoutineRecord:Int = value.kind = TEMPLATE_NODE_BLOCK And (value.valueText = "local-routine-signature" Or value.valueText = "local-routine-reference")
-		If localRoutineRecord And documentVersion < 17 Then Fail("BMXGT138 local routine records require generic template artifact format 17")
-		If localRoutineRecord And Not value.identity.length Then Fail("BMXGT138 local routine records require a stable semantic identity")
-		If value.kind = TEMPLATE_NODE_SELF And value.valueText <> "self" And value.valueText <> "super" Then Fail("BMXGT132 Self/Super receiver node has invalid identity '" + value.valueText + "'")
-		If value.kind = TEMPLATE_NODE_SELF And Not value.semanticType Then Fail("BMXGT132 Self/Super receiver node requires its bound semantic type")
-		If value.runtimeDispatchKind < TEMPLATE_DISPATCH_NONE Or value.runtimeDispatchKind > TEMPLATE_DISPATCH_ORDINARY_CLASS Then Fail("BMXGT131 unknown template runtime dispatch kind " + value.runtimeDispatchKind)
-		If value.runtimeDispatchKind = TEMPLATE_DISPATCH_NONE And value.runtimeDispatchIndex <> -1 Then Fail("BMXGT131 absent template runtime dispatch carries a slot ordinal")
-		If value.runtimeDispatchKind <> TEMPLATE_DISPATCH_NONE And (value.kind <> TEMPLATE_NODE_CALL Or value.runtimeDispatchIndex < 0) Then Fail("BMXGT131 ordinary class dispatch requires a call node and non-negative runtime slot ordinal")
+		If localRoutineRecord And documentVersion < 17 Then Fail("BMXGT138", TLanguageMessages.ArtifactLocalRoutinesRequireNewerFormat())
+		If localRoutineRecord And Not value.identity.length Then Fail("BMXGT138", TLanguageMessages.ArtifactLocalRoutineIdentityMissing())
+		If value.kind = TEMPLATE_NODE_SELF And value.valueText <> "self" And value.valueText <> "super" Then Fail("BMXGT132", TLanguageMessages.ArtifactReceiverInvalid(value.valueText))
+		If value.kind = TEMPLATE_NODE_SELF And Not value.semanticType Then Fail("BMXGT132", TLanguageMessages.ArtifactReceiverTypeMissing())
+		If value.runtimeDispatchKind < TEMPLATE_DISPATCH_NONE Or value.runtimeDispatchKind > TEMPLATE_DISPATCH_ORDINARY_CLASS Then Fail("BMXGT131", TLanguageMessages.ArtifactMethodDispatchKindUnknown(value.runtimeDispatchKind))
+		If value.runtimeDispatchKind = TEMPLATE_DISPATCH_NONE And value.runtimeDispatchIndex <> -1 Then Fail("BMXGT131", TLanguageMessages.ArtifactUnexpectedMethodDispatchIndex())
+		If value.runtimeDispatchKind <> TEMPLATE_DISPATCH_NONE And (value.kind <> TEMPLATE_NODE_CALL Or value.runtimeDispatchIndex < 0) Then Fail("BMXGT131", TLanguageMessages.ArtifactMethodDispatchInvalid())
 		Local childCount:Int = ReadCount("children")
 		value.children = New TGenericTemplateNode[childCount]
 		For Local childIndex:Int = 0 Until childCount
 			value.children[childIndex] = ReadNode(depth + 1)
 		Next
-		If value.identity = "closure-capture-bound-receiver" And (documentVersion < 35 Or value.kind <> TEMPLATE_NODE_DECLARATION Or Not value.semanticType Or Not value.valueText.length Or value.children.length <> 1) Then Fail("BMXGT147 computed Method receiver capture requires a typed initializer in artifact format 35")
-		If value.identity = "ordinary-field-getter" And (documentVersion < 35 Or value.kind <> TEMPLATE_NODE_MEMBER Or Not value.semanticType Or Not value.referencedSymbol Or Not value.referencedSymbol.overloadKey.length Or value.children.length <> 1) Then Fail("BMXGT147 ordinary field accessor requires a typed member record in artifact format 35")
-		If value.kind = TEMPLATE_NODE_ARRAY_LENGTH And value.children.length <> 1 Then Fail("BMXGT133 managed array length requires one receiver child")
+		If value.identity = "closure-capture-bound-receiver" And (documentVersion < 35 Or value.kind <> TEMPLATE_NODE_DECLARATION Or Not value.semanticType Or Not value.valueText.length Or value.children.length <> 1) Then Fail("BMXGT147", TLanguageMessages.ArtifactMethodReceiverCaptureInvalid())
+		If value.identity = "ordinary-field-getter" And (documentVersion < 35 Or value.kind <> TEMPLATE_NODE_MEMBER Or Not value.semanticType Or Not value.referencedSymbol Or Not value.referencedSymbol.overloadKey.length Or value.children.length <> 1) Then Fail("BMXGT147", TLanguageMessages.ArtifactFieldAccessorInvalid())
+		If value.kind = TEMPLATE_NODE_ARRAY_LENGTH And value.children.length <> 1 Then Fail("BMXGT133", TLanguageMessages.ArtifactArrayLengthTargetInvalid())
 		If value.kind = TEMPLATE_NODE_ARRAY_ELEMENT Then
-			If documentVersion < 22 And value.children.length <> 2 Then Fail("BMXGT133 managed array element access requires receiver and index children")
-			If documentVersion >= 22 And value.children.length < 2 Then Fail("BMXGT142 managed or StaticArray element access requires a receiver and at least one index")
+			If documentVersion < 22 And value.children.length <> 2 Then Fail("BMXGT133", TLanguageMessages.ArtifactArrayIndexInvalid())
+			If documentVersion >= 22 And value.children.length < 2 Then Fail("BMXGT142", TLanguageMessages.ArtifactArrayIndexesInvalid())
 		End If
-		If value.kind = TEMPLATE_NODE_ARRAY_SLICE And value.children.length <> 3 Then Fail("BMXGT134 managed array slicing requires receiver, lower-bound, and upper-bound children")
-		If value.kind = TEMPLATE_NODE_EXPRESSION_STATEMENT And value.children.length <> 1 Then Fail("BMXGT135 expression statement requires one expression child")
-		If value.kind = TEMPLATE_NODE_THROW And value.children.length <> 1 Then Fail("BMXGT136 Throw statement requires one expression child")
-		If value.kind = TEMPLATE_NODE_ASSERT And (value.children.length < 1 Or value.children.length > 2) Then Fail("BMXGT137 Assert statement requires a condition and optional message")
-		If value.kind = TEMPLATE_NODE_RELEASE And value.children.length <> 1 Then Fail("BMXGT143 Release statement requires one addressable integer expression")
-		If value.kind = TEMPLATE_NODE_YIELD And ((documentVersion < 32 And value.children.length <> 1) Or (documentVersion >= 32 And (value.children.length < 1 Or value.children.length > 2))) Then Fail("BMXGT144 Yield statement requires one expression and an optional cleanup-edge record")
-		If value.kind = TEMPLATE_NODE_YIELD And value.children.length = 2 And (value.children[1].kind <> TEMPLATE_NODE_BLOCK Or value.children[1].valueText <> "cleanup-edges") Then Fail("BMXGT144 Yield cleanup metadata requires a cleanup-edge block")
-		If value.kind = TEMPLATE_NODE_SELECT And Not value.children.length Then Fail("BMXGT139 Select statement requires a selector child")
-		If value.kind = TEMPLATE_NODE_ARRAY_LITERAL And (Not value.semanticType Or value.semanticType.kind <> TEMPLATE_TYPE_ARRAY) Then Fail("BMXGT139 managed Array literal requires its bound Array type")
+		If value.kind = TEMPLATE_NODE_ARRAY_SLICE And value.children.length <> 3 Then Fail("BMXGT134", TLanguageMessages.ArtifactArraySliceInvalid())
+		If value.kind = TEMPLATE_NODE_EXPRESSION_STATEMENT And value.children.length <> 1 Then Fail("BMXGT135", TLanguageMessages.ArtifactExpressionStatementInvalid())
+		If value.kind = TEMPLATE_NODE_THROW And value.children.length <> 1 Then Fail("BMXGT136", TLanguageMessages.ArtifactThrowExpressionInvalid())
+		If value.kind = TEMPLATE_NODE_ASSERT And (value.children.length < 1 Or value.children.length > 2) Then Fail("BMXGT137", TLanguageMessages.ArtifactAssertInvalid())
+		If value.kind = TEMPLATE_NODE_RELEASE And value.children.length <> 1 Then Fail("BMXGT143", TLanguageMessages.ArtifactReleaseInvalid())
+		If value.kind = TEMPLATE_NODE_YIELD And ((documentVersion < 32 And value.children.length <> 1) Or (documentVersion >= 32 And (value.children.length < 1 Or value.children.length > 2))) Then Fail("BMXGT144", TLanguageMessages.ArtifactYieldInvalid())
+		If value.kind = TEMPLATE_NODE_YIELD And value.children.length = 2 And (value.children[1].kind <> TEMPLATE_NODE_BLOCK Or value.children[1].valueText <> "cleanup-edges") Then Fail("BMXGT144", TLanguageMessages.ArtifactYieldCleanupInvalid())
+		If value.kind = TEMPLATE_NODE_SELECT And Not value.children.length Then Fail("BMXGT139", TLanguageMessages.ArtifactSelectExpressionMissing())
+		If value.kind = TEMPLATE_NODE_ARRAY_LITERAL And (Not value.semanticType Or value.semanticType.kind <> TEMPLATE_TYPE_ARRAY) Then Fail("BMXGT139", TLanguageMessages.ArtifactArrayLiteralTypeMissing())
 		If value.kind = TEMPLATE_NODE_TRY Then
-			If value.valueText <> "finally" And value.valueText <> "catch" And value.valueText <> "catch-finally" Then Fail("BMXGT139 Try node has an invalid routing identity")
-			If value.children.length < 2 Or value.children[0].kind <> TEMPLATE_NODE_BLOCK Then Fail("BMXGT139 Try node requires a protected body and routing records")
+			If value.valueText <> "finally" And value.valueText <> "catch" And value.valueText <> "catch-finally" Then Fail("BMXGT139", TLanguageMessages.ArtifactTryHandlerKindInvalid())
+			If value.children.length < 2 Or value.children[0].kind <> TEMPLATE_NODE_BLOCK Then Fail("BMXGT139", TLanguageMessages.ArtifactTryBodyOrHandlersMissing())
 			Local catchCount:Int
 			Local finallyCount:Int
 			For Local childIndex:Int = 1 Until value.children.length
@@ -1235,29 +1289,29 @@ Type TGenericTemplateRecordReader
 				Else If value.valueText = "finally" And value.children.length = 2 And child And child.kind = TEMPLATE_NODE_BLOCK Then
 					finallyCount :+ 1
 				Else
-					Fail("BMXGT139 Try node contains an invalid Catch or Finally record")
+					Fail("BMXGT139", TLanguageMessages.ArtifactTryHandlerInvalid())
 				End If
 			Next
-			If (value.valueText = "catch" And (Not catchCount Or finallyCount)) Or (value.valueText = "finally" And (catchCount Or finallyCount <> 1)) Or (value.valueText = "catch-finally" And (Not catchCount Or finallyCount <> 1)) Then Fail("BMXGT139 Try routing identity does not match its Catch and Finally records")
+			If (value.valueText = "catch" And (Not catchCount Or finallyCount)) Or (value.valueText = "finally" And (catchCount Or finallyCount <> 1)) Or (value.valueText = "catch-finally" And (Not catchCount Or finallyCount <> 1)) Then Fail("BMXGT139", TLanguageMessages.ArtifactTryHandlersDoNotMatch())
 		End If
 		If value.kind = TEMPLATE_NODE_DATA Then
-			If value.identity <> "define" And value.identity <> "read" And value.identity <> "restore" Then Fail("BMXGT141 Data node has an invalid operation identity")
-			If (value.identity = "define" Or value.identity = "restore") And Not value.valueText.length Then Fail("BMXGT141 Data definition or restore requires a stable definition identity")
-			If value.identity = "restore" And value.children.length Then Fail("BMXGT141 RestoreData cannot carry value children")
+			If value.identity <> "define" And value.identity <> "read" And value.identity <> "restore" Then Fail("BMXGT141", TLanguageMessages.ArtifactDataOperationInvalid())
+			If (value.identity = "define" Or value.identity = "restore") And Not value.valueText.length Then Fail("BMXGT141", TLanguageMessages.ArtifactDataDefinitionMissing())
+			If value.identity = "restore" And value.children.length Then Fail("BMXGT141", TLanguageMessages.ArtifactRestoreDataHasValues())
 			If value.identity = "read" Then
 				For Local target:TGenericTemplateNode = EachIn value.children
-					If Not target Or target.kind <> TEMPLATE_NODE_BLOCK Or target.children.length <> 1 Then Fail("BMXGT141 ReadData target has an invalid conversion/address record")
+					If Not target Or target.kind <> TEMPLATE_NODE_BLOCK Or target.children.length <> 1 Then Fail("BMXGT141", TLanguageMessages.ArtifactReadDataTargetInvalid())
 				Next
 			End If
 		End If
-		If value.kind = TEMPLATE_NODE_USING And (value.children.length < 2 Or value.children[value.children.length - 1].kind <> TEMPLATE_NODE_BLOCK) Then Fail("BMXGT139 Using requires resource records and a body")
-		If value.kind = TEMPLATE_NODE_BLOCK And value.valueText = "local-routine-signature" And (Not value.children.length Or value.children[value.children.length - 1].kind <> TEMPLATE_NODE_BLOCK) Then Fail("BMXGT138 local routine signatures require a semantic body block")
+		If value.kind = TEMPLATE_NODE_USING And (value.children.length < 2 Or value.children[value.children.length - 1].kind <> TEMPLATE_NODE_BLOCK) Then Fail("BMXGT139", TLanguageMessages.ArtifactUsingInvalid())
+		If value.kind = TEMPLATE_NODE_BLOCK And value.valueText = "local-routine-signature" And (Not value.children.length Or value.children[value.children.length - 1].kind <> TEMPLATE_NODE_BLOCK) Then Fail("BMXGT138", TLanguageMessages.ArtifactLocalRoutineBodyMissing())
 		If localRoutineRecord And documentVersion >= 19 Then
 			Local parameterCount:Int = value.children.length
 			If value.valueText = "local-routine-signature" Then parameterCount :- 1
 			For Local index:Int = 0 Until parameterCount
 				Local mode:Int = Int(value.children[index].identity)
-				If mode <> GENERIC_TEMPLATE_PARAMETER_PASS_VALUE And mode <> GENERIC_TEMPLATE_PARAMETER_PASS_VAR Then Fail("BMXGT141 local routine parameter modes require generic template artifact format 19")
+				If mode <> GENERIC_TEMPLATE_PARAMETER_PASS_VALUE And mode <> GENERIC_TEMPLATE_PARAMETER_PASS_VAR Then Fail("BMXGT141", TLanguageMessages.ArtifactLocalParameterModeInvalid())
 			Next
 		End If
 		Return value
@@ -1265,7 +1319,7 @@ Type TGenericTemplateRecordReader
 
 	Method ReadPresence:Int()
 		Local value:Int = ReadInt()
-		If value <> 0 And value <> 1 Then Fail("BMXGT125 invalid optional-record presence flag"); Return False
+		If value <> 0 And value <> 1 Then Fail("BMXGT125", TLanguageMessages.ArtifactOptionalRecordMarkerInvalid()); Return False
 		Return value
 	End Method
 
