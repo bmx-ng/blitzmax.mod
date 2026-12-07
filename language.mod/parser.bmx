@@ -2386,10 +2386,12 @@ Type TBlitzMaxSyntaxParser
 		Local brackets:Int
 		Local angles:Int
 		Local seenAssignment:Int
+		Local initializer:TExpressionSyntax
 
 		For Local index:Int = start To values.length
 			Local split:Int = index = values.length
 			If Not split Then
+				Local assignment:Int
 				Select values[index].text
 					Case "(" parens :+ 1
 					Case ")" parens :- 1
@@ -2400,25 +2402,36 @@ Type TBlitzMaxSyntaxParser
 						' to their angle list, not to the surrounding variable
 						' declaration. Other post-assignment '<' tokens remain
 						' ordinary comparison operators.
-						If Not seenAssignment Or angles > 0 Or IsNewGenericTypeOpen(values, index) Or IsGenericInvocationTypeOpen(values, index) Or IsGenericTypeQualifierOpen(values, index) Or IsGenericRoutineReferenceTypeOpen(values, index) Then angles :+ 1
+						If parens = 0 And brackets = 0 Then
+							If Not seenAssignment Or angles > 0 Or IsNewGenericTypeOpen(values, index) Or IsGenericInvocationTypeOpen(values, index) Or IsGenericTypeQualifierOpen(values, index) Or IsGenericRoutineReferenceTypeOpen(values, index) Then angles :+ 1
+						End If
 					Case ">"
-						If angles > 0 Then angles :- 1
+						If parens = 0 And brackets = 0 And angles > 0 Then angles :- 1
 					Case ">="
-						If angles > 0 Then
+						If parens = 0 And brackets = 0 And angles > 0 Then
 							angles :- 1
-							If angles = 0 And parens = 0 And brackets = 0 Then seenAssignment = True
+							assignment = angles = 0
 						End If
 					Case "=", ":="
-						If parens = 0 And brackets = 0 And angles = 0 Then seenAssignment = True
+						assignment = parens = 0 And brackets = 0 And angles = 0
 				End Select
 				If values[index].text = "," And parens = 0 And brackets = 0 And angles = 0 Then split = True
+				If assignment And Not seenAssignment Then
+					seenAssignment = True
+					Local parsed:TExpressionParseResult = TBlitzMaxExpressionParser.ParseCommaDelimitedPrefix(values, index + 1, diagnostics)
+					If parsed Then
+						initializer = parsed.expression
+						index :+ parsed.consumed
+					End If
+				End If
 			End If
 
 			If split Then
 				Local allowKeywordName:Int = node.declarationToken.text.ToLower() = "field"
-				If index > start Then declaratorList.AddLast(ParseVariableDeclarator(values[start..index], isStaticArray, allowKeywordName))
+				If index > start Then declaratorList.AddLast(ParseVariableDeclarator(values[start..index], isStaticArray, allowKeywordName, initializer))
 				start = index + 1
 				seenAssignment = False
+				initializer = Null
 			End If
 		Next
 
@@ -2467,7 +2480,7 @@ Type TBlitzMaxSyntaxParser
 		Return closeIndex = values.length - 1 Or (closeIndex + 1 < values.length And values[closeIndex + 1].text = ",")
 	End Function
 
-	Method ParseVariableDeclarator:TVariableDeclaratorSyntax(values:TSyntaxToken[], isStaticArray:Int = False, allowKeywordName:Int = False)
+	Method ParseVariableDeclarator:TVariableDeclaratorSyntax(values:TSyntaxToken[], isStaticArray:Int = False, allowKeywordName:Int = False, initializer:TExpressionSyntax = Null)
 		values = TBlitzMaxTypeParser.SplitGenericCloseAssignment(values)
 		Local node:TVariableDeclaratorSyntax = New TVariableDeclaratorSyntax
 		node.kind = SYNTAX_VARIABLE_DECLARATOR
@@ -2492,13 +2505,7 @@ Type TBlitzMaxSyntaxParser
 		Else
 			node.metadataTokens = New TSyntaxToken[0]
 		End If
-		Local assignmentIndex:Int = -1
-		For Local index:Int = 1 Until valueEnd
-			If values[index].text = "=" Or values[index].text = ":=" Then
-				assignmentIndex = index
-				Exit
-			End If
-		Next
+		Local assignmentIndex:Int = FindTopLevelToken(values, "=", 1, valueEnd, ":=")
 		Local typeEnd:Int = valueEnd
 		If assignmentIndex >= 0 Then typeEnd = assignmentIndex
 		If typeEnd > 1 Then node.typeTokens = values[1..typeEnd] Else node.typeTokens = New TSyntaxToken[0]
@@ -2510,61 +2517,38 @@ Type TBlitzMaxSyntaxParser
 			If Not isStaticArray And node.callableType Then node.arrayDimensions = ParseDeclaratorArrayDimensions(node.callableType.suffixes)
 		Else
 			node.declaredType = parsedType
-			If Not isStaticArray And node.declaredType Then node.arrayDimensions = ParseDeclaratorArrayDimensions(node.declaredType.suffixes)
+			If Not isStaticArray And node.declaredType Then node.arrayDimensions = ParseDeclaratorArrayDimensions(node.declaredType.suffixes, node.declaredType.arrayRanks)
 		End If
 		If assignmentIndex >= 0 Then
 			node.assignmentToken = values[assignmentIndex]
 			If node.assignmentToken.text = ":=" Then node.inferenceToken = node.assignmentToken
-			node.initializer = TBlitzMaxExpressionParser.Parse(values[assignmentIndex + 1..valueEnd], diagnostics)
+			node.initializer = initializer
+			If Not node.initializer Then node.initializer = TBlitzMaxExpressionParser.Parse(values[assignmentIndex + 1..valueEnd], diagnostics)
 			If node.inferenceToken And Not node.initializer Then AddDiagnostic("BMX2052", TLanguageMessages.ParserInferredLocalRequiresInitializer(), node.inferenceToken.span)
 		End If
 		Return node
 	End Method
 
-	Method ParseDeclaratorArrayDimensions:TExpressionSyntax[](suffixes:TTypeSuffixSyntax[])
-		If Not suffixes.length Then Return New TExpressionSyntax[0]
+	Method ParseDeclaratorArrayDimensions:TExpressionSyntax[](suffixes:TTypeSuffixSyntax[], arrayRanks:Int[] = Null)
 		' Production BlitzMax accepts the allocated dimension on either side of
 		' an otherwise empty nested-array suffix: T[][4] and T[4][] both create
-		' the four-element outer array. Find the rightmost suffix which actually
-		' carries a dimension instead of requiring the final suffix to do so.
-		Local suffix:TTypeSuffixSyntax
-		For Local suffixIndex:Int = suffixes.length - 1 To 0 Step -1
-			Local candidate:TTypeSuffixSyntax = suffixes[suffixIndex]
-			If Not candidate Or candidate.suffixKind <> TYPE_SUFFIX_ARRAY Or candidate.tokens.length < 3 Then Continue
-			For Local tokenIndex:Int = 1 Until candidate.tokens.length - 1
-				If candidate.tokens[tokenIndex].text <> "," Then suffix = candidate; Exit
-			Next
-			If suffix Then Exit
-		Next
-		If Not suffix Then Return New TExpressionSyntax[0]
-		Local inner:TSyntaxToken[] = suffix.tokens[1..suffix.tokens.length - 1]
-		For Local token:TSyntaxToken = EachIn inner
-			If token.text <> "," Then
-				Local expressions:TList = New TList
-				Local start:Int
-				Local parentheses:Int
-				Local brackets:Int
-				For Local index:Int = 0 To inner.length
-					Local split:Int = index = inner.length
-					If Not split Then
-						Select inner[index].text
-							Case "(" parentheses :+ 1
-							Case ")" parentheses :- 1
-							Case "[" brackets :+ 1
-							Case "]" brackets :- 1
-							Case ","
-								If parentheses = 0 And brackets = 0 Then split = True
-						End Select
-					End If
-					If split Then
-						If index > start Then expressions.AddLast(TBlitzMaxExpressionParser.Parse(inner[start..index], diagnostics))
-						start = index + 1
-					End If
-				Next
-				Return ExpressionsToArray(expressions)
+		' the four-element outer array. Use the rightmost sized suffix.
+		Local dimensions:TExpressionSyntax[] = New TExpressionSyntax[0]
+		Local rankIndex:Int
+		For Local suffix:TTypeSuffixSyntax = EachIn suffixes
+			If suffix.suffixKind <> TYPE_SUFFIX_ARRAY Then Continue
+			If suffix.tokens.length > 2 Then
+				Local boundExpressions:TList = New TList
+				Local rank:Int = TBlitzMaxExpressionParser.ParseArrayDimensions(suffix.tokens, diagnostics, boundExpressions)
+				If rank Then
+					suffix.rank = rank
+					If arrayRanks Then arrayRanks[rankIndex] = rank
+					If boundExpressions.Count() Then dimensions = ExpressionsToArray(boundExpressions)
+				End If
 			End If
+			rankIndex :+ 1
 		Next
-		Return New TExpressionSyntax[0]
+		Return dimensions
 	End Method
 
 	Method ExtractStaticArrayBound(node:TVariableDeclaratorSyntax)
@@ -2574,10 +2558,7 @@ Type TBlitzMaxSyntaxParser
 			AddDiagnostic("BMX2015", TLanguageMessages.ParserStaticArrayRequiresBracketedLength(), node.span)
 			Return
 		End If
-		Local openIndex:Int = closeIndex - 1
-		While openIndex >= 0 And tokens[openIndex].text <> "["
-			openIndex :- 1
-		Wend
+		Local openIndex:Int = TBlitzMaxTypeParser.FindOpeningArrayBracket(tokens, closeIndex)
 		If openIndex < 0 Or openIndex + 1 = closeIndex Then
 			AddDiagnostic("BMX2015", TLanguageMessages.ParserStaticArrayRequiresLengthExpression(), node.span)
 			Return
@@ -2864,19 +2845,20 @@ Type TBlitzMaxSyntaxParser
 		Return -1
 	End Function
 
-	Function FindTopLevelToken:Int(tokens:TSyntaxToken[], text:String, start:Int)
+	Function FindTopLevelToken:Int(tokens:TSyntaxToken[], text:String, start:Int, limit:Int = -1, alternate:String = "")
 		Local parens:Int
 		Local brackets:Int
 		Local angles:Int
-		For Local index:Int = start Until tokens.length
-			If parens = 0 And brackets = 0 And angles = 0 And tokens[index].text = text Then Return index
+		If limit < 0 Then limit = tokens.length
+		For Local index:Int = start Until limit
+			If parens = 0 And brackets = 0 And angles = 0 And (tokens[index].text = text Or (alternate.length And tokens[index].text = alternate)) Then Return index
 			Select tokens[index].text
 				Case "(" parens :+ 1
 				Case ")" parens :- 1
 				Case "[" brackets :+ 1
 				Case "]" brackets :- 1
-				Case "<" angles :+ 1
-				Case ">" If angles > 0 Then angles :- 1
+				Case "<"; If parens = 0 And brackets = 0 Then angles :+ 1
+				Case ">"; If parens = 0 And brackets = 0 And angles > 0 Then angles :- 1
 			End Select
 		Next
 		Return -1
