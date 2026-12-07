@@ -98,8 +98,17 @@ Type TBlitzMaxTypeParser
 				Local close:Int = FindMatching(tokens, index, "[", "]")
 				If close < 0 Then Exit
 				Local rank:Int = 1
+				Local parens:Int
+				Local brackets:Int
 				For Local part:Int = index + 1 Until close
-					If tokens[part].text = "," Then rank :+ 1
+					Select tokens[part].text
+						Case "(" parens :+ 1
+						Case ")" parens :- 1
+						Case "[" brackets :+ 1
+						Case "]" brackets :- 1
+						Case ","
+							If parens = 0 And brackets = 0 Then rank :+ 1
+					End Select
 				Next
 				ranks :+ [rank]
 				Local suffix:TTypeSuffixSyntax = New TTypeSuffixSyntax
