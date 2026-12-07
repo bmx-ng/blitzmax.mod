@@ -15,7 +15,14 @@ Type TBlitzMaxTypeParser
 		Local result:TList = New TList
 		Local angles:Int
 		Local seenAssignment:Int
+		Local brackets:Int
 		For Local token:TSyntaxToken = EachIn tokens
+			If token.text = "[" Then brackets :+ 1
+			If brackets > 0 Then
+				result.AddLast(token)
+				If token.text = "]" Then brackets :- 1
+				Continue
+			End If
 			If Not seenAssignment And token.text = "<" Then
 				angles :+ 1
 				result.AddLast(token)
@@ -253,6 +260,19 @@ Type TBlitzMaxTypeParser
 				depth :- 1
 				If depth = 0 Then Return index
 			End If
+		Next
+		Return -1
+	End Function
+
+	Function FindOpeningArrayBracket:Int(tokens:TSyntaxToken[], closeIndex:Int)
+		Local depth:Int = 1
+		For Local index:Int = closeIndex - 1 To 0 Step -1
+			Select tokens[index].text
+				Case "]" depth :+ 1
+				Case "["
+					depth :- 1
+					If depth = 0 Then Return index
+			End Select
 		Next
 		Return -1
 	End Function

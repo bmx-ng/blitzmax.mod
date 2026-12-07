@@ -54,6 +54,20 @@ Type TBlitzMaxExpressionParser
 		Return parsed
 	End Function
 
+	' A comma belongs to the surrounding declaration only after the
+	' expression parser has consumed calls, indexes, and generic arguments.
+	Function ParseCommaDelimitedPrefix:TExpressionParseResult(tokens:TSyntaxToken[], start:Int, diagnostics:TList)
+		If start >= tokens.length Or tokens[start].text = "," Then Return Null
+		Local pendingDiagnostics:TList = New TList
+		Local parsed:TExpressionParseResult = ParsePrefix(tokens[start..], pendingDiagnostics)
+		Local nextIndex:Int = start + parsed.consumed
+		If Not parsed.consumed Or (nextIndex < tokens.length And tokens[nextIndex].text <> ",") Then Return Null
+		For Local diagnostic:TDiagnostic = EachIn pendingDiagnostics
+			diagnostics.AddLast(diagnostic)
+		Next
+		Return parsed
+	End Function
+
 	Method ParseRange:TExpressionSyntax()
 		Local lowerBound:TExpressionSyntax
 		Local lowerFromEndToken:TSyntaxToken
@@ -698,26 +712,8 @@ Type TBlitzMaxExpressionParser
 		Else
 			node.arguments = New TExpressionSyntax[0]
 			While position < limit And (Current().text = "[" Or Current().text = "[]")
-				If Current().text = "[]" Then
-					dimensionRanks :+ [1]
-					Advance()
-					Continue
-				End If
-				Advance()
-				Local rank:Int = 1
-				While position < limit And Current().text <> "]"
-					If Current().text = "," Then
-						rank :+ 1
-						Advance()
-					Else
-						dimensions.AddLast(ParseBinary(1))
-						If position < limit And Current().text = "," Then
-							rank :+ 1
-							Advance()
-						End If
-					End If
-				Wend
-				If position < limit And Current().text = "]" Then Advance() Else Exit
+				Local rank:Int = ReadArrayDimensions(dimensions)
+				If Not rank Then Exit
 				dimensionRanks :+ [rank]
 			Wend
 		End If
@@ -729,6 +725,36 @@ Type TBlitzMaxExpressionParser
 		If position > 0 Then endOffset = tokens[position - 1].span.EndOffset()
 		node.span = TSourceSpan.Create(start, endOffset - start)
 		Return node
+	End Method
+
+	Function ParseArrayDimensions:Int(tokens:TSyntaxToken[], diagnostics:TList, dimensions:TList)
+		Local parser:TBlitzMaxExpressionParser = New TBlitzMaxExpressionParser
+		parser.tokens = tokens
+		parser.limit = tokens.length
+		parser.diagnostics = diagnostics
+		Return parser.ReadArrayDimensions(dimensions)
+	End Function
+
+	Method ReadArrayDimensions:Int(dimensions:TList)
+		Local empty:Int = Current().text = "[]"
+		Advance()
+		If empty Then Return 1
+		Local rank:Int = 1
+		While position < limit And Current().text <> "]"
+			If Current().text = "," Then
+				rank :+ 1
+				Advance()
+			Else
+				dimensions.AddLast(ParseRange())
+				If position < limit And Current().text <> "," And Current().text <> "]" Then
+					AddDiagnostic("BMX2102", TLanguageMessages.ParserUnexpectedTokenInExpression(Current().text), Current().span)
+					Return 0
+				End If
+			End If
+		Wend
+		If position >= limit Then Return 0
+		Advance()
+		Return rank
 	End Method
 
 	Method ParseConstructorDelegationCall:TCallExpressionSyntax()

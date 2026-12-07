@@ -127,31 +127,49 @@ Type TBlitzMaxSignatureParser
 		Local parens:Int
 		Local brackets:Int
 		Local angles:Int
+		Local defaultValue:TExpressionSyntax
+		Local seenAssignment:Int
 		For Local index:Int = 0 To tokens.length
 			Local split:Int = index = tokens.length
 			If Not split Then
+				Local assignment:Int
 				Select tokens[index].text
 					Case "(" parens :+ 1
 					Case ")" parens :- 1
 					Case "[" brackets :+ 1
 					Case "]" brackets :- 1
-					Case "<" angles :+ 1
-					Case ">" angles :- 1
+					Case "<"; If parens = 0 And brackets = 0 Then angles :+ 1
+					Case ">"; If parens = 0 And brackets = 0 And angles > 0 Then angles :- 1
 					Case ">="
-						If angles > 0 Then angles :- 1
+						If parens = 0 And brackets = 0 And angles > 0 Then
+							angles :- 1
+							assignment = angles = 0
+						End If
+					Case "="
+						assignment = parens = 0 And brackets = 0 And angles = 0
 					Case ","
 						If parens = 0 And brackets = 0 And angles = 0 Then split = True
 				End Select
+				If assignment And Not seenAssignment Then
+					seenAssignment = True
+					Local parsed:TExpressionParseResult = TBlitzMaxExpressionParser.ParseCommaDelimitedPrefix(tokens, index + 1, diagnostics)
+					If parsed Then
+						defaultValue = parsed.expression
+						index :+ parsed.consumed
+					End If
+				End If
 			End If
 			If split Then
-				If index > start Then result.AddLast(ParseParameter(tokens[start..index], diagnostics))
+				If index > start Then result.AddLast(ParseParameter(tokens[start..index], diagnostics, defaultValue))
 				start = index + 1
+				defaultValue = Null
+				seenAssignment = False
 			End If
 		Next
 		Return ParametersToArray(result)
 	End Function
 
-	Function ParseParameter:TParameterSyntax(tokens:TSyntaxToken[], diagnostics:TList)
+	Function ParseParameter:TParameterSyntax(tokens:TSyntaxToken[], diagnostics:TList, defaultValue:TExpressionSyntax = Null)
 		tokens = TBlitzMaxTypeParser.SplitGenericCloseAssignment(tokens)
 		Local node:TParameterSyntax = New TParameterSyntax
 		node.kind = SYNTAX_PARAMETER
@@ -192,7 +210,8 @@ Type TBlitzMaxSignatureParser
 		End If
 		If assignmentIndex >= 0 Then
 			node.assignmentToken = tokens[assignmentIndex]
-			node.defaultValue = TBlitzMaxExpressionParser.Parse(tokens[assignmentIndex + 1..], diagnostics)
+			node.defaultValue = defaultValue
+			If Not node.defaultValue Then node.defaultValue = TBlitzMaxExpressionParser.Parse(tokens[assignmentIndex + 1..], diagnostics)
 		End If
 		Return node
 	End Function
@@ -203,10 +222,7 @@ Type TBlitzMaxSignatureParser
 			diagnostics.AddLast(TDiagnostic.Create("BMX2210", TLanguageMessages.SignatureStaticArrayParameterRequiresBracketedLength(), DIAGNOSTIC_ERROR, node.span))
 			Return tokens
 		End If
-		Local openIndex:Int = closeIndex - 1
-		While openIndex >= 0 And tokens[openIndex].text <> "["
-			openIndex :- 1
-		Wend
+		Local openIndex:Int = TBlitzMaxTypeParser.FindOpeningArrayBracket(tokens, closeIndex)
 		If openIndex < 0 Or openIndex + 1 = closeIndex Then
 			diagnostics.AddLast(TDiagnostic.Create("BMX2210", TLanguageMessages.SignatureStaticArrayParameterRequiresLengthExpression(), DIAGNOSTIC_ERROR, node.span))
 			Return tokens
@@ -267,9 +283,9 @@ Type TBlitzMaxSignatureParser
 		For Local index:Int = start Until tokens.length
 			If tokens[index].text = "(" And angles = 0 And brackets = 0 Then Return index
 			Select tokens[index].text
-				Case "<" angles :+ 1
-				Case ">" angles :- 1
-				Case ">="; If angles > 0 Then angles :- 1
+				Case "<"; If brackets = 0 Then angles :+ 1
+				Case ">"; If brackets = 0 And angles > 0 Then angles :- 1
+				Case ">="; If brackets = 0 And angles > 0 Then angles :- 1
 				Case "[" brackets :+ 1
 				Case "]" brackets :- 1
 			End Select
@@ -299,8 +315,8 @@ Type TBlitzMaxSignatureParser
 				Case ")" parens :- 1
 				Case "[" brackets :+ 1
 				Case "]" brackets :- 1
-				Case "<" angles :+ 1
-				Case ">" If angles > 0 Then angles :- 1
+				Case "<"; If parens = 0 And brackets = 0 Then angles :+ 1
+				Case ">"; If parens = 0 And brackets = 0 And angles > 0 Then angles :- 1
 			End Select
 			If parens = 0 And brackets = 0 And angles = 0 And tokens[index].text = text Then Return index
 		Next
