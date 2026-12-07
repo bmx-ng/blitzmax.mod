@@ -5,6 +5,7 @@ SuperStrict
 
 Import BlitzMax.Locale
 
+Import "generic_template_codec.bmx"
 Import "interface_model.bmx"
 Import "syntax.bmx"
 
@@ -20,6 +21,7 @@ Type TSnapshotText
 	' carried by the snapshot.
 	Field genericTemplateArtifact:TGenericTemplateArtifact
 	Field genericTemplateDiagnostics:String[] = New String[0]
+	Field genericTemplateStructuredDiagnostics:TDiagnostic[] = New TDiagnostic[0]
 
 	Function Create:TSnapshotText(path:String, text:String)
 		Local result:TSnapshotText = New TSnapshotText
@@ -32,6 +34,12 @@ Type TSnapshotText
 		Local result:TSnapshotText = New TSnapshotText
 		result.path = path
 		result.interfaceFile = interfaceFile
+		Return result
+	End Function
+
+	Function CreateDecodedGenericTemplate:TSnapshotText(path:String, artifact:TGenericTemplateArtifact, diagnostics:TDiagnostic[])
+		Local result:TSnapshotText = CreateGenericTemplate(path, artifact, TGenericTemplateArtifactCodec.RenderDiagnostics(diagnostics))
+		result.genericTemplateStructuredDiagnostics = diagnostics[..]
 		Return result
 	End Function
 

@@ -229,7 +229,7 @@ placeholders = []
 [[message]]
 id = 33
 name = "generic.routine_reference_arguments_unsupported"
-translated = true
+translated = false
 text = "Spezialisierungs-Argumente der Generische Routinen-Referenz liegen außerhalb des unterstützten kanonischen Wert/Referenz-Slices"
 placeholders = []
 
@@ -243,7 +243,7 @@ placeholders = []
 [[message]]
 id = 35
 name = "generic.routine_reference_containing_type_arguments_unsupported"
-translated = true
+translated = false
 text = "Argumente des enthaltenden Typs der generischen Routinen-Referenz liegen außerhalb des unterstützten kanonischen Wert/Referenzbereichs"
 placeholders = []
 
@@ -257,7 +257,7 @@ placeholders = []
 [[message]]
 id = 37
 name = "generic.routine_specialization_arguments_unsupported"
-translated = true
+translated = false
 text = "Generische Routinen-Spezialisierungs-Argumente liegen außerhalb des unterstützten kanonischen Wert/Referenzbereichs"
 placeholders = []
 
@@ -271,7 +271,7 @@ placeholders = []
 [[message]]
 id = 39
 name = "generic.method_containing_type_arguments_unsupported"
-translated = true
+translated = false
 text = "Argumente des enthaltenden Typs der generischen Methode liegen außerhalb des unterstützten kanonischen Wert/Referenzbereichs"
 placeholders = []
 
@@ -306,28 +306,28 @@ placeholders = []
 [[message]]
 id = 44
 name = "interface_emission.global_type_unsupported"
-translated = true
+translated = false
 text = "Öffentlicher globaler Typ '{typeName}' liegt außerhalb des kompakten Interfacebereichs"
 placeholders = [{ name = "typeName", type = "string" }]
 
 [[message]]
 id = 45
 name = "interface_emission.callable_array_global_unsupported"
-translated = true
+translated = false
 text = "Aufrufbares globales Array '{globalName}' liegt außerhalb des kompakten Interfacebereichs"
 placeholders = [{ name = "globalName", type = "string" }]
 
 [[message]]
 id = 46
 name = "interface_emission.callable_global_return_type_unsupported"
-translated = true
+translated = false
 text = "Rückgabetyp '{typeName}' der aufrufbaren Globalen liegt außerhalb des kompakten Interfacebereichs"
 placeholders = [{ name = "typeName", type = "string" }]
 
 [[message]]
 id = 47
 name = "interface_emission.callable_global_parameters_unsupported"
-translated = true
+translated = false
 text = "Aufrufbare Globale '{globalName}' hat Parameter außerhalb des kompakten Interfacebereichs"
 placeholders = [{ name = "globalName", type = "string" }]
 
@@ -439,21 +439,21 @@ placeholders = [{ name = "interfaceName", type = "string" }]
 [[message]]
 id = 63
 name = "interface_emission.interface_method_callable_return_type_unsupported"
-translated = true
+translated = false
 text = "Aufrufbarer Rückgabetyp '{typeName}' der öffentlichen (public) Interfacemethode liegt außerhalb des kompakten Interfacebereichs"
 placeholders = [{ name = "typeName", type = "string" }]
 
 [[message]]
 id = 64
 name = "interface_emission.interface_method_callable_signature_unsupported"
-translated = true
+translated = false
 text = "Öffentliche (public) Interfacemethode '{methodName}' hat eine aufrufbare Rückgabezuweisung außerhalb des kompakten Interfacebereichs"
 placeholders = [{ name = "methodName", type = "string" }]
 
 [[message]]
 id = 65
 name = "interface_emission.interface_method_return_type_unsupported"
-translated = true
+translated = false
 text = "Rückgabetyp '{typeName}' der öffentlichen (public) Interfacemethode liegt außerhalb des kompakten Interfacebereichs"
 placeholders = [{ name = "typeName", type = "string" }]
 
@@ -467,7 +467,7 @@ placeholders = [{ name = "methodName", type = "string" }]
 [[message]]
 id = 67
 name = "interface_emission.interface_method_parameters_unsupported"
-translated = true
+translated = false
 text = "Öffentliche (public) Interfacemethode '{methodName}' hat Parameter außerhalb des kompakten Interfacebereichs"
 placeholders = [{ name = "methodName", type = "string" }]
 
@@ -488,28 +488,28 @@ placeholders = []
 [[message]]
 id = 70
 name = "interface_emission.struct_static_array_element_type_unsupported"
-translated = true
+translated = false
 text = "Elementtyp '{typeName}' des StaticArray-Field des öffentlichen (public) Structs liegt außerhalb des kompakten Interfacebereichs"
 placeholders = [{ name = "typeName", type = "string" }]
 
 [[message]]
 id = 71
 name = "interface_emission.struct_callable_field_type_unsupported"
-translated = true
+translated = false
 text = "Aufrufbarer Field-Typ '{typeName}' des öffentlichen (public) Struct liegt außerhalb des kompakten Interfacebereichs"
 placeholders = [{ name = "typeName", type = "string" }]
 
 [[message]]
 id = 72
 name = "interface_emission.struct_callable_array_field_type_unsupported"
-translated = true
+translated = false
 text = "Aufrufbarer Array-Field-Typ '{typeName}' des öffentlichen (public) Struct liegt außerhalb des kompakten Interfacebereichs"
 placeholders = [{ name = "typeName", type = "string" }]
 
 [[message]]
 id = 73
 name = "interface_emission.struct_field_type_unsupported"
-translated = true
+translated = false
 text = "Field-Typ '{typeName}' des öffentlichen (public) Struct liegt außerhalb des kompakten Interfacebereichs"
 placeholders = [{ name = "typeName", type = "string" }]
 
@@ -523,7 +523,7 @@ placeholders = []
 [[message]]
 id = 75
 name = "interface_emission.type_base_unpublishable"
-translated = true
+translated = false
 text = "Öffentlicher (public) Typ '{typeName}' hat eine Basisklasse außerhalb des kompakten Interfacebereichs"
 placeholders = [{ name = "typeName", type = "string" }]
 
@@ -544,56 +544,56 @@ placeholders = [{ name = "typeName", type = "string" }]
 [[message]]
 id = 78
 name = "interface_emission.type_static_array_field_element_type_unsupported"
-translated = true
+translated = false
 text = "Elementtyp '{typeName}' des StaticArray-Field des öffentlichen (public) Typs liegt außerhalb des kompakten Interfacebereichs"
 placeholders = [{ name = "typeName", type = "string" }]
 
 [[message]]
 id = 79
 name = "interface_emission.type_field_type_unsupported"
-translated = true
+translated = false
 text = "Field-Typ '{typeName}' des öffentlichen (public) Typs liegt außerhalb des kompakten Interfacebereichs"
 placeholders = [{ name = "typeName", type = "string" }]
 
 [[message]]
 id = 80
 name = "interface_emission.type_routine_callable_return_type_unsupported"
-translated = true
+translated = false
 text = "Aufrufbarer Routinen-Rückgabetyp '{typeName}' des öffentlichen (public) Typs liegt außerhalb des kompakten Interfacebereichs"
 placeholders = [{ name = "typeName", type = "string" }]
 
 [[message]]
 id = 81
 name = "interface_emission.type_routine_callable_signature_unsupported"
-translated = true
+translated = false
 text = "Typ-Routine '{routineName}' hat eine aufrufbare Rückgabezuweisung außerhalb des kompakten Interfacebereichs"
 placeholders = [{ name = "routineName", type = "string" }]
 
 [[message]]
 id = 82
 name = "interface_emission.type_routine_return_type_unsupported"
-translated = true
+translated = false
 text = "Rückgabetyp '{typeName}' der öffentlichen (public) Typ-Routine liegt außerhalb des kompakten Interfacebereichs"
 placeholders = [{ name = "typeName", type = "string" }]
 
 [[message]]
 id = 83
 name = "interface_emission.type_routine_default_argument_unsupported"
-translated = true
+translated = false
 text = "Typ-Routine '{routineName}' hat ein Standardargument außerhalb des kompakten Interfacebereichs"
 placeholders = [{ name = "routineName", type = "string" }]
 
 [[message]]
 id = 84
 name = "interface_emission.type_routine_parameters_unsupported"
-translated = true
+translated = false
 text = "Typ-Routine '{routineName}' hat Parameter außerhalb des kompakten Interfacebereichs"
 placeholders = [{ name = "routineName", type = "string" }]
 
 [[message]]
 id = 85
 name = "interface_emission.constant_type_unsupported"
-translated = true
+translated = false
 text = "Öffentlicher (public) Konstantentyp '{typeName}' liegt außerhalb des kompakten Interfacebereichs"
 placeholders = [{ name = "typeName", type = "string" }]
 
@@ -614,35 +614,35 @@ placeholders = [{ name = "constantName", type = "string" }]
 [[message]]
 id = 88
 name = "interface_emission.routine_callable_return_type_unsupported"
-translated = true
+translated = false
 text = "Aufrufbarer Routinen-Rückgabetyp '{typeName}' der öffentlichen (public) Routine liegt außerhalb des kompakten Interfacebereichs"
 placeholders = [{ name = "typeName", type = "string" }]
 
 [[message]]
 id = 89
 name = "interface_emission.routine_callable_signature_unsupported"
-translated = true
+translated = false
 text = "Öffentliche (public) Routine '{routineName}' hat eine aufrufbare Rückgabezuweisung außerhalb des kompakten Interfacebereichs"
 placeholders = [{ name = "routineName", type = "string" }]
 
 [[message]]
 id = 90
 name = "interface_emission.routine_return_type_unsupported"
-translated = true
+translated = false
 text = "Rückgabetyp '{typeName}' der öffentlichen (public) Routine liegt außerhalb des kompakten Interfacebereichs"
 placeholders = [{ name = "typeName", type = "string" }]
 
 [[message]]
 id = 91
 name = "interface_emission.routine_default_argument_unsupported"
-translated = true
+translated = false
 text = "Öffentliche (public) Routine '{routineName}' hat ein Standardargument außerhalb des kompakten Interfacebereichs"
 placeholders = [{ name = "routineName", type = "string" }]
 
 [[message]]
 id = 92
 name = "interface_emission.routine_parameters_unsupported"
-translated = true
+translated = false
 text = "Öffentliche (public) Routine '{routineName}' hat Parameter außerhalb des kompakten Interfacebereichs"
 placeholders = [{ name = "routineName", type = "string" }]
 
@@ -677,7 +677,7 @@ placeholders = []
 [[message]]
 id = 97
 name = "ir_lowering.enum_underlying_type_outside_integral_scalar_slice"
-translated = true
+translated = false
 text = "Der zugrundeliegende Typ '{typeName}' des Enums liegt außerhalb des ganzzahligen skalaren Bereichs"
 placeholders = [{ name = "typeName", type = "string" }]
 
@@ -733,7 +733,7 @@ placeholders = [{ name = "structName", type = "string" }]
 [[message]]
 id = 105
 name = "ir_lowering.struct_field_type_outside_layout_slice"
-translated = true
+translated = false
 text = "Struct-Field-Typ '{typeName}' liegt außerhalb des Skalar-, StaticArray- und verschachtelten Struct-Layoutbereichs"
 placeholders = [{ name = "typeName", type = "string" }]
 
@@ -782,7 +782,7 @@ placeholders = []
 [[message]]
 id = 112
 name = "ir_lowering.interface_method_return_type_outside_abi_slice"
-translated = true
+translated = false
 text = "Der Rückgabetyp '{typeName}' der Interfacemethode liegt außerhalb des aktuellen ABI-Bereichs"
 placeholders = [{ name = "typeName", type = "string" }]
 
@@ -796,7 +796,7 @@ placeholders = []
 [[message]]
 id = 114
 name = "ir_lowering.type_field_type_outside_object_layout_slice"
-translated = true
+translated = false
 text = "Field-Typ '{typeName}' liegt außerhalb des einfachen Objekt-Layoutbereichs"
 placeholders = [{ name = "typeName", type = "string" }]
 
@@ -985,14 +985,14 @@ placeholders = []
 [[message]]
 id = 141
 name = "ir_lowering.routine_return_type_outside_scalar_slice"
-translated = true
+translated = false
 text = "Rückgabetyp '{typeName}' der Routine liegt außerhalb des skalaren IR-Bereichs"
 placeholders = [{ name = "typeName", type = "string" }]
 
 [[message]]
 id = 142
 name = "ir_lowering.callable_parameters_require_value_passing"
-translated = true
+translated = false
 text = "Aufrufbare Parameter erfordern eine Wertübergabe im Standard-C-ABI-IR-Slice"
 placeholders = []
 
@@ -1006,7 +1006,7 @@ placeholders = []
 [[message]]
 id = 144
 name = "ir_lowering.parameter_type_outside_ordinary_c_abi_slice"
-translated = true
+translated = false
 text = "Parametertyp '{typeName}' liegt außerhalb des Standard-C-ABI-IR-Bereichs"
 placeholders = [{ name = "typeName", type = "string" }]
 
@@ -1244,7 +1244,7 @@ placeholders = []
 [[message]]
 id = 178
 name = "ir_lowering.variable_type_outside_scalar_slice"
-translated = true
+translated = false
 text = "Der Variablentyp '{typeName}' liegt außerhalb des skalaren IR-Bereichs"
 placeholders = [{ name = "typeName", type = "string" }]
 
@@ -1370,7 +1370,7 @@ placeholders = [{ name = "typeName", type = "string" }]
 [[message]]
 id = 196
 name = "ir_lowering.expression_type_outside_scalar_slice"
-translated = true
+translated = false
 text = "Ausdruckstyp '{typeName}' liegt außerhalb des skalaren IR-Bereichs"
 placeholders = [{ name = "typeName", type = "string" }]
 
@@ -1433,7 +1433,7 @@ placeholders = []
 [[message]]
 id = 205
 name = "ir_lowering.slice_receiver_type_unsupported"
-translated = true
+translated = false
 text = "Der Slice-Receiver-Typ '{typeName}' liegt außerhalb des zulässigen Bereichs für Strings und eindimensionale Heap-Arrays"
 placeholders = [{ name = "typeName", type = "string" }]
 
@@ -1769,7 +1769,7 @@ placeholders = [{ name = "layoutDetail", type = "string" }]
 [[message]]
 id = 253
 name = "ir_lowering.imported_field_type_outside_value_abi"
-translated = true
+translated = false
 text = "Der importierte Field-Type '{typeName}' liegt außerhalb des aktuellen Wert-ABI-Bereichs"
 placeholders = [{ name = "typeName", type = "string" }]
 
@@ -1797,7 +1797,7 @@ placeholders = [{ name = "parameterIndex", type = "integer" }]
 [[message]]
 id = 257
 name = "ir_lowering.callable_default_outside_function_pointer_slice"
-translated = true
+translated = false
 text = "Das Standardargument für aufrufbare Typen liegt außerhalb des Standard-C-Funktionszeiger-IR-Bereichs"
 placeholders = []
 
@@ -1902,14 +1902,14 @@ placeholders = [{ name = "abiName", type = "string" }]
 [[message]]
 id = 272
 name = "ir_lowering.imported_routine_return_outside_scalar_abi"
-translated = true
+translated = false
 text = "Der Rückgabetyp '{typeName}' der importierten Routine liegt außerhalb des skalaren ABI-Bereichs"
 placeholders = [{ name = "typeName", type = "string" }]
 
 [[message]]
 id = 273
 name = "ir_lowering.imported_routine_parameter_outside_ordinary_c_abi"
-translated = true
+translated = false
 text = "Der Parametertyp '{parameterType}' der importierten Routine '{routineName}' liegt außerhalb des unterstützten Standard-C-ABI-Bereichs"
 placeholders = [{ name = "routineName", type = "string" }, { name = "parameterType", type = "string" }]
 
@@ -1951,7 +1951,7 @@ placeholders = [{ name = "methodName", type = "string" }]
 [[message]]
 id = 279
 name = "ir_lowering.imported_method_return_type_unsupported"
-translated = true
+translated = false
 text = "Der Rückgabetyp '{typeName}' der importierten Methode liegt außerhalb des aktuellen Wert-ABI-Bereichs"
 placeholders = [{ name = "typeName", type = "string" }]
 
@@ -2007,7 +2007,7 @@ placeholders = [{ name = "globalName", type = "string" }]
 [[message]]
 id = 287
 name = "ir_lowering.imported_global_type_outside_abi_slice"
-translated = true
+translated = false
 text = "Der Typ '{typeName}' der importierten/nativen globalen Variable liegt außerhalb des Skalar-, Pointer- und aufrufbaren ABI-Bereichs"
 placeholders = [{ name = "typeName", type = "string" }]
 
@@ -2035,7 +2035,7 @@ placeholders = [{ name = "structName", type = "string" }]
 [[message]]
 id = 291
 name = "ir_lowering.imported_struct_field_type_outside_layout"
-translated = true
+translated = false
 text = "Der Field-Typ '{typeName}' des importierten Struct liegt außerhalb des aktuellen Layout-Bereichs"
 placeholders = [{ name = "typeName", type = "string" }]
 
@@ -2049,7 +2049,7 @@ placeholders = [{ name = "routineName", type = "string" }]
 [[message]]
 id = 293
 name = "ir_lowering.imported_struct_routine_return_type_unsupported"
-translated = true
+translated = false
 text = "Der Rückgabetyp '{typeName}' der importierten Struct-Routine liegt außerhalb des aktuellen Wert-Bereichs"
 placeholders = [{ name = "typeName", type = "string" }]
 
@@ -2182,7 +2182,7 @@ placeholders = []
 [[message]]
 id = 312
 name = "c_backend.pico_imported_type_field_unsupported"
-translated = true
+translated = false
 text = "Das Field des importierten Typs '{typeName}.{fieldName}' liegt außerhalb des aktuellen Pico-Objekt-Layout-Bereichs"
 placeholders = [{ name = "typeName", type = "string" }, { name = "fieldName", type = "string" }]
 

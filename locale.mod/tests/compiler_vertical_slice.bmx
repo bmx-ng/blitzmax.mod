@@ -79,7 +79,7 @@ AssertEqual("Interface method 'IWriter.Write' has no lowered implementation", in
 AssertIdentity(interfaceLoweringDiagnostic, BCC_MSG_IR_LOWERING_INTERFACE_METHOD_IMPLEMENTATION_MISSING, "IR Interface diagnostic")
 
 Local typeLoweringDiagnostic:TCompilerDiagnostic = TCompilerDiagnostic.Create("BMXC1144", TBccMessages.IrLoweringTypeFieldTypeOutsideObjectLayoutSlice("Unsupported"))
-AssertEqual("Field type 'Unsupported' is outside the simple object layout slice", typeLoweringDiagnostic.MessageFor(germanContext), "IR Type placeholder fallback")
+AssertEqual("Field type 'Unsupported' is unsupported in a Type field", typeLoweringDiagnostic.MessageFor(germanContext), "IR Type placeholder fallback")
 AssertIdentity(typeLoweringDiagnostic, BCC_MSG_IR_LOWERING_TYPE_FIELD_TYPE_OUTSIDE_OBJECT_LAYOUT_SLICE, "IR Type diagnostic")
 
 Local captureDiagnostic:TCompilerDiagnostic = TCompilerDiagnostic.Create("BMXC1248", TBccMessages.IrLoweringCapturedValueEnvironmentTypeUnsupported("offset", "Function"))
@@ -95,7 +95,7 @@ AssertEqual("Closure values have no native ABI representation", closureAbiDiagno
 AssertIdentity(closureAbiDiagnostic, BCC_MSG_IR_LOWERING_CLOSURE_NATIVE_ABI_REPRESENTATION_MISSING, "Closure ABI diagnostic")
 
 Local routineDiagnostic:TCompilerDiagnostic = TCompilerDiagnostic.Create("BMXC1106", TBccMessages.IrLoweringRoutineReturnTypeOutsideScalarSlice("Tuple"))
-AssertEqual("Routine return type 'Tuple' is outside the scalar IR slice", routineDiagnostic.MessageFor(germanContext), "routine type placeholder fallback")
+AssertEqual("Routine return type 'Tuple' is unsupported here", routineDiagnostic.MessageFor(germanContext), "routine type placeholder fallback")
 AssertIdentity(routineDiagnostic, BCC_MSG_IR_LOWERING_ROUTINE_RETURN_TYPE_OUTSIDE_SCALAR_SLICE, "routine type diagnostic")
 
 Local externDiagnostic:TCompilerDiagnostic = TCompilerDiagnostic.Create("BMXC1102", TBccMessages.IrLoweringExternRoutineRequiresNativeAbiBinding())
@@ -143,7 +143,7 @@ AssertEqual("Field access is outside the lowered object layout (receiver 'TValue
 AssertIdentity(fieldLayoutDiagnostic, BCC_MSG_IR_LOWERING_FIELD_ACCESS_OUTSIDE_OBJECT_LAYOUT, "field layout diagnostic")
 
 Local importedRoutineDiagnostic:TCompilerDiagnostic = TCompilerDiagnostic.Create("BMXC1112", TBccMessages.IrLoweringImportedRoutineParameterOutsideOrdinaryCAbi("Example.Run", "Tuple"))
-AssertEqual("Imported routine 'Example.Run' parameter type 'Tuple' is outside the supported ordinary-C ABI slice", importedRoutineDiagnostic.MessageFor(germanContext), "imported routine placeholder fallback")
+AssertEqual("Imported routine 'Example.Run' parameter type 'Tuple' cannot be passed using this calling convention", importedRoutineDiagnostic.MessageFor(germanContext), "imported routine placeholder fallback")
 AssertIdentity(importedRoutineDiagnostic, BCC_MSG_IR_LOWERING_IMPORTED_ROUTINE_PARAMETER_OUTSIDE_ORDINARY_C_ABI, "imported routine diagnostic")
 
 Local importedMethodDiagnostic:TCompilerDiagnostic = TCompilerDiagnostic.Create("BMXC1172", TBccMessages.IrLoweringImportedMethodClassSlotAbiNameMissing("Example.Write", "_example_write"))
@@ -165,7 +165,7 @@ AssertEqual("Compiler IR module was not available", cBackendDiagnostics[0].Messa
 AssertIdentity(cBackendDiagnostics[0], BCC_MSG_C_BACKEND_COMPILER_IR_MODULE_UNAVAILABLE, "C-backend internal diagnostic")
 
 Local picoFieldDiagnostic:TCompilerDiagnostic = TCompilerDiagnostic.Create("BMXC2029", TBccMessages.CBackendPicoImportedTypeFieldUnsupported("TValue", "items"))
-AssertEqual("Imported Type field 'TValue.items' is outside the current Pico object-layout slice", picoFieldDiagnostic.MessageFor(germanContext), "Pico field placeholder fallback")
+AssertEqual("Imported Type field 'TValue.items' is unsupported on the Pico target", picoFieldDiagnostic.MessageFor(germanContext), "Pico field placeholder fallback")
 AssertIdentity(picoFieldDiagnostic, BCC_MSG_C_BACKEND_PICO_IMPORTED_TYPE_FIELD_UNSUPPORTED, "Pico field diagnostic")
 
 Local backendLayoutDiagnostic:TCompilerDiagnostic = TCompilerDiagnostic.Create("BMXC2084", TBccMessages.CBackendDebugVariableTypetagIncomplete("item", "Tuple"))

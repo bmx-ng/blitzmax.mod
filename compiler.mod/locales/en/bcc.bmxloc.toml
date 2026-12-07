@@ -261,7 +261,7 @@ placeholders = []
 [[message]]
 id = 33
 name = "generic.routine_reference_arguments_unsupported"
-text = "Generic routine-reference specialization arguments are outside the supported canonical value/reference slice"
+text = "Generic routine-reference specialization arguments use types that the compiler cannot specialize"
 description = "Reported when a generic routine reference contains a type argument without a supported canonical identity."
 diagnostic_codes = ["BMXC3040"]
 placeholders = []
@@ -277,7 +277,7 @@ placeholders = []
 [[message]]
 id = 35
 name = "generic.routine_reference_containing_type_arguments_unsupported"
-text = "Generic routine-reference containing-Type arguments are outside the supported canonical value/reference slice"
+text = "Generic routine-reference containing-Type arguments use types that the compiler cannot specialize"
 description = "Reported when a generic method reference's containing-Type arguments lack supported canonical identities."
 diagnostic_codes = ["BMXC3040"]
 placeholders = []
@@ -293,7 +293,7 @@ placeholders = []
 [[message]]
 id = 37
 name = "generic.routine_specialization_arguments_unsupported"
-text = "Generic routine specialization arguments are outside the supported canonical value/reference slice"
+text = "Generic routine specialization arguments use types that the compiler cannot specialize"
 description = "Reported when a generic routine call contains a type argument without a supported canonical identity."
 diagnostic_codes = ["BMXC3040"]
 placeholders = []
@@ -309,7 +309,7 @@ placeholders = []
 [[message]]
 id = 39
 name = "generic.method_containing_type_arguments_unsupported"
-text = "Generic method containing-Type arguments are outside the supported canonical value/reference slice"
+text = "Generic method containing-Type arguments use types that the compiler cannot specialize"
 description = "Reported when a generic method call's containing-Type arguments lack supported canonical identities."
 diagnostic_codes = ["BMXC3040"]
 placeholders = []
@@ -349,7 +349,7 @@ placeholders = []
 [[message]]
 id = 44
 name = "interface_emission.global_type_unsupported"
-text = "Public Global type '{typeName}' is outside the compact interface slice"
+text = "Public Global type '{typeName}' cannot be published in a module interface"
 description = "Reported when a published Global uses a type that cannot be encoded in the compact interface."
 diagnostic_codes = ["BMXC2065"]
 placeholders = [{ name = "typeName", type = "string" }]
@@ -357,7 +357,7 @@ placeholders = [{ name = "typeName", type = "string" }]
 [[message]]
 id = 45
 name = "interface_emission.callable_array_global_unsupported"
-text = "Callable-array Global '{globalName}' is outside the compact interface slice"
+text = "Callable-array Global '{globalName}' cannot be published in a module interface"
 description = "Reported when a published callable-array Global has an unsupported signature or rank."
 diagnostic_codes = ["BMXC2065"]
 placeholders = [{ name = "globalName", type = "string" }]
@@ -365,7 +365,7 @@ placeholders = [{ name = "globalName", type = "string" }]
 [[message]]
 id = 46
 name = "interface_emission.callable_global_return_type_unsupported"
-text = "Callable Global return type '{typeName}' is outside the compact interface slice"
+text = "Callable Global return type '{typeName}' cannot be published in a module interface"
 description = "Reported when a callable Global's return type cannot be encoded in the compact interface."
 diagnostic_codes = ["BMXC2065"]
 placeholders = [{ name = "typeName", type = "string" }]
@@ -373,7 +373,7 @@ placeholders = [{ name = "typeName", type = "string" }]
 [[message]]
 id = 47
 name = "interface_emission.callable_global_parameters_unsupported"
-text = "Callable Global '{globalName}' has parameters outside the compact interface slice"
+text = "Callable Global '{globalName}' has parameters the compiler cannot publish in a module interface"
 description = "Reported when a callable Global has an unsupported parameter type or passing mode."
 diagnostic_codes = ["BMXC2065"]
 placeholders = [{ name = "globalName", type = "string" }]
@@ -501,7 +501,7 @@ placeholders = [{ name = "interfaceName", type = "string" }]
 [[message]]
 id = 63
 name = "interface_emission.interface_method_callable_return_type_unsupported"
-text = "Public Interface method callable return type '{typeName}' is outside the compact interface slice"
+text = "Public Interface method callable return type '{typeName}' cannot be published in a module interface"
 description = "Reported when an Interface method returns a callable whose result type cannot be published."
 diagnostic_codes = ["BMXC2062"]
 placeholders = [{ name = "typeName", type = "string" }]
@@ -509,7 +509,7 @@ placeholders = [{ name = "typeName", type = "string" }]
 [[message]]
 id = 64
 name = "interface_emission.interface_method_callable_signature_unsupported"
-text = "Public Interface method '{methodName}' has a callable return signature outside the compact interface slice"
+text = "Public Interface method '{methodName}' returns a Function or Closure signature the compiler cannot publish in a module interface"
 description = "Reported when an Interface method's callable return has unsupported parameters."
 diagnostic_codes = ["BMXC2062"]
 placeholders = [{ name = "methodName", type = "string" }]
@@ -517,7 +517,7 @@ placeholders = [{ name = "methodName", type = "string" }]
 [[message]]
 id = 65
 name = "interface_emission.interface_method_return_type_unsupported"
-text = "Public Interface method return type '{typeName}' is outside the compact interface slice"
+text = "Public Interface method return type '{typeName}' cannot be published in a module interface"
 description = "Reported when an Interface method return type cannot be published."
 diagnostic_codes = ["BMXC2062"]
 placeholders = [{ name = "typeName", type = "string" }]
@@ -533,7 +533,7 @@ placeholders = [{ name = "methodName", type = "string" }]
 [[message]]
 id = 67
 name = "interface_emission.interface_method_parameters_unsupported"
-text = "Public Interface method '{methodName}' has parameters outside the compact interface slice"
+text = "Public Interface method '{methodName}' has parameters the compiler cannot publish in a module interface"
 description = "Reported when an Interface method has an unsupported parameter type or passing mode."
 diagnostic_codes = ["BMXC2062"]
 placeholders = [{ name = "methodName", type = "string" }]
@@ -557,7 +557,7 @@ placeholders = []
 [[message]]
 id = 70
 name = "interface_emission.struct_static_array_element_type_unsupported"
-text = "Public Struct StaticArray field element type '{typeName}' is outside the compact interface slice"
+text = "Public Struct StaticArray field element type '{typeName}' cannot be published in a module interface"
 description = "Reported when a published Struct's StaticArray field element type cannot be encoded."
 diagnostic_codes = ["BMXC2066"]
 placeholders = [{ name = "typeName", type = "string" }]
@@ -565,7 +565,7 @@ placeholders = [{ name = "typeName", type = "string" }]
 [[message]]
 id = 71
 name = "interface_emission.struct_callable_field_type_unsupported"
-text = "Public Struct callable field type '{typeName}' is outside the compact interface slice"
+text = "Public Struct callable field type '{typeName}' cannot be published in a module interface"
 description = "Reported when a published Struct callable field has an unsupported signature."
 diagnostic_codes = ["BMXC2066"]
 placeholders = [{ name = "typeName", type = "string" }]
@@ -573,7 +573,7 @@ placeholders = [{ name = "typeName", type = "string" }]
 [[message]]
 id = 72
 name = "interface_emission.struct_callable_array_field_type_unsupported"
-text = "Public Struct callable-array field type '{typeName}' is outside the compact interface slice"
+text = "Public Struct callable-array field type '{typeName}' cannot be published in a module interface"
 description = "Reported when a published Struct callable-array field has an unsupported signature or rank."
 diagnostic_codes = ["BMXC2066"]
 placeholders = [{ name = "typeName", type = "string" }]
@@ -581,7 +581,7 @@ placeholders = [{ name = "typeName", type = "string" }]
 [[message]]
 id = 73
 name = "interface_emission.struct_field_type_unsupported"
-text = "Public Struct field type '{typeName}' is outside the compact interface slice"
+text = "Public Struct field type '{typeName}' cannot be published in a module interface"
 description = "Reported when a published Struct field type cannot be encoded in the compact interface."
 diagnostic_codes = ["BMXC2066"]
 placeholders = [{ name = "typeName", type = "string" }]
@@ -597,7 +597,7 @@ placeholders = []
 [[message]]
 id = 75
 name = "interface_emission.type_base_unpublishable"
-text = "Public Type '{typeName}' has a base outside the compact interface slice"
+text = "Public Type '{typeName}' extends a type the compiler cannot publish in a module interface"
 description = "Reported when a public Type's source base cannot be published in its compact interface."
 diagnostic_codes = ["BMXC2061"]
 placeholders = [{ name = "typeName", type = "string" }]
@@ -621,7 +621,7 @@ placeholders = [{ name = "typeName", type = "string" }]
 [[message]]
 id = 78
 name = "interface_emission.type_static_array_field_element_type_unsupported"
-text = "Public Type StaticArray field element type '{typeName}' is outside the compact interface slice"
+text = "Public Type StaticArray field element type '{typeName}' cannot be published in a module interface"
 description = "Reported when a published Type's StaticArray field element type cannot be encoded."
 diagnostic_codes = ["BMXC2061"]
 placeholders = [{ name = "typeName", type = "string" }]
@@ -629,7 +629,7 @@ placeholders = [{ name = "typeName", type = "string" }]
 [[message]]
 id = 79
 name = "interface_emission.type_field_type_unsupported"
-text = "Public Type field type '{typeName}' is outside the compact interface slice"
+text = "Public Type field type '{typeName}' cannot be published in a module interface"
 description = "Reported when a published Type field cannot be encoded in the compact interface."
 diagnostic_codes = ["BMXC2061"]
 placeholders = [{ name = "typeName", type = "string" }]
@@ -637,7 +637,7 @@ placeholders = [{ name = "typeName", type = "string" }]
 [[message]]
 id = 80
 name = "interface_emission.type_routine_callable_return_type_unsupported"
-text = "Public Type routine callable return type '{typeName}' is outside the compact interface slice"
+text = "Public Type routine callable return type '{typeName}' cannot be published in a module interface"
 description = "Reported when a Type routine returns a callable whose result type cannot be published."
 diagnostic_codes = ["BMXC2061"]
 placeholders = [{ name = "typeName", type = "string" }]
@@ -645,7 +645,7 @@ placeholders = [{ name = "typeName", type = "string" }]
 [[message]]
 id = 81
 name = "interface_emission.type_routine_callable_signature_unsupported"
-text = "Type routine '{routineName}' has a callable return signature outside the compact interface slice"
+text = "Type routine '{routineName}' returns a Function or Closure signature the compiler cannot publish in a module interface"
 description = "Reported when a Type routine's callable return has unsupported parameters."
 diagnostic_codes = ["BMXC2061"]
 placeholders = [{ name = "routineName", type = "string" }]
@@ -653,7 +653,7 @@ placeholders = [{ name = "routineName", type = "string" }]
 [[message]]
 id = 82
 name = "interface_emission.type_routine_return_type_unsupported"
-text = "Public Type routine return type '{typeName}' is outside the compact interface slice"
+text = "Public Type routine return type '{typeName}' cannot be published in a module interface"
 description = "Reported when a published Type routine return type cannot be encoded."
 diagnostic_codes = ["BMXC2061"]
 placeholders = [{ name = "typeName", type = "string" }]
@@ -661,7 +661,7 @@ placeholders = [{ name = "typeName", type = "string" }]
 [[message]]
 id = 83
 name = "interface_emission.type_routine_default_argument_unsupported"
-text = "Type routine '{routineName}' has a default argument outside the compact interface slice"
+text = "Type routine '{routineName}' has a default argument the compiler cannot publish in a module interface"
 description = "Reported when a Type routine has a default argument that cannot be encoded."
 diagnostic_codes = ["BMXC2061"]
 placeholders = [{ name = "routineName", type = "string" }]
@@ -669,7 +669,7 @@ placeholders = [{ name = "routineName", type = "string" }]
 [[message]]
 id = 84
 name = "interface_emission.type_routine_parameters_unsupported"
-text = "Type routine '{routineName}' has parameters outside the compact interface slice"
+text = "Type routine '{routineName}' has parameters the compiler cannot publish in a module interface"
 description = "Reported when a Type routine has an unsupported parameter type or passing mode."
 diagnostic_codes = ["BMXC2061"]
 placeholders = [{ name = "routineName", type = "string" }]
@@ -677,7 +677,7 @@ placeholders = [{ name = "routineName", type = "string" }]
 [[message]]
 id = 85
 name = "interface_emission.constant_type_unsupported"
-text = "Public constant type '{typeName}' is outside the compact interface slice"
+text = "Public constant type '{typeName}' cannot be published in a module interface"
 description = "Reported when a published constant uses a type that cannot be encoded."
 diagnostic_codes = ["BMXC2064"]
 placeholders = [{ name = "typeName", type = "string" }]
@@ -701,7 +701,7 @@ placeholders = [{ name = "constantName", type = "string" }]
 [[message]]
 id = 88
 name = "interface_emission.routine_callable_return_type_unsupported"
-text = "Public routine callable return type '{typeName}' is outside the compact interface slice"
+text = "Public routine callable return type '{typeName}' cannot be published in a module interface"
 description = "Reported when a public module routine returns a callable whose result type cannot be published."
 diagnostic_codes = ["BMXC2063"]
 placeholders = [{ name = "typeName", type = "string" }]
@@ -709,7 +709,7 @@ placeholders = [{ name = "typeName", type = "string" }]
 [[message]]
 id = 89
 name = "interface_emission.routine_callable_signature_unsupported"
-text = "Public routine '{routineName}' has a callable return signature outside the compact interface slice"
+text = "Public routine '{routineName}' returns a Function or Closure signature the compiler cannot publish in a module interface"
 description = "Reported when a public module routine's callable return has unsupported parameters."
 diagnostic_codes = ["BMXC2063"]
 placeholders = [{ name = "routineName", type = "string" }]
@@ -717,7 +717,7 @@ placeholders = [{ name = "routineName", type = "string" }]
 [[message]]
 id = 90
 name = "interface_emission.routine_return_type_unsupported"
-text = "Public routine return type '{typeName}' is outside the compact interface slice"
+text = "Public routine return type '{typeName}' cannot be published in a module interface"
 description = "Reported when a public module routine return type cannot be encoded."
 diagnostic_codes = ["BMXC2063"]
 placeholders = [{ name = "typeName", type = "string" }]
@@ -725,7 +725,7 @@ placeholders = [{ name = "typeName", type = "string" }]
 [[message]]
 id = 91
 name = "interface_emission.routine_default_argument_unsupported"
-text = "Public routine '{routineName}' has a default argument outside the compact interface slice"
+text = "Public routine '{routineName}' has a default argument the compiler cannot publish in a module interface"
 description = "Reported when a public module routine has a default argument that cannot be encoded."
 diagnostic_codes = ["BMXC2063"]
 placeholders = [{ name = "routineName", type = "string" }]
@@ -733,7 +733,7 @@ placeholders = [{ name = "routineName", type = "string" }]
 [[message]]
 id = 92
 name = "interface_emission.routine_parameters_unsupported"
-text = "Public routine '{routineName}' has parameters outside the compact interface slice"
+text = "Public routine '{routineName}' has parameters the compiler cannot publish in a module interface"
 description = "Reported when a public module routine has an unsupported parameter type or passing mode."
 diagnostic_codes = ["BMXC2063"]
 placeholders = [{ name = "routineName", type = "string" }]
@@ -773,7 +773,7 @@ placeholders = []
 [[message]]
 id = 97
 name = "ir_lowering.enum_underlying_type_outside_integral_scalar_slice"
-text = "Enum underlying type '{typeName}' is outside the integral scalar slice"
+text = "Enum underlying type '{typeName}' must be a supported integer type"
 description = "Reported when a source Enum has an underlying type unsupported by IR lowering."
 diagnostic_codes = ["BMXC1101"]
 placeholders = [{ name = "typeName", type = "string" }]
@@ -837,7 +837,7 @@ placeholders = [{ name = "structName", type = "string" }]
 [[message]]
 id = 105
 name = "ir_lowering.struct_field_type_outside_layout_slice"
-text = "Struct field type '{typeName}' is outside the scalar, StaticArray, and nested-Struct layout slice"
+text = "Struct field type '{typeName}' is unsupported in a Struct field"
 description = "Reported when a source Struct field type cannot be represented by the current IR layout."
 diagnostic_codes = ["BMXC1193"]
 placeholders = [{ name = "typeName", type = "string" }]
@@ -893,7 +893,7 @@ placeholders = []
 [[message]]
 id = 112
 name = "ir_lowering.interface_method_return_type_outside_abi_slice"
-text = "Interface method return type '{typeName}' is outside the current ABI slice"
+text = "Interface method return type '{typeName}' is unsupported in an Interface method"
 description = "Reported when an Interface method return type cannot be represented by the current ordinary-C ABI."
 diagnostic_codes = ["BMXC1163"]
 placeholders = [{ name = "typeName", type = "string" }]
@@ -909,7 +909,7 @@ placeholders = []
 [[message]]
 id = 114
 name = "ir_lowering.type_field_type_outside_object_layout_slice"
-text = "Field type '{typeName}' is outside the simple object layout slice"
+text = "Field type '{typeName}' is unsupported in a Type field"
 description = "Reported when a Type field cannot be represented by the current object layout."
 diagnostic_codes = ["BMXC1144"]
 placeholders = [{ name = "typeName", type = "string" }]
@@ -1125,7 +1125,7 @@ placeholders = []
 [[message]]
 id = 141
 name = "ir_lowering.routine_return_type_outside_scalar_slice"
-text = "Routine return type '{typeName}' is outside the scalar IR slice"
+text = "Routine return type '{typeName}' is unsupported here"
 description = "Reported when an ordinary routine return type cannot be represented in compiler IR."
 diagnostic_codes = ["BMXC1106"]
 placeholders = [{ name = "typeName", type = "string" }]
@@ -1133,7 +1133,7 @@ placeholders = [{ name = "typeName", type = "string" }]
 [[message]]
 id = 142
 name = "ir_lowering.callable_parameters_require_value_passing"
-text = "Callable parameters require value passing in the ordinary-C ABI IR slice"
+text = "Function and Closure parameters must be passed by value here"
 description = "Reported when a callable parameter uses an unsupported passing mode."
 diagnostic_codes = ["BMXC1107"]
 placeholders = []
@@ -1149,7 +1149,7 @@ placeholders = []
 [[message]]
 id = 144
 name = "ir_lowering.parameter_type_outside_ordinary_c_abi_slice"
-text = "Parameter type '{typeName}' is outside the ordinary-C ABI IR slice"
+text = "Parameter type '{typeName}' cannot be passed using this calling convention"
 description = "Reported when a routine parameter type cannot be represented by the ordinary-C ABI."
 diagnostic_codes = ["BMXC1107"]
 placeholders = [{ name = "typeName", type = "string" }]
@@ -1421,7 +1421,7 @@ placeholders = []
 [[message]]
 id = 178
 name = "ir_lowering.variable_type_outside_scalar_slice"
-text = "Variable type '{typeName}' is outside the scalar IR slice"
+text = "Variable type '{typeName}' is unsupported here"
 description = "Reported when a variable type cannot be represented in scalar compiler IR."
 diagnostic_codes = ["BMXC1003"]
 placeholders = [{ name = "typeName", type = "string" }]
@@ -1565,7 +1565,7 @@ placeholders = [{ name = "typeName", type = "string" }]
 [[message]]
 id = 196
 name = "ir_lowering.expression_type_outside_scalar_slice"
-text = "Expression type '{typeName}' is outside the scalar IR slice"
+text = "Expression type '{typeName}' is unsupported here"
 description = "Reported when an expression type has no supported scalar IR representation."
 diagnostic_codes = ["BMXC1010"]
 placeholders = [{ name = "typeName", type = "string" }]
@@ -1637,7 +1637,7 @@ placeholders = []
 [[message]]
 id = 205
 name = "ir_lowering.slice_receiver_type_unsupported"
-text = "Slice receiver type '{typeName}' is outside the String and one-dimensional heap Array slice"
+text = "Cannot slice '{typeName}'. Slicing here requires a String or a one-dimensional Array."
 description = "Reported when a slice receiver is neither String nor a supported managed Array."
 diagnostic_codes = ["BMXC1210"]
 placeholders = [{ name = "typeName", type = "string" }]
@@ -2021,7 +2021,7 @@ placeholders = [{ name = "layoutDetail", type = "string" }]
 [[message]]
 id = 253
 name = "ir_lowering.imported_field_type_outside_value_abi"
-text = "Imported field type '{typeName}' is outside the current value ABI slice"
+text = "Imported field type '{typeName}' is unsupported here"
 description = "Reported when an imported field type has no supported value ABI representation."
 diagnostic_codes = ["BMXC1182"]
 placeholders = [{ name = "typeName", type = "string" }]
@@ -2053,7 +2053,7 @@ placeholders = [{ name = "parameterIndex", type = "integer" }]
 [[message]]
 id = 257
 name = "ir_lowering.callable_default_outside_function_pointer_slice"
-text = "Callable default argument is outside the ordinary-C function-pointer IR slice"
+text = "This default argument cannot be used with a Function pointer"
 description = "Reported when a callable default has no supported thin function-pointer representation."
 diagnostic_codes = ["BMXC1181"]
 placeholders = []
@@ -2173,7 +2173,7 @@ placeholders = [{ name = "abiName", type = "string" }]
 [[message]]
 id = 272
 name = "ir_lowering.imported_routine_return_outside_scalar_abi"
-text = "Imported routine return type '{typeName}' is outside the scalar ABI slice"
+text = "Imported routine return type '{typeName}' is unsupported for an imported Function or Method"
 description = "Reported when an imported routine return type has no supported scalar ABI representation."
 diagnostic_codes = ["BMXC1112"]
 placeholders = [{ name = "typeName", type = "string" }]
@@ -2181,7 +2181,7 @@ placeholders = [{ name = "typeName", type = "string" }]
 [[message]]
 id = 273
 name = "ir_lowering.imported_routine_parameter_outside_ordinary_c_abi"
-text = "Imported routine '{routineName}' parameter type '{parameterType}' is outside the supported ordinary-C ABI slice"
+text = "Imported routine '{routineName}' parameter type '{parameterType}' cannot be passed using this calling convention"
 description = "Reported when an imported routine parameter type has no supported ordinary-C ABI representation."
 diagnostic_codes = ["BMXC1112"]
 placeholders = [{ name = "routineName", type = "string" }, { name = "parameterType", type = "string" }]
@@ -2229,7 +2229,7 @@ placeholders = [{ name = "methodName", type = "string" }]
 [[message]]
 id = 279
 name = "ir_lowering.imported_method_return_type_unsupported"
-text = "Imported method return type '{typeName}' is outside the current value ABI slice"
+text = "Imported method return type '{typeName}' is unsupported here"
 description = "Reported when an imported method return type has no supported value ABI representation."
 diagnostic_codes = ["BMXC1175"]
 placeholders = [{ name = "typeName", type = "string" }]
@@ -2293,7 +2293,7 @@ placeholders = [{ name = "globalName", type = "string" }]
 [[message]]
 id = 287
 name = "ir_lowering.imported_global_type_outside_abi_slice"
-text = "Imported/native Global type '{typeName}' is outside the scalar, pointer, and callable ABI slice"
+text = "Imported/native Global type '{typeName}' is unsupported for an imported or native Global"
 description = "Reported when an imported or native Global type has no supported ABI representation."
 diagnostic_codes = ["BMXC1122"]
 placeholders = [{ name = "typeName", type = "string" }]
@@ -2325,7 +2325,7 @@ placeholders = [{ name = "structName", type = "string" }]
 [[message]]
 id = 291
 name = "ir_lowering.imported_struct_field_type_outside_layout"
-text = "Imported Struct field type '{typeName}' is outside the current layout slice"
+text = "Imported Struct field type '{typeName}' is unsupported in an imported Struct"
 description = "Reported when an imported Struct field type has no supported by-value layout."
 diagnostic_codes = ["BMXC1199"]
 placeholders = [{ name = "typeName", type = "string" }]
@@ -2341,7 +2341,7 @@ placeholders = [{ name = "routineName", type = "string" }]
 [[message]]
 id = 293
 name = "ir_lowering.imported_struct_routine_return_type_unsupported"
-text = "Imported Struct routine return type '{typeName}' is outside the current value slice"
+text = "Imported Struct routine return type '{typeName}' is unsupported for a routine on an imported Struct"
 description = "Reported when an imported Struct routine return type has no supported value representation."
 diagnostic_codes = ["BMXC1199"]
 placeholders = [{ name = "typeName", type = "string" }]
@@ -2493,7 +2493,7 @@ placeholders = []
 [[message]]
 id = 312
 name = "c_backend.pico_imported_type_field_unsupported"
-text = "Imported Type field '{typeName}.{fieldName}' is outside the current Pico object-layout slice"
+text = "Imported Type field '{typeName}.{fieldName}' is unsupported on the Pico target"
 description = "Reported when an imported Type field cannot be represented by the selected Pico object-layout profile."
 diagnostic_codes = ["BMXC2029"]
 placeholders = [{ name = "typeName", type = "string" }, { name = "fieldName", type = "string" }]
@@ -4075,21 +4075,21 @@ placeholders = []
 [[message]]
 id = 521
 name = "generic.routine_global_value_abi_unsupported"
-text = "generic routine Global '{globalName}' has no supported closed value ABI"
+text = "The compiler cannot store Global '{globalName}' for this generic specialization."
 diagnostic_codes = ["BMXC3049"]
 placeholders = [{ name = "globalName", type = "string" }]
 
 [[message]]
 id = 522
 name = "generic.embedded_routine_global_requires_persistent_roots"
-text = "managed generic routine Global '{globalName}' requires persistent roots on the embedded target"
+text = "This embedded target does not yet support a Global '{globalName}' of this type inside a generic Function or Method."
 diagnostic_codes = ["BMXC3049"]
 placeholders = [{ name = "globalName", type = "string" }]
 
 [[message]]
 id = 523
 name = "generic.routine_global_static_array_initializer_unsupported"
-text = "generic StaticArray Global '{globalName}' cannot have an aggregate initializer"
+text = "StaticArray Global '{globalName}' inside a generic Function or Method cannot be initialized with a value at its declaration."
 diagnostic_codes = ["BMXC3049"]
 placeholders = [{ name = "globalName", type = "string" }]
 
@@ -4306,70 +4306,70 @@ placeholders = []
 [[message]]
 id = 554
 name = "generic.sequential_body_unexpected_nested_block"
-text = "generic sequential body contains an unexpected nested block"
+text = "This generic Function or Method contains a nested block the compiler cannot specialize."
 diagnostic_codes = ["BMXC3049"]
 placeholders = []
 
 [[message]]
 id = 555
 name = "generic.local_value_abi_unsupported"
-text = "generic local '{localName}' has no supported closed value ABI"
+text = "The compiler cannot store Local '{localName}' for this generic specialization."
 diagnostic_codes = ["BMXC3049"]
 placeholders = [{ name = "localName", type = "string" }]
 
 [[message]]
 id = 556
 name = "generic.local_static_array_initializer_unsupported"
-text = "generic StaticArray local '{localName}' cannot have an aggregate initializer"
+text = "StaticArray Local '{localName}' inside a generic Function or Method cannot be initialized with a value at its declaration."
 diagnostic_codes = ["BMXC3049"]
 placeholders = [{ name = "localName", type = "string" }]
 
 [[message]]
 id = 557
 name = "generic.duplicate_local"
-text = "generic local '{localName}' is declared more than once in one specialization scope"
+text = "Local '{localName}' is declared more than once in the same scope."
 diagnostic_codes = ["BMXC3049"]
 placeholders = [{ name = "localName", type = "string" }]
 
 [[message]]
 id = 558
 name = "generic.sequential_assignment_requires_target_and_value"
-text = "generic sequential assignment must contain one target and one value"
+text = "An assignment in a generic Function or Method must have a target and a value."
 diagnostic_codes = ["BMXC3049"]
 placeholders = []
 
 [[message]]
 id = 559
 name = "generic.sequential_assignment_has_no_c_lowering"
-text = "generic sequential assignment operator '{operatorText}' has no C lowering"
+text = "The compiler cannot generate code for assignment operator '{operatorText}' in this generic specialization."
 diagnostic_codes = ["BMXC3049"]
 placeholders = [{ name = "operatorText", type = "string" }]
 
 [[message]]
 id = 560
 name = "generic.array_compound_assignment_operands_incompatible"
-text = "generic Array compound assignment requires matching closed one-dimensional managed Array operands"
+text = "Compound assignment on Arrays in a generic specialization requires two one-dimensional Arrays of the same type."
 diagnostic_codes = ["BMXC3049"]
 placeholders = []
 
 [[message]]
 id = 561
 name = "generic.array_compound_assignment_target_unsupported"
-text = "generic Array compound assignment currently requires a stable Local, field, or Self field target"
+text = "Compound assignment on an Array in a generic specialization requires a Local or field as its target."
 diagnostic_codes = ["BMXC3049"]
 placeholders = []
 
 [[message]]
 id = 562
 name = "generic.array_compound_assignment_element_encoding_missing"
-text = "generic Array compound assignment element type has no runtime encoding"
+text = "The Array element type is unsupported for compound assignment in this generic specialization."
 diagnostic_codes = ["BMXC3049"]
 placeholders = []
 
 [[message]]
 id = 563
 name = "generic.compound_assignment_requires_numeric_operands"
-text = "generic compound assignment operator '{operatorText}' requires closed scalar numeric operands"
+text = "Compound assignment operator '{operatorText}' requires numeric operands in this generic specialization."
 diagnostic_codes = ["BMXC3049"]
 placeholders = [{ name = "operatorText", type = "string" }]
 
@@ -5594,14 +5594,14 @@ placeholders = []
 [[message]]
 id = 738
 name = "generic.threaded_global_in_routine_unsupported"
-text = "ThreadedGlobal inside a generic routine is unsupported"
+text = "ThreadedGlobal is not supported inside a generic Function or Method."
 diagnostic_codes = ["BMXC3049"]
 placeholders = []
 
 [[message]]
 id = 739
 name = "generic.sequential_body_declaration_kind_unsupported"
-text = "generic sequential bodies require semantic Local, local Const, or routine Global declarations"
+text = "This declaration is unsupported in a generic Function or Method body. Use Local, Const or Global."
 diagnostic_codes = ["BMXC3049"]
 placeholders = []
 
@@ -5713,7 +5713,7 @@ placeholders = [{ name = "resultName", type = "string" }]
 [[message]]
 id = 755
 name = "generic.sequential_assignment_operator_unsupported"
-text = "generic sequential assignment operator '{operatorText}' is outside the first local-body slice"
+text = "Assignment operator '{operatorText}' is unsupported in a generic Function or Method."
 diagnostic_codes = ["BMXC3049"]
 placeholders = [{ name = "operatorText", type = "string" }]
 
@@ -5762,7 +5762,7 @@ placeholders = []
 [[message]]
 id = 762
 name = "generic.bound_statement_kind_outside_first_generic_template_body_slice"
-text = "bound statement kind {boundKind}{unsupportedLocation} is outside the first generic template body slice"
+text = "bound statement kind {boundKind}{unsupportedLocation} is unsupported in a generic Function or Method body"
 diagnostic_codes = ["BMXC3036"]
 placeholders = [{ name = "boundKind", type = "integer" }, { name = "unsupportedLocation", type = "string" }]
 
@@ -6014,7 +6014,7 @@ placeholders = []
 [[message]]
 id = 798
 name = "generic.bound_expression_kind_outside_first_generic_template_body_slice"
-text = "bound expression kind {boundKind} is outside the first generic template body slice"
+text = "bound expression kind {boundKind} is unsupported in a generic Function or Method body"
 diagnostic_codes = ["BMXC3037"]
 placeholders = [{ name = "boundKind", type = "integer" }]
 
@@ -6091,7 +6091,7 @@ placeholders = [{ name = "routineName", type = "string" }]
 [[message]]
 id = 809
 name = "generic.local_routine_bound_semantic_body"
-text = "local routine '{routineName}' has no bound semantic body"
+text = "local routine '{routineName}' has no body the compiler can specialize"
 diagnostic_codes = ["BMXC3068"]
 placeholders = [{ name = "routineName", type = "string" }]
 
