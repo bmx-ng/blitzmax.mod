@@ -16,7 +16,7 @@ Import "compiler_target_profile.bmx"
 Import "struct_comparison.bmx"
 
 Const GENERIC_SPECIALIZATION_MANIFEST_VERSION:Int = 1
-Const GENERIC_SPECIALIZATION_UNIT_POLICY_VERSION:Int = 111
+Const GENERIC_SPECIALIZATION_UNIT_POLICY_VERSION:Int = 112
 Const GENERIC_SPECIALIZATION_OUTPUT_DIRECTORY:String = ".generics"
 
 Const GENERIC_REQUEST_TYPE_USE:Int = 1
@@ -258,7 +258,7 @@ Type TGenericSpecializationNode
 	Field generatedUnit:String
 	Field generatedObject:String
 	Field cacheKey:String
-	Field ordinaryConstructorRevision:String
+	Field deferredConstructorRevision:String
 	Field applicationSourceOwned:Int
 	' Application-owned quoted sources are not nominal modules. Their ordinary
 	' declarations live in the quoted source header rather than a synthetic
@@ -699,7 +699,7 @@ Type TGenericSpecializationRegistry
 			value.Append("cache-format=2|template=").Append(node.artifact.EffectiveContentRevision())
 			value.Append("|specialization=").Append(node.key.CanonicalName())
 			AppendRuntimeEqualityAbis(value, node.key)
-			If node.ordinaryConstructorRevision.length Then value.Append("|ordinary-constructors=").Append(node.ordinaryConstructorRevision)
+			If node.deferredConstructorRevision.length Then value.Append("|deferred-constructors=").Append(node.deferredConstructorRevision)
 			If node.ordinaryBase Then value.Append("|ordinary-base=").Append(node.ordinaryBase.LayoutIdentity())
 			If node.applicationSourceOwned Then value.Append("|application-source-owned=1")
 			If node.definingSourceUnitPath.length Then value.Append("|defining-source-unit=").Append(node.definingSourceUnitPath.ToLower())
@@ -2831,7 +2831,9 @@ Type TCompilerGenericCUnitEmitter
 				If value.runtimeAbiName.length And value.runtimeAbiName = containingType.runtimeAbiName Then Return result
 			End If
 		End If
-		If value.runtimeKind <> TEMPLATE_RUNTIME_STRUCT Or Not value.moduleName.length Then Return result
+		' Canonical generic Struct layouts come from their specialization
+		' declarations. Only ordinary Structs have a runtime header of their own.
+		If value.runtimeKind <> TEMPLATE_RUNTIME_STRUCT Or Not value.runtimeAbiName.length Or Not value.moduleName.length Then Return result
 		Local sourceUnitPath:String
 		If specialization And specialization.runtimeStructSourceUnits And value.runtimeAbiName.length Then sourceUnitPath = String(specialization.runtimeStructSourceUnits.ValueForKey(value.runtimeAbiName.ToLower()))
 		Local key:String = value.moduleName.ToLower()
@@ -10790,7 +10792,9 @@ Type TCompilerGenericCUnitEmitter
 					If Not EmbeddedTarget(ir) Then allocation :+ "(BBClass *)&" + allocated.readableAbiName
 					For Local index:Int = 0 Until node.children.length
 						If index Or Not EmbeddedTarget(ir) Then allocation :+ ", "
-						allocation :+ EmitCallArgument(node.children[index], constructor.parameters[index], ir, ownerMethod, diagnostics, locals)
+					Local argument:TGenericTemplateNode = node.children[index]
+					If argument.identity = "omitted-constructor-argument" Then argument = constructor.parameters[index].defaultValue
+					allocation :+ EmitCallArgument(argument, constructor.parameters[index], ir, ownerMethod, diagnostics, locals)
 					Next
 					If constructor Then
 						For Local index:Int = node.children.length Until constructor.parameters.length
@@ -10814,7 +10818,9 @@ Type TCompilerGenericCUnitEmitter
 					Local construction:String = helperName + "("
 					For Local index:Int = 0 Until node.children.length
 						If index Then construction :+ ", "
-						construction :+ EmitCallArgument(node.children[index], constructor.parameters[index], ir, ownerMethod, diagnostics, locals)
+					Local argument:TGenericTemplateNode = node.children[index]
+					If argument.identity = "omitted-constructor-argument" Then argument = constructor.parameters[index].defaultValue
+					construction :+ EmitCallArgument(argument, constructor.parameters[index], ir, ownerMethod, diagnostics, locals)
 					Next
 					If constructor Then
 						For Local index:Int = node.children.length Until constructor.parameters.length
@@ -11189,6 +11195,13 @@ Type TCompilerGenericCUnitEmitter
 
 	Function SelectConstructedConstructor:TCompilerGenericMethodIr(node:TGenericTemplateNode, allocationIr:TCompilerGenericSpecializationIr)
 		If Not node Or Not allocationIr Then Return Null
+		If node.referencedSymbol And node.referencedSymbol.overloadKey.StartsWith("resolved-constructor:") Then
+			Local signatureKey:String = node.referencedSymbol.overloadKey["resolved-constructor:".length..]
+			For Local constructor:TCompilerGenericMethodIr = EachIn allocationIr.constructors
+				If constructor.signatureKey = signatureKey Then Return constructor
+			Next
+			Return Null
+		End If
 		For Local constructor:TCompilerGenericMethodIr = EachIn allocationIr.constructors
 			If node.referencedSymbol And node.referencedSymbol.overloadKey <> "new/" + constructor.parameters.length Then Continue
 			If ConstructedConstructorMatches(node, constructor) Then Return constructor
@@ -11202,6 +11215,10 @@ Type TCompilerGenericCUnitEmitter
 	Function ConstructedConstructorMatches:Int(node:TGenericTemplateNode, constructor:TCompilerGenericMethodIr)
 		If Not node Or Not constructor Or node.children.length > constructor.parameters.length Then Return False
 		For Local index:Int = 0 Until node.children.length
+			If node.children[index] And node.children[index].identity = "omitted-constructor-argument" Then
+				If Not constructor.parameters[index].optional Or Not constructor.parameters[index].defaultValue Then Return False
+				Continue
+			End If
 			If Not constructor.parameters[index].semanticType Or Not node.children[index] Or Not node.children[index].semanticType Or constructor.parameters[index].semanticType.CanonicalName() <> node.children[index].semanticType.CanonicalName() Then Return False
 		Next
 		For Local index:Int = node.children.length Until constructor.parameters.length
@@ -14180,6 +14197,11 @@ Type TCompilerGenericTemplateBuilder
 				Local templateArgument:TGenericTemplateNode
 				If result.identity = "ordinary-constructor-signature" Then
 					templateArgument = TemplateResolvedCallArgument(argument, argumentIndex, creation.resolvedConstructor, model, parameters, diagnostics, parameterOwner, localRoutineContext)
+				Else If TBoundOmittedArgumentExpression(argument) Then
+					templateArgument = New TGenericTemplateNode
+					templateArgument.kind = TEMPLATE_NODE_LITERAL
+					templateArgument.identity = "omitted-constructor-argument"
+					templateArgument.source = SourceLocation(argument.syntax, model)
 				Else
 					templateArgument = TemplateExpression(argument, model, parameters, diagnostics, parameterOwner, localRoutineContext)
 				End If
