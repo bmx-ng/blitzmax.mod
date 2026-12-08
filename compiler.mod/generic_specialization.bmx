@@ -16,7 +16,7 @@ Import "compiler_target_profile.bmx"
 Import "struct_comparison.bmx"
 
 Const GENERIC_SPECIALIZATION_MANIFEST_VERSION:Int = 1
-Const GENERIC_SPECIALIZATION_UNIT_POLICY_VERSION:Int = 112
+Const GENERIC_SPECIALIZATION_UNIT_POLICY_VERSION:Int = 113
 Const GENERIC_SPECIALIZATION_OUTPUT_DIRECTORY:String = ".generics"
 
 Const GENERIC_REQUEST_TYPE_USE:Int = 1
@@ -4967,6 +4967,7 @@ Type TCompilerGenericCUnitEmitter
 			result.Append("    self->" + genericField.abiName + " = " + FieldInitializerValue(genericField, ir, diagnostics) + ";~n")
 		Next
 		result.Append("}~n~n")
+		result.Append("void _" + abiName + "_EmbeddedBaseInit(struct " + abiName + "_obj *self) { " + abiName + "_initialize(self); }~n")
 		result.Append("struct " + abiName + "_obj *" + abiName + "_New(void) {~n")
 		result.Append(EmitEmbeddedTypeAllocationBody(ir, Null))
 		result.Append("}~n~n")
@@ -14167,7 +14168,10 @@ Type TCompilerGenericTemplateBuilder
 			If creation.resolvedConstructor And creation.resolvedConstructor.routine Then
 				result.referencedSymbol = SymbolReference(creation.resolvedConstructor.routine, model)
 			If result.semanticType And (result.semanticType.runtimeKind = TEMPLATE_RUNTIME_CLASS Or result.semanticType.runtimeKind = TEMPLATE_RUNTIME_STRUCT) And result.semanticType.runtimeAbiName.length And creation.resolvedConstructor.routine.parameters.length Then
-					Local objectNewAbiName:String = OrdinaryConstructorObjectNewAbiName(creation.resolvedConstructor.routine, model)
+					Local constructedType:TNamedSemanticType = TNamedSemanticType(creation.createdType)
+					Local constructedOwner:TSymbol
+					If constructedType Then constructedOwner = constructedType.symbol
+					Local objectNewAbiName:String = OrdinaryConstructorObjectNewAbiName(creation.resolvedConstructor.routine, model, constructedOwner)
 					If Not objectNewAbiName.length Then
 						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3062", TBccMessages.GenericParameterizedOrdinaryTypeConstructionGenericTemplateRequiresStableValue())]
 						Return Null
@@ -15353,13 +15357,18 @@ Type TCompilerGenericTemplateBuilder
 		Return result
 	End Function
 
-	Function OrdinaryConstructorObjectNewAbiName:String(symbol:TSymbol, model:TSemanticModel)
+	Function OrdinaryConstructorObjectNewAbiName:String(symbol:TSymbol, model:TSemanticModel, constructedOwner:TSymbol = Null)
 		If Not symbol Or symbol.kind <> SYMBOL_ROUTINE Or symbol.name.ToLower() <> "new" Or Not symbol.parameters.length Then Return ""
 		For Local parameter:TSemanticParameter = EachIn symbol.parameters
 			If Not parameter Or (parameter.passingMode <> PARAMETER_PASS_VALUE And parameter.passingMode <> PARAMETER_PASS_VAR) Then Return ""
 		Next
 		Local implementationName:String = symbol.externalName
 		Local structConstructor:Int = symbol.containingScope And symbol.containingScope.owner And symbol.containingScope.owner.kind = SYMBOL_STRUCT
+		If constructedOwner And constructedOwner.kind = SYMBOL_TYPE And symbol.containingScope And symbol.containingScope.owner <> constructedOwner Then
+			Local ownerAbiName:String = TCompilerDirectMethodAbi.OwnerAbiName(model, constructedOwner)
+			If Not ownerAbiName.length Or Not symbol.containingScope.owner Then Return ""
+			implementationName = TCompilerAbiNamer.InheritedConstructorName(ownerAbiName, symbol)
+		End If
 		If Not implementationName.length And Not symbol.isImported Then
 			If model And model.moduleName.length And TCompilerAbiNamer.HasPublishedContainingType(symbol) Then
 				implementationName = TCompilerAbiNamer.RoutineName(model, symbol, "")

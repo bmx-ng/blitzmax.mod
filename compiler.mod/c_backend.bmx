@@ -2253,6 +2253,13 @@ Type TCompilerCBackend
 			result.Append("extern struct " + className + " " + importedClass.abiName + ";~n")
 			If importedClass.registerFunctionName.length Then result.Append("void " + importedClass.registerFunctionName + "(void);~n")
 			For Local constructor:TCompilerIrImportedConstructor = EachIn importedClass.constructors
+				If constructor.implementationAbiName.length Then
+					result.Append("void " + constructor.implementationAbiName + "(struct " + objectName + " *object")
+					For Local parameter:TCompilerIrParameter = EachIn constructor.parameters
+						result.Append(", " + CParameterType(parameter, constructor.source))
+					Next
+					result.Append(");~n")
+				End If
 				If constructor.objectNewAbiName.length Then
 					result.Append("struct " + objectName + " *" + constructor.objectNewAbiName + "(BBClass *clas")
 					For Local parameter:TCompilerIrParameter = EachIn constructor.parameters
@@ -5774,6 +5781,10 @@ Type TCompilerCBackend
 			If Not importedConstructor Or Not importedOwner Or Not importedConstructor.implementationAbiName.length Then
 				AddDiagnostic("BMXC2069", TBccMessages.CBackendImportedConstructorChainImplementationMissing(), routine.source)
 			Else
+				' A generic constructor's _init executes the selected body. Its
+				' runtime ctor initializes the generic layout, just as its own
+				' allocation helper does before calling _init.
+				If importedOwner.isGenericSpecialization Then result :+ indent + importedOwner.abiName + ".ctor((BBOBJECT)" + receiverName + ");~n"
 				result :+ indent + importedConstructor.implementationAbiName + "((struct " + importedOwner.abiName + "_obj *)" + receiverName
 				For Local argument:TCompilerIrExpression = EachIn routine.chainedConstructorArguments
 					result :+ ", " + EmitExpression(argument)
@@ -5867,6 +5878,7 @@ Type TCompilerCBackend
 				AddDiagnostic("BMXC2029", TBccMessages.CBackendPicoImportedConstructorChainImplementationMissing(), routine.source)
 				Return result
 			End If
+			If importedOwner.isGenericSpecialization Then result :+ indent + EmbeddedBaseInitializerAbiName(importedOwner.abiName) + "((struct " + importedOwner.abiName + "_obj *)" + receiverName + ");~n"
 			result :+ indent + importedConstructor.implementationAbiName + "((struct " + importedOwner.abiName + "_obj *)" + receiverName
 			For Local argument:TCompilerIrExpression = EachIn routine.chainedConstructorArguments
 				result :+ ", " + EmitExpression(argument)

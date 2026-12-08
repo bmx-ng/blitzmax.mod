@@ -1501,8 +1501,7 @@ Type TCompilerGenericApplicationPlanner
 		signature.kind = TEMPLATE_NODE_BLOCK
 		Local parameters:TGenericTemplateValueParameter[]
 		If ordinaryType Then
-			Local abiName:String = TCompilerGenericTemplateBuilder.OrdinaryConstructorObjectNewAbiName(routine, analysis.model)
-			If node.semanticType.runtimeKind = TEMPLATE_RUNTIME_CLASS And routine.containingScope And routine.containingScope.owner <> target.symbol Then abiName = ""
+			Local abiName:String = TCompilerGenericTemplateBuilder.OrdinaryConstructorObjectNewAbiName(routine, analysis.model, target.symbol)
 			If Not abiName.length Then
 				AddTemplateDiagnostic("BMXC3062", TBccMessages.GenericParameterizedOrdinaryTypeConstructionGenericTemplateRequiresStableValue(), node.source)
 				Return

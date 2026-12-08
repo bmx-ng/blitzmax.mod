@@ -942,6 +942,7 @@ Type TCompilerIrFunction Extends TCompilerIrNode
 	Field receiver:TCompilerIrParameter
 	Field lifecycleKind:Int
 	Field constructorChainKind:Int
+	Field isInheritedConstructor:Int
 	Field chainedConstructorFunctionId:String
 	Field chainedImportedConstructorId:String
 	Field chainedConstructorArguments:TCompilerIrExpression[] = New TCompilerIrExpression[0]
