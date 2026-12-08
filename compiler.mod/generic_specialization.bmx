@@ -16,7 +16,7 @@ Import "compiler_target_profile.bmx"
 Import "struct_comparison.bmx"
 
 Const GENERIC_SPECIALIZATION_MANIFEST_VERSION:Int = 1
-Const GENERIC_SPECIALIZATION_UNIT_POLICY_VERSION:Int = 113
+Const GENERIC_SPECIALIZATION_UNIT_POLICY_VERSION:Int = 114
 Const GENERIC_SPECIALIZATION_OUTPUT_DIRECTORY:String = ".generics"
 
 Const GENERIC_REQUEST_TYPE_USE:Int = 1
@@ -936,6 +936,8 @@ Type TCompilerGenericMethodIr
 	' a derived allocation helper whose initializer forwards the same closed
 	' arguments into the selected base initializer.
 	Field isInheritedConstructorForwarder:Int
+	Field ordinaryConstructorAbiName:String
+	Field ordinaryConstructorOwner:String
 	Field localRoutineOwnerAbiName:String
 	Field interfaceMethodKind:Int
 	Field incomingClosureEnvironment:TCompilerGenericClosureEnvironmentIr
@@ -958,6 +960,7 @@ Type TCompilerGenericOrdinaryBase
 	Field abiName:String
 	Field fields:TCompilerGenericFieldIr[]
 	Field methods:TCompilerGenericMethodIr[]
+	Field constructors:TCompilerGenericMethodIr[]
 
 	Method LayoutIdentity:String()
 		Local result:TStringBuilder = New TStringBuilder
@@ -968,6 +971,9 @@ Type TCompilerGenericOrdinaryBase
 		Next
 		For Local methodIr:TCompilerGenericMethodIr = EachIn methods
 			result.Append("|slot:").Append(methodIr.ordinaryOwner).Append(":").Append(methodIr.slotName).Append(":").Append(methodIr.signatureKey)
+		Next
+		For Local constructor:TCompilerGenericMethodIr = EachIn constructors
+			result.Append("|constructor:").Append(constructor.ordinaryConstructorAbiName).Append(":").Append(constructor.signatureKey)
 		Next
 		Return TCompilerStableDigest.Sha256(result.ToString())
 	End Method
@@ -2265,13 +2271,19 @@ Type TCompilerGenericSpecializationLowerer
 	End Function
 
 	Function InheritTypeConstructors(ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
-		If Not ir Or Not ir.baseSpecialization Then Return
-		Local baseIr:TCompilerGenericSpecializationIr = Lower(ir.baseSpecialization, diagnostics)
-		If Not baseIr Or ir.baseSpecialization.state = GENERIC_SPECIALIZATION_FAILED Then
-			ir.specialization.state = GENERIC_SPECIALIZATION_FAILED
-			Return
+		If Not ir Then Return
+		Local baseConstructors:TCompilerGenericMethodIr[]
+		If ir.baseSpecialization Then
+			Local baseIr:TCompilerGenericSpecializationIr = Lower(ir.baseSpecialization, diagnostics)
+			If Not baseIr Or ir.baseSpecialization.state = GENERIC_SPECIALIZATION_FAILED Then
+				ir.specialization.state = GENERIC_SPECIALIZATION_FAILED
+				Return
+			End If
+			baseConstructors = baseIr.constructors
+		Else If ir.ordinaryBase Then
+			baseConstructors = ir.ordinaryBase.constructors
 		End If
-		For Local baseConstructor:TCompilerGenericMethodIr = EachIn baseIr.constructors
+		For Local baseConstructor:TCompilerGenericMethodIr = EachIn baseConstructors
 			' Explicit parameterless constructors participate in inheritance just like
 			' parameterized overloads. When the base declares no such constructor the
 			' derived specialization still retains its implicit default construction path.
@@ -2293,8 +2305,13 @@ Type TCompilerGenericSpecializationLowerer
 			constructor.body.kind = TEMPLATE_NODE_BLOCK
 			constructor.source = baseConstructor.source
 			constructor.declaringSpecialization = ir.specialization
-			constructor.delegatedConstructor = baseConstructor
-			constructor.delegatedConstructorSpecialization = baseIr.specialization
+			If baseConstructor.ordinaryConstructorAbiName.length Then
+				constructor.ordinaryConstructorAbiName = baseConstructor.ordinaryConstructorAbiName
+				constructor.ordinaryConstructorOwner = baseConstructor.ordinaryConstructorOwner
+			Else
+				constructor.delegatedConstructor = baseConstructor
+				constructor.delegatedConstructorSpecialization = ir.baseSpecialization
+			End If
 			constructor.isInheritedConstructorForwarder = True
 			ir.constructors :+ [constructor]
 		Next
@@ -4537,9 +4554,7 @@ Type TCompilerGenericCUnitEmitter
 		result.Append(declarationText + "~n")
 		result.Append(EmitStaticFieldDefinitions(ir, diagnostics))
 		result.Append(EmitGenericDataSupport(ir, diagnostics))
-		result.Append("static void " + abiName + "_ctor(struct " + abiName + "_obj *self) {~n")
-		If HasThreadedStaticFields(ir) Then result.Append("    " + ThreadInitializationName(ir) + "();~n")
-		If ir.ordinaryBase Then result.Append("    " + ordinaryBaseDescriptor + "->ctor((BBOBJECT)self);~n")
+		result.Append("static void " + abiName + "_initialize_fields(struct " + abiName + "_obj *self) {~n")
 		result.Append("    self->clas = &" + abiName + ";~n")
 		For Local irField:TCompilerGenericFieldIr = EachIn ir.fields
 			If irField.ordinaryOwner.length Then Continue
@@ -4554,6 +4569,10 @@ Type TCompilerGenericCUnitEmitter
 			End If
 		Next
 		result.Append("}~n~n")
+		result.Append("static void " + abiName + "_ctor(struct " + abiName + "_obj *self) {~n")
+		If HasThreadedStaticFields(ir) Then result.Append("    " + ThreadInitializationName(ir) + "();~n")
+		If ir.ordinaryBase Then result.Append("    " + ordinaryBaseDescriptor + "->ctor((BBOBJECT)self);~n")
+		result.Append("    " + abiName + "_initialize_fields(self);~n}~n~n")
 		For Local irMethod:TCompilerGenericMethodIr = EachIn ir.methods
 			If irMethod.ordinaryOwner.length Then Continue
 			If irMethod.declaringSpecialization And irMethod.declaringSpecialization <> ir.specialization Then Continue
@@ -5129,6 +5148,7 @@ Type TCompilerGenericCUnitEmitter
 		Local abiName:String = ir.specialization.readableAbiName
 		Local allocator:String = "bbObjectAtomicNew"
 		If HasManagedFields(ir) Then allocator = "bbObjectNew"
+		If constructor.ordinaryConstructorAbiName.length Then allocator :+ "NC"
 		Local result:String = "struct " + abiName + "_obj *" + constructor.abiName + "(BBClass *clas" + TypeConstructorParameters(constructor, ir, True) + ") {~n"
 		result :+ "    struct " + abiName + "_obj *self = (struct " + abiName + "_obj *)" + allocator + "(clas);~n"
 		result :+ "    " + constructor.abiName + "_init(self"
@@ -5142,11 +5162,25 @@ Type TCompilerGenericCUnitEmitter
 
 	Function EmitTypeConstructorInitializer:String(ir:TCompilerGenericSpecializationIr, constructor:TCompilerGenericMethodIr, diagnostics:TCompilerDiagnostic[] Var)
 		Local abiName:String = ir.specialization.readableAbiName
-		Local result:String = EmitGenericGdbLineDirective(constructor.source, ir, "") + "void " + constructor.abiName + "_init(struct " + abiName + "_obj *self" + TypeConstructorParameters(constructor, ir, True) + ") {~n"
+		Local result:String
+		If constructor.ordinaryConstructorAbiName.length Then
+			Local ordinaryType:String = "struct " + constructor.ordinaryConstructorOwner + "_obj"
+			result :+ ordinaryType + ";~n"
+			result :+ "extern void " + constructor.ordinaryConstructorAbiName + "(" + ordinaryType + " *self" + TypeConstructorParameters(constructor, ir, True) + ");~n"
+		End If
+		result :+ EmitGenericGdbLineDirective(constructor.source, ir, "") + "void " + constructor.abiName + "_init(struct " + abiName + "_obj *self" + TypeConstructorParameters(constructor, ir, True) + ") {~n"
 		For Local parameter:TGenericTemplateValueParameter = EachIn constructor.parameters
 			result :+ "    (void)" + TCompilerAbiNamer.Sanitize(parameter.name) + ";~n"
 		Next
-		If constructor.delegatedConstructor Then
+		If constructor.ordinaryConstructorAbiName.length Then
+			If HasThreadedStaticFields(ir) Then result :+ "    " + ThreadInitializationName(ir) + "();~n"
+			result :+ "    " + constructor.ordinaryConstructorAbiName + "((struct " + constructor.ordinaryConstructorOwner + "_obj *)self"
+			For Local parameter:TGenericTemplateValueParameter = EachIn constructor.parameters
+				result :+ ", " + TCompilerAbiNamer.Sanitize(parameter.name)
+			Next
+			result :+ ");~n"
+			result :+ "    " + abiName + "_initialize_fields(self);~n"
+		Else If constructor.delegatedConstructor Then
 			Local delegatedOwner:TGenericSpecializationNode = constructor.delegatedConstructorSpecialization
 			If Not delegatedOwner Then delegatedOwner = ir.specialization
 			result :+ "    " + constructor.delegatedConstructor.abiName + "_init((struct " + delegatedOwner.readableAbiName + "_obj *)self"
@@ -12946,7 +12980,7 @@ Type TCompilerGenericTemplateBuilder
 		Return result
 	End Function
 
-	Function OrdinaryBaseLayout:TCompilerGenericOrdinaryBase(symbol:TSymbol, model:TSemanticModel, diagnostics:TCompilerDiagnostic[] Var, stableAbis:TMap)
+	Function OrdinaryBaseLayout:TCompilerGenericOrdinaryBase(symbol:TSymbol, model:TSemanticModel, diagnostics:TCompilerDiagnostic[] Var, stableAbis:TMap, routineAbis:TMap = Null)
 		Local layout:TCompilerGenericOrdinaryBase = New TCompilerGenericOrdinaryBase
 		Local baseType:TTemplateTypeReference = TemplateType(symbol.declaredType, model, Null, diagnostics)
 		layout.abiName = baseType.runtimeAbiName
@@ -12980,6 +13014,33 @@ Type TCompilerGenericTemplateBuilder
 			Next
 			methodIr.signatureKey = TCompilerGenericSpecializationLowerer.MethodSignatureKey(methodIr)
 			layout.methods :+ [methodIr]
+		Next
+		Local binder:TExpressionBinder = TExpressionBinder.Create(model)
+		For Local routine:TSymbol = EachIn binder.RoutineMemberSymbols(symbol.declaredType, "New")
+			If routine.genericArity Or Not routine.parameters.length Or Not routine.containingScope Then Continue
+			If Not binder.ConstructorAccessible(routine, routine.containingScope.owner, symbol.memberScope) Then Continue
+			Local allocationAbi:String = OrdinaryConstructorObjectNewAbiName(routine, model, symbol)
+			If Not allocationAbi.length Then Continue
+			Local constructor:TCompilerGenericMethodIr = New TCompilerGenericMethodIr
+			constructor.name = "New"
+			constructor.visibility = routine.visibility
+			constructor.returnType = TemplateType(model.BuiltinType("Void"), model, Null, diagnostics)
+			constructor.ordinaryConstructorAbiName = allocationAbi[..allocationAbi.length - "_ObjectNew".length]
+			constructor.ordinaryConstructorOwner = layout.abiName
+			For Local sourceParameter:TSemanticParameter = EachIn routine.parameters
+				Local parameter:TGenericTemplateValueParameter = New TGenericTemplateValueParameter
+				If sourceParameter.symbol Then parameter.name = sourceParameter.symbol.name
+				parameter.passingMode = sourceParameter.passingMode
+				parameter.semanticType = TemplateType(sourceParameter.semanticType, model, Null, diagnostics)
+				parameter.optional = sourceParameter.optional
+				If parameter.optional And sourceParameter.defaultValue And sourceParameter.defaultValue.kind <> CONSTANT_VALUE_CALLABLE Then ..
+					parameter.defaultValue = TemplateDefaultValue(sourceParameter, parameter.semanticType, model, Null, diagnostics)
+				constructor.parameters :+ [parameter]
+			Next
+			constructor.signatureKey = TCompilerGenericSpecializationLowerer.ConstructorSignatureKey(constructor.parameters)
+			layout.constructors :+ [constructor]
+			If routineAbis And Not routine.isImported And constructor.ordinaryConstructorAbiName.StartsWith("bmx_generic_dependency_") Then ..
+				routineAbis.Insert(routine, constructor.ordinaryConstructorAbiName)
 		Next
 		Return layout
 	End Function

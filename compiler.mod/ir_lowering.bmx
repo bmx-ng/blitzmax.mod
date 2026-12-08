@@ -737,6 +737,7 @@ Type TCompilerIrLowerer
 					constructor.abiName = unit.specialization.readableAbiName + "_ctor"
 					constructor.implementationAbiName = genericConstructor.abiName + "_init"
 					constructor.objectNewAbiName = genericConstructor.abiName
+					constructor.initializesLayout = genericConstructor.ordinaryConstructorAbiName.length <> 0
 					constructor.parameters = New TCompilerIrParameter[genericConstructor.parameters.length]
 					For Local parameterIndex:Int = 0 Until genericConstructor.parameters.length
 						Local sourceParameter:TGenericTemplateValueParameter = genericConstructor.parameters[parameterIndex]
@@ -2070,14 +2071,18 @@ Type TCompilerIrLowerer
 		Local importedBase:TCompilerIrImportedClass = ImportedClassById(importedClass.baseImportedClassId)
 		If importedBase Then NormalizeImportedClassInheritanceFor(importedBase, completed, visiting)
 		If importedBase Then
-			Local normalizedFields:TCompilerIrImportedField[] = New TCompilerIrImportedField[0]
-			For Local inheritedField:TCompilerIrImportedField = EachIn importedBase.fields
-				normalizedFields :+ [inheritedField]
-			Next
-			For Local declaredField:TCompilerIrImportedField = EachIn importedClass.fields
-				If declaredField.declaringImportedClassId = importedClass.importedClassId Then normalizedFields :+ [declaredField]
-			Next
-			importedClass.fields = normalizedFields
+			' Canonical specializations already carry the flattened field layout,
+			' including fields whose declaring ordinary base has no generic IR id.
+			If Not importedClass.isGenericSpecialization Then
+				Local normalizedFields:TCompilerIrImportedField[] = New TCompilerIrImportedField[0]
+				For Local inheritedField:TCompilerIrImportedField = EachIn importedBase.fields
+					normalizedFields :+ [inheritedField]
+				Next
+				For Local declaredField:TCompilerIrImportedField = EachIn importedClass.fields
+					If declaredField.declaringImportedClassId = importedClass.importedClassId Then normalizedFields :+ [declaredField]
+				Next
+				importedClass.fields = normalizedFields
+			End If
 
 			Local normalizedSlots:TCompilerIrClassFunctionSlot[] = New TCompilerIrClassFunctionSlot[0]
 			For Local inheritedSlot:TCompilerIrClassFunctionSlot = EachIn importedBase.functionSlots
@@ -4759,7 +4764,7 @@ Type TCompilerIrLowerer
 			If Not supportedFieldTarget And memberTarget And memberTarget.receiver And memberTarget.access And memberTarget.access.member Then
 				Local genericFieldOwner:TCompilerIrImportedClass = ImportedClassForType(memberTarget.receiver.semanticType)
 				If Not genericFieldOwner Or Not genericFieldOwner.isGenericSpecialization Then genericFieldOwner = GenericImportedBaseForType(memberTarget.receiver.semanticType, memberTarget.access.member.containingScope.owner)
-				supportedFieldTarget = GenericImportedField(genericFieldOwner, memberTarget.access.member) <> Null
+				supportedFieldTarget = GenericImportedField(genericFieldOwner, memberTarget.access.member, memberTarget.receiver.semanticType) <> Null
 				If Not supportedFieldTarget Then
 					Local genericStructFieldOwner:TCompilerIrImportedStruct = ImportedStructForType(memberTarget.receiver.semanticType)
 					supportedFieldTarget = GenericImportedStructField(genericStructFieldOwner, memberTarget.access.member) <> Null
@@ -8695,20 +8700,16 @@ Type TCompilerIrLowerer
 			End If
 		End If
 		Local importedFieldRecord:TCompilerIrImportedField
-		If Not irField And Not structField And Not importedStructField And IsImportedFieldSymbol(symbol) Then
+		If Not structField And Not importedStructField Then
 			Local genericOwner:TCompilerIrImportedClass = ImportedClassForType(receiver.semanticType)
 			If Not genericOwner Or Not genericOwner.isGenericSpecialization Then genericOwner = GenericImportedBaseForType(receiver.semanticType, symbol.containingScope.owner)
-			If genericOwner And genericOwner.isGenericSpecialization Then
-				importedFieldRecord = GenericImportedField(genericOwner, symbol)
-			Else
+			importedFieldRecord = GenericImportedField(genericOwner, symbol, receiver.semanticType)
+			If importedFieldRecord Then
+				irField = Null
+			Else If Not irField And IsImportedFieldSymbol(symbol) Then
 				importedFieldRecord = ImportedField(symbol, bound.syntax)
+				If Not importedFieldRecord Then Return Null
 			End If
-			If Not importedFieldRecord Then Return Null
-		End If
-		If Not irField And Not structField And Not importedStructField And Not importedFieldRecord Then
-			Local genericOwner:TCompilerIrImportedClass = ImportedClassForType(receiver.semanticType)
-			If Not genericOwner Or Not genericOwner.isGenericSpecialization Then genericOwner = GenericImportedBaseForType(receiver.semanticType, symbol.containingScope.owner)
-			If genericOwner And genericOwner.isGenericSpecialization Then importedFieldRecord = GenericImportedField(genericOwner, symbol)
 		End If
 		Local owner:TCompilerIrClass
 		Local ownerStruct:TCompilerIrStruct
@@ -8722,8 +8723,8 @@ Type TCompilerIrLowerer
 			owner = ClassForType(receiver.semanticType)
 			If owner And Not ClassDerivesFromImported(owner, importedFieldRecord.declaringImportedClassId) Then owner = Null
 		End If
-		If (irField And Not owner) Or (structField And Not ownerStruct) Or (importedStructField And Not importedOwnerStruct) Or (importedFieldRecord And Not importedOwner And Not owner) Then
-			Local layoutDetail:String = "receiver '" + TypeName(receiverLayoutType) + "'"
+		If (Not irField And Not structField And Not importedStructField And Not importedFieldRecord) Or (irField And Not owner) Or (structField And Not ownerStruct) Or (importedStructField And Not importedOwnerStruct) Or (importedFieldRecord And Not importedOwner And Not owner) Then
+			Local layoutDetail:String = "receiver '" + TypeName(receiverLayoutType) + "', field '" + symbol.name + "'"
 			If importedFieldRecord Then
 				layoutDetail :+ ", declaring imported class '" + importedFieldRecord.declaringImportedClassId + "'"
 				Local declaringLayout:TCompilerIrImportedClass = ImportedClassById(importedFieldRecord.declaringImportedClassId)
@@ -8784,26 +8785,21 @@ Type TCompilerIrLowerer
 		Return Null
 	End Method
 
-	Method GenericImportedField:TCompilerIrImportedField(importedClass:TCompilerIrImportedClass, symbol:TSymbol)
-		If Not importedClass Or Not symbol Then Return Null
-		Local declaringClass:TCompilerIrImportedClass = GenericDeclaringClass(importedClass, symbol)
+	Method GenericImportedField:TCompilerIrImportedField(importedClass:TCompilerIrImportedClass, symbol:TSymbol, receiverType:TSemanticType)
+		If Not importedClass Or Not importedClass.isGenericSpecialization Or Not symbol Or Not symbol.containingScope Then Return Null
+		Local owner:TSymbol = symbol.containingScope.owner
+		If Not owner Then Return Null
+		Local declaringClass:TCompilerIrImportedClass = GenericImportedBaseForType(receiverType, owner)
+		Local ownerAbi:String
+		If declaringClass Then
+			ownerAbi = declaringClass.abiName
+		Else
+			ownerAbi = TCompilerDirectMethodAbi.OwnerAbiName(analysis.model, owner)
+		End If
+		Local fieldAbi:String = TCompilerAbiNamer.FieldName(ownerAbi, symbol.name)
 		For Local fieldRecord:TCompilerIrImportedField = EachIn importedClass.fields
-			If fieldRecord.name.ToLower() <> symbol.name.ToLower() Then Continue
-			If declaringClass And fieldRecord.declaringImportedClassId <> declaringClass.importedClassId Then Continue
-			Return fieldRecord
+			If fieldRecord.abiName = fieldAbi Then Return fieldRecord
 		Next
-		Return Null
-	End Method
-
-	Method GenericDeclaringClass:TCompilerIrImportedClass(importedClass:TCompilerIrImportedClass, symbol:TSymbol)
-		If Not importedClass Or Not symbol Or Not symbol.containingScope Or Not symbol.containingScope.owner Then Return Null
-		Local ownerName:String = symbol.containingScope.owner.QualifiedName().ToLower()
-		Local current:TCompilerIrImportedClass = importedClass
-		While current
-			If current.name.ToLower() = ownerName Then Return current
-			If Not current.baseImportedClassId.length Then Exit
-			current = ImportedClassById(current.baseImportedClassId)
-		Wend
 		Return Null
 	End Method
 
@@ -11590,6 +11586,11 @@ Type TCompilerIrLowerer
 
 	Method GenericImportedBaseForType:TCompilerIrImportedClass(semanticType:TSemanticType, methodOwner:TSymbol)
 		If Not methodOwner Then Return Null
+		Local declaringType:TNamedSemanticType = TCompilerGenericInheritance.ConstructedOwnerType(semanticType, methodOwner, analysis.model)
+		If declaringType And declaringType.typeArguments.length Then
+			Local specialized:TCompilerIrImportedClass = TCompilerIrImportedClass(genericClassesByTypeName.ValueForKey(TypeName(declaringType).ToLower()))
+			If specialized Then Return specialized
+		End If
 		Local sourceBase:TCompilerIrImportedClass = GenericImportedBaseForClass(ClassForType(semanticType), methodOwner)
 		If sourceBase Then Return sourceBase
 		Return GenericImportedBaseForImportedClass(ImportedClassForType(semanticType), methodOwner)

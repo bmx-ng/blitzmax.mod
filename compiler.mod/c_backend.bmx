@@ -5781,10 +5781,9 @@ Type TCompilerCBackend
 			If Not importedConstructor Or Not importedOwner Or Not importedConstructor.implementationAbiName.length Then
 				AddDiagnostic("BMXC2069", TBccMessages.CBackendImportedConstructorChainImplementationMissing(), routine.source)
 			Else
-				' A generic constructor's _init executes the selected body. Its
-				' runtime ctor initializes the generic layout, just as its own
-				' allocation helper does before calling _init.
-				If importedOwner.isGenericSpecialization Then result :+ indent + importedOwner.abiName + ".ctor((BBOBJECT)" + receiverName + ");~n"
+				' An inherited ordinary initializer builds the layout itself. Other
+				' generic constructors need the runtime ctor before their body runs.
+				If importedOwner.isGenericSpecialization And Not importedConstructor.initializesLayout Then result :+ indent + importedOwner.abiName + ".ctor((BBOBJECT)" + receiverName + ");~n"
 				result :+ indent + importedConstructor.implementationAbiName + "((struct " + importedOwner.abiName + "_obj *)" + receiverName
 				For Local argument:TCompilerIrExpression = EachIn routine.chainedConstructorArguments
 					result :+ ", " + EmitExpression(argument)

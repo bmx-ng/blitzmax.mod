@@ -337,7 +337,7 @@ Type TCompilerGenericApplicationPlanner
 			Local symbol:TSymbol = TSymbol(ordinaryClassesByAbi.ValueForKey(baseType.runtimeAbiName))
 			If Not symbol Then Continue
 			Local messages:TCompilerDiagnostic[]
-			Local layout:TCompilerGenericOrdinaryBase = TCompilerGenericTemplateBuilder.OrdinaryBaseLayout(symbol, analysis.model, messages, plan.runtimeArgumentSymbols)
+			Local layout:TCompilerGenericOrdinaryBase = TCompilerGenericTemplateBuilder.OrdinaryBaseLayout(symbol, analysis.model, messages, plan.runtimeArgumentSymbols, plan.specializationRoutineAbis)
 			If Not messages.length Then node.ordinaryBase = layout
 			For Local message:TCompilerDiagnostic = EachIn messages
 				AddMessageDiagnostic(message, node.artifact.identity)
@@ -1003,7 +1003,13 @@ Type TCompilerGenericApplicationPlanner
 			If TNewExpressionSyntax(syntax) Then reason = GENERIC_REQUEST_ALLOCATION
 			If TCallExpressionSyntax(syntax) Or TMemberAccessExpressionSyntax(syntax) Then reason = GENERIC_REQUEST_MEMBER_CALL
 			DiscoverType(analysis.model.ExpressionType(syntax), syntax, reason)
-			Local routineReference:TBoundRoutineReferenceExpression = TBoundRoutineReferenceExpression(analysis.model.BoundExpression(syntax))
+			Local boundExpression:TBoundExpression = analysis.model.BoundExpression(syntax)
+			Local fieldAccess:TBoundMemberExpression = TBoundMemberExpression(boundExpression)
+			If fieldAccess And fieldAccess.receiver And fieldAccess.access And fieldAccess.access.member And fieldAccess.access.member.kind = SYMBOL_FIELD And fieldAccess.access.member.containingScope Then
+				Local declaringType:TNamedSemanticType = TCompilerGenericInheritance.ConstructedOwnerType(fieldAccess.receiver.semanticType, fieldAccess.access.member.containingScope.owner, analysis.model)
+				If declaringType And declaringType.typeArguments.length Then DiscoverType(declaringType, syntax, GENERIC_REQUEST_TYPE_USE)
+			End If
+			Local routineReference:TBoundRoutineReferenceExpression = TBoundRoutineReferenceExpression(boundExpression)
 			If routineReference Then
 				DemandClosedGenericOwnerRoutineReference(syntax, routineReference)
 				DemandClosedGenericRoutineReference(syntax, routineReference)

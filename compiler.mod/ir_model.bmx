@@ -1231,6 +1231,7 @@ Type TCompilerIrImportedConstructor Extends TCompilerIrNode
 	Field abiName:String
 	Field implementationAbiName:String
 	Field objectNewAbiName:String
+	Field initializesLayout:Int
 	Field parameters:TCompilerIrParameter[] = New TCompilerIrParameter[0]
 End Type
 
