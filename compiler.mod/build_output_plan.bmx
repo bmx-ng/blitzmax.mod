@@ -258,7 +258,7 @@ Type TCompilerBuildOutputPlanner
 			If RequiresOwningRuntimeLayout(node.semanticType, currentModule) Then Return True
 		End If
 		If node.kind = TEMPLATE_NODE_OPERATOR And node.children.length = 2 And (node.valueText = "struct-compare" Or node.valueText = "=" Or node.valueText = "<>") Then
-			If RequiresOwningRuntimeLayout(node.children[0].semanticType, currentModule) Then Return True
+			If TCompilerGenericCUnitEmitter.StructNullOperand(node) < 0 And RequiresOwningRuntimeLayout(node.children[0].semanticType, currentModule) Then Return True
 		End If
 		For Local child:TGenericTemplateNode = EachIn node.children
 			If RequiresLocalStructHelperHeader(child, currentModule) Then Return True

@@ -7752,6 +7752,7 @@ Type TCompilerCBackend
 		End If
 		Local binary:TCompilerIrBinary = TCompilerIrBinary(expression)
 		If binary Then
+			If binary.operatorText = "discard-left" Then Return "((void)(" + EmitExpression(binary.left) + "), " + EmitExpression(binary.right) + ")"
 			If binary.operatorText = "struct-compare" Or binary.operatorText = "=" Or binary.operatorText = "<>" Then
 				Local structTag:String = ComparisonStructTag(binary.left.semanticType)
 				If structTag.length Then

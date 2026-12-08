@@ -3860,7 +3860,7 @@ Type TExpressionBinder
 			AddDiagnostic("BMX3305", TLanguageMessages.BindingBinaryOperatorNotDefined(binary.operatorToken.text, left.DisplayName(), right.DisplayName()), binary.span)
 		End If
 		If TNamedSemanticType(left) Then
-			Local structFallback:Int = (operation = "=" Or operation = "<>") And SameStructType(left, right)
+			Local structFallback:Int = (operation = "=" Or operation = "<>") And (SameStructType(left, right) Or StructNullOperand(left, right) >= 0)
 			Local resolved:TResolvedCall = ResolveOperator(binary, binary.left, binary.operatorToken.text, left, [binary.right], [right], scope, Not structFallback)
 			If resolved Then Return resolved.returnType
 		End If
@@ -3895,6 +3895,7 @@ Type TExpressionBinder
 		If TConversionClassifier.IsIntegral(left) And TConversionClassifier.IsEnum(right) Then Return True
 		If TConversionClassifier.IsEnum(left) And TConversionClassifier.IsEnum(right) And TGenericRoutineInference.SameType(left, right) Then Return True
 
+		If (operation = "=" Or operation = "<>") And StructNullOperand(left, right) >= 0 Then Return True
 		Local leftStruct:TNamedSemanticType = TNamedSemanticType(left)
 		If leftStruct And leftStruct.symbol And leftStruct.symbol.kind = SYMBOL_STRUCT Then Return (operation = "=" Or operation = "<>") And SameStructType(left, right)
 		Local rightStruct:TNamedSemanticType = TNamedSemanticType(right)
@@ -3917,6 +3918,15 @@ Type TExpressionBinder
 		If TPointerSemanticType(left) And TPointerSemanticType(right) Then Return True
 		Return ComparisonConversionExists(left, right)
 	End Method
+
+	' Return the value operand's position for an untyped Null comparison.
+	Function StructNullOperand:Int(left:TSemanticType, right:TSemanticType)
+		Local named:TNamedSemanticType = TNamedSemanticType(left)
+		If named And named.symbol And named.symbol.kind = SYMBOL_STRUCT And TConversionClassifier.IsNull(right) Then Return 0
+		named = TNamedSemanticType(right)
+		If named And named.symbol And named.symbol.kind = SYMBOL_STRUCT And TConversionClassifier.IsNull(left) Then Return 1
+		Return -1
+	End Function
 
 	Function SameStructType:Int(left:TSemanticType, right:TSemanticType)
 		Local named:TNamedSemanticType = TNamedSemanticType(left)
