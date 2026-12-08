@@ -1410,7 +1410,7 @@ Type TCompilerGenericApplicationPlanner
 			Next
 			If loweringDiagnostics.length Or Not ir Then Continue
 			Local previousDiagnosticCount:Int = diagnostics.length
-			BindDeferredConstructors(ir)
+			BindDeferredExpressions(ir)
 			If diagnostics.length <> previousDiagnosticCount Then Continue
 			Local picoUnsupportedReason:String
 			If options And CompilerEmbeddedTarget(options.targetPlatform) Then picoUnsupportedReason = TCompilerGenericCUnitEmitter.EmbeddedBaselineUnsupportedReason(ir)
@@ -1426,39 +1426,107 @@ Type TCompilerGenericApplicationPlanner
 		Return prepared
 	End Method
 
-	Method BindDeferredConstructors(ir:TCompilerGenericSpecializationIr)
+	Method BindDeferredExpressions(ir:TCompilerGenericSpecializationIr)
 		Local declaration:TSymbol = TSymbol(symbolsByArtifact.ValueForKey(ir.specialization.artifact))
 		Local scope:TScope = analysis.model.globalScope
 		If declaration And declaration.containingScope Then scope = declaration.containingScope
 		Local writer:TGenericTemplateRecordWriter
-		If ir.routine Then BindDeferredConstructorNodes(ir.routine.body, scope, writer)
+		If ir.routine Then BindDeferredExpressionNodes(ir.routine.body, scope, writer)
 		For Local routine:TCompilerGenericMethodIr = EachIn ir.methods
-			BindDeferredConstructorNodes(routine.body, scope, writer)
+			BindDeferredExpressionNodes(routine.body, scope, writer)
 		Next
 		For Local routine:TCompilerGenericMethodIr = EachIn ir.constructors
-			BindDeferredConstructorNodes(routine.body, scope, writer)
+			BindDeferredExpressionNodes(routine.body, scope, writer)
 			For Local argument:TGenericTemplateNode = EachIn routine.delegationArguments
-				BindDeferredConstructorNodes(argument, scope, writer)
+				BindDeferredExpressionNodes(argument, scope, writer)
 			Next
 		Next
 		For Local fieldRecord:TCompilerGenericFieldIr = EachIn ir.fields
-			BindDeferredConstructorNodes(fieldRecord.initializer, scope, writer)
+			BindDeferredExpressionNodes(fieldRecord.initializer, scope, writer)
 		Next
 		For Local fieldRecord:TCompilerGenericFieldIr = EachIn ir.staticFields
-			BindDeferredConstructorNodes(fieldRecord.initializer, scope, writer)
+			BindDeferredExpressionNodes(fieldRecord.initializer, scope, writer)
 		Next
 		If Not writer Then Return
 		For Local message:TDiagnostic = EachIn writer.diagnostics
 			diagnostics :+ [TCompilerDiagnostic.Create(message.code, message.localisedMessage)]
 		Next
-		If writer.recordCount Then ir.specialization.deferredConstructorRevision = TCompilerStableDigest.Sha256(writer.text.ToString())
+		If writer.recordCount Then ir.specialization.deferredBindingRevision = TCompilerStableDigest.Sha256(writer.text.ToString())
 	End Method
 
-	Method BindDeferredConstructorNodes(node:TGenericTemplateNode, scope:TScope, writer:TGenericTemplateRecordWriter Var)
+	Method BindDeferredExpressionNodes(node:TGenericTemplateNode, scope:TScope, writer:TGenericTemplateRecordWriter Var)
 		If Not node Then Return
 		For Local child:TGenericTemplateNode = EachIn node.children
-			BindDeferredConstructorNodes(child, scope, writer)
+			BindDeferredExpressionNodes(child, scope, writer)
 		Next
+		If TCompilerGenericCUnitEmitter.StructNullOperand(node) = 0 Then BindDeferredStructNullOperator(node, scope, writer)
+		BindDeferredConstructor(node, scope, writer)
+	End Method
+
+	Method BindDeferredStructNullOperator(node:TGenericTemplateNode, scope:TScope, writer:TGenericTemplateRecordWriter Var)
+		Local receiverNode:TGenericTemplateNode = node.children[0]
+		Local receiverType:TSemanticType = ConstructorArgumentType(receiverNode.semanticType)
+		If Not receiverType Then Return
+
+		' Reuse ordinary overload resolution once the receiver type is known.
+		Local operatorSyntax:TBinaryExpressionSyntax = New TBinaryExpressionSyntax
+		If node.source Then operatorSyntax.span = TSourceSpan.Create(node.source.start, node.source.length)
+		Local referenceSyntax:TTypeReferenceSyntax = New TTypeReferenceSyntax
+		referenceSyntax.span = operatorSyntax.span
+		Local nullSyntax:TLiteralExpressionSyntax = New TLiteralExpressionSyntax
+		nullSyntax.literalToken = TSyntaxToken.Create(TOKEN_KEYWORD, operatorSyntax.span, "Null")
+		nullSyntax.span = operatorSyntax.span
+		Local nullType:TSemanticType = analysis.model.BuiltinType("Null")
+		Local binder:TExpressionBinder = TExpressionBinder.Create(analysis.model, Null, options And options.warnArgumentCasts)
+		Local resolved:TResolvedCall = binder.ResolveOperator(operatorSyntax, referenceSyntax, node.valueText, receiverType, [TExpressionSyntax(nullSyntax)], [nullType], scope, False)
+		analysis.model.callSignatureMap.Remove(operatorSyntax)
+		analysis.model.resolvedCallMap.Remove(operatorSyntax)
+		analysis.model.referencedSymbolMap.Remove(referenceSyntax)
+		For Local message:TDiagnostic = EachIn binder.diagnostics
+			AddTemplateDiagnostic(message.code, message.localisedMessage, node.source)
+		Next
+		If Not resolved Or Not resolved.routine Then Return
+
+		Local call:TBoundCallExpression = New TBoundCallExpression
+		call.syntax = operatorSyntax
+		call.semanticType = resolved.returnType
+		call.isSynthetic = True
+		call.resolvedCall = resolved
+		Local receiver:TBoundSymbolExpression = New TBoundSymbolExpression
+		receiver.symbol = New TSymbol
+		receiver.symbol.kind = SYMBOL_LOCAL
+		receiver.semanticType = receiverType
+		call.receiver = receiver
+		Local argument:TBoundLiteralExpression = New TBoundLiteralExpression
+		argument.semanticType = nullType
+		argument.syntax = nullSyntax
+		argument.token = nullSyntax.literalToken
+		Local conversion:TBoundConversionExpression = New TBoundConversionExpression
+		conversion.semanticType = resolved.parameterTypes[0]
+		conversion.operand = argument
+		conversion.conversionKind = CONVERSION_DEFAULT_VALUE
+		conversion.implicitConversion = True
+		call.arguments = [TBoundExpression(conversion)]
+
+		Local boundCall:TGenericTemplateNode = TCompilerGenericTemplateBuilder.TemplateExpression(call, analysis.model, Null, diagnostics)
+		If Not boundCall Or Not boundCall.children.length Then Return
+		Local receiverIndex:Int
+		If boundCall.children[0].kind = TEMPLATE_NODE_BLOCK Then receiverIndex = 1
+		boundCall.children[receiverIndex] = receiverNode
+		If boundCall.referencedSymbol And boundCall.referencedSymbol.overloadKey.StartsWith("bmx_generic_dependency_") Then
+			plan.specializationRoutineAbis.Insert(resolved.routine, boundCall.referencedSymbol.overloadKey)
+			boundCall.referencedSymbol.overloadKey = "_" + boundCall.referencedSymbol.overloadKey
+		End If
+		node.kind = boundCall.kind
+		node.identity = "struct-null-overload"
+		node.valueText = boundCall.valueText
+		node.semanticType = boundCall.semanticType
+		node.referencedSymbol = boundCall.referencedSymbol
+		node.children = boundCall.children
+		RecordDeferredBinding(node, writer)
+	End Method
+
+	Method BindDeferredConstructor(node:TGenericTemplateNode, scope:TScope, writer:TGenericTemplateRecordWriter Var)
 		If node.kind <> TEMPLATE_NODE_NEW Or node.referencedSymbol Or Not node.semanticType Then Return
 		If node.semanticType.runtimeKind <> TEMPLATE_RUNTIME_STRUCT And (node.semanticType.runtimeKind <> TEMPLATE_RUNTIME_CLASS Or Not node.children.length) Then Return
 		Local ordinaryType:Int = node.semanticType.runtimeAbiName.length > 0
@@ -1546,12 +1614,16 @@ Type TCompilerGenericApplicationPlanner
 		For Local argumentSyntax:TExpressionSyntax = EachIn creation.arguments
 			analysis.model.referencedSymbolMap.Remove(argumentSyntax)
 		Next
+		RecordDeferredBinding(node, writer)
+	End Method
+
+	Function RecordDeferredBinding(node:TGenericTemplateNode, writer:TGenericTemplateRecordWriter Var)
 		If Not writer Then
 			writer = New TGenericTemplateRecordWriter
 			writer.documentVersion = GENERIC_TEMPLATE_FORMAT_VERSION
 		End If
 		writer.WriteNode(node, 0)
-	End Method
+	End Function
 
 	Method ConstructorArgumentType:TSemanticType(value:TTemplateTypeReference)
 		If Not value Then Return Null

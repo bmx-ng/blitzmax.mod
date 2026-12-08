@@ -7441,8 +7441,20 @@ Type TCompilerIrLowerer
 		Local binary:TBoundBinaryExpression = TBoundBinaryExpression(bound)
 		If binary Then
 			If binary.resolvedCall Then Return LowerResolvedOperatorCall(binary.resolvedCall, binary.left, [binary.right], bound)
-			If (binary.operatorText = "=" Or binary.operatorText = "<>") And TExpressionBinder.SameStructType(binary.left.semanticType, binary.right.semanticType) Then
-				Return LowerStructComparison(binary.operatorText, binary.left, binary.right, bound)
+			If binary.operatorText = "=" Or binary.operatorText = "<>" Then
+				Local structOperand:Int = TExpressionBinder.StructNullOperand(binary.left.semanticType, binary.right.semanticType)
+				If structOperand >= 0 Then
+					Local comparison:TCompilerIrBinary = New TCompilerIrBinary
+					InitializeExpression(comparison, IR_EXPRESSION_BINARY, bound)
+					comparison.operatorText = "discard-left"
+					Local operand:TBoundExpression = binary.left
+					If structOperand = 1 Then operand = binary.right
+					comparison.left = LowerExpression(operand)
+					comparison.right = FusionIntLiteral(binary.operatorText = "<>", comparison.source)
+					If Not comparison.left Then Return Null
+					Return comparison
+				End If
+				If TExpressionBinder.SameStructType(binary.left.semanticType, binary.right.semanticType) Then Return LowerStructComparison(binary.operatorText, binary.left, binary.right, bound)
 			End If
 			If TCallableSemanticType(binary.left.semanticType) Or TCallableSemanticType(binary.right.semanticType) Then
 				Local callableOperation:String = binary.operatorText.ToLower()

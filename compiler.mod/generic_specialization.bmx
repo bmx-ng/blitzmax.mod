@@ -16,7 +16,7 @@ Import "compiler_target_profile.bmx"
 Import "struct_comparison.bmx"
 
 Const GENERIC_SPECIALIZATION_MANIFEST_VERSION:Int = 1
-Const GENERIC_SPECIALIZATION_UNIT_POLICY_VERSION:Int = 114
+Const GENERIC_SPECIALIZATION_UNIT_POLICY_VERSION:Int = 115
 Const GENERIC_SPECIALIZATION_OUTPUT_DIRECTORY:String = ".generics"
 
 Const GENERIC_REQUEST_TYPE_USE:Int = 1
@@ -258,7 +258,7 @@ Type TGenericSpecializationNode
 	Field generatedUnit:String
 	Field generatedObject:String
 	Field cacheKey:String
-	Field deferredConstructorRevision:String
+	Field deferredBindingRevision:String
 	Field applicationSourceOwned:Int
 	' Application-owned quoted sources are not nominal modules. Their ordinary
 	' declarations live in the quoted source header rather than a synthetic
@@ -699,7 +699,7 @@ Type TGenericSpecializationRegistry
 			value.Append("cache-format=2|template=").Append(node.artifact.EffectiveContentRevision())
 			value.Append("|specialization=").Append(node.key.CanonicalName())
 			AppendRuntimeEqualityAbis(value, node.key)
-			If node.deferredConstructorRevision.length Then value.Append("|deferred-constructors=").Append(node.deferredConstructorRevision)
+			If node.deferredBindingRevision.length Then value.Append("|deferred-bindings=").Append(node.deferredBindingRevision)
 			If node.ordinaryBase Then value.Append("|ordinary-base=").Append(node.ordinaryBase.LayoutIdentity())
 			If node.applicationSourceOwned Then value.Append("|application-source-owned=1")
 			If node.definingSourceUnitPath.length Then value.Append("|defining-source-unit=").Append(node.definingSourceUnitPath.ToLower())
@@ -2493,6 +2493,8 @@ Type TCompilerGenericCUnitEmitter
 
 	Function EmbeddedRoutineNode:Int(node:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr)
 		If Not node Then Return True
+		Local structOperand:Int = StructNullOperand(node)
+		If structOperand >= 0 Then Return EmbeddedRoutineNode(node.children[structOperand], ir)
 		If node.kind = TEMPLATE_NODE_OPERATOR And node.identity = "type-measure" Then Return EmbeddedScalarNode(node)
 		If node.semanticType And Not EmbeddedRoutineValueType(node.semanticType, ir) Then Return False
 		For Local child:TGenericTemplateNode = EachIn node.children
@@ -2548,6 +2550,8 @@ Type TCompilerGenericCUnitEmitter
 
 	Function EmbeddedStructNode:Int(node:TGenericTemplateNode)
 		If Not node Then Return True
+		Local structOperand:Int = StructNullOperand(node)
+		If structOperand >= 0 Then Return EmbeddedStructNode(node.children[structOperand])
 		' Self is represented with the closed Struct type, while member nodes carry
 		' the transported field value type. The receiver itself is stack storage,
 		' not a managed value admitted to the specialization body.
@@ -2607,6 +2611,8 @@ Type TCompilerGenericCUnitEmitter
 
 	Function EmbeddedTypeNode:Int(node:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr = Null)
 		If Not node Then Return True
+		Local structOperand:Int = StructNullOperand(node)
+		If structOperand >= 0 Then Return EmbeddedTypeNode(node.children[structOperand], ir)
 		If node.kind <> TEMPLATE_NODE_SELF And node.semanticType And Not EmbeddedTypeValueType(node.semanticType, ir) Then Return False
 		For Local child:TGenericTemplateNode = EachIn node.children
 			If Not EmbeddedTypeNode(child, ir) Then Return False
@@ -10084,11 +10090,31 @@ Type TCompilerGenericCUnitEmitter
 		End If
 		Local receiverPrefix:String
 		receiver = StabilizeCallReceiver(operation, receiver, receiverPrefix)
-		result :+ "&(" + receiver + ")"
+		If operation.identity = "struct-null-overload" Then
+			result :+ StructNullOperatorReceiver(operation.children[0], receiver, ir)
+		Else
+			result :+ "&(" + receiver + ")"
+		End If
 		For Local index:Int = 1 Until operation.children.length
 			result :+ ", " + EmitCallArgument(operation.children[index], operationMethod.parameters[index - 1], ir, ownerMethod, diagnostics, locals)
 		Next
 		Return WrapStabilizedCall(result + ")", receiverPrefix)
+	End Function
+
+	Function StructNullOperatorReceiver:String(node:TGenericTemplateNode, expression:String, ir:TCompilerGenericSpecializationIr)
+		Local storage:TGenericTemplateNode = node
+		While storage.kind = TEMPLATE_NODE_MEMBER And storage.identity <> "ordinary-field-getter"
+			If Not storage.children.length Then Return "&(" + expression + ")"
+			Local owner:TGenericTemplateNode = storage.children[0]
+			If Not owner.semanticType Then Exit
+			If owner.semanticType.runtimeKind <> TEMPLATE_RUNTIME_STRUCT Then Return "&(" + expression + ")"
+			storage = owner
+		Wend
+		Select storage.kind
+			Case TEMPLATE_NODE_NAME, TEMPLATE_NODE_ARRAY_ELEMENT, TEMPLATE_NODE_SELF
+				Return "&(" + expression + ")"
+		End Select
+		Return "((" + CType(node.semanticType, ir) + "[]){ " + expression + " })"
 	End Function
 
 	Function EmitOrdinaryClassOperation:String(operation:TGenericTemplateNode, receiver:String, ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var, ownerMethod:TCompilerGenericMethodIr = Null, locals:TMap = Null)
@@ -10502,7 +10528,9 @@ Type TCompilerGenericCUnitEmitter
 					Local indexValue:String = EmitExpression(node.children[dimensionIndex], ir, ownerMethod, diagnostics, locals)
 					If dimensionIndex < node.children.length - 1 Then linearIndex :+ "((" + indexValue + ") * " + arrayReceiver + "->scales[" + dimensionIndex + "])" Else linearIndex :+ "(" + indexValue + ")"
 				Next
-				Return "(" + receiverPrefix + "((" + arrayElementType + "*)BBARRAYDATA(" + arrayReceiver + ", 1))[" + linearIndex + "])"
+				Local element:String = "((" + arrayElementType + "*)BBARRAYDATA(" + arrayReceiver + ", 1))[" + linearIndex + "]"
+				If receiverPrefix.length Then Return "(*(" + receiverPrefix + "&(" + element + ")))"
+				Return "(" + element + ")"
 			Case TEMPLATE_NODE_ARRAY_SLICE
 				If node.children.length = 3 And StringTemplateType(node.children[0].semanticType) Then
 					If Not ScalarIntegralType(node.children[1].semanticType) Or Not ScalarIntegralType(node.children[2].semanticType) Then
@@ -10629,6 +10657,8 @@ Type TCompilerGenericCUnitEmitter
 					Local unaryOperator:String = CUnaryOperator(node.valueText)
 					If unaryOperator.length Then Return "(" + unaryOperator + EmitExpression(node.children[0], ir, ownerMethod, diagnostics, locals) + ")"
 				Else If node.children.length = 2 Then
+					Local structOperand:Int = StructNullOperand(node)
+					If structOperand >= 0 Then Return "((void)(" + EmitExpression(node.children[structOperand], ir, ownerMethod, diagnostics, locals) + "), " + String(Int(node.valueText = "<>")) + ")"
 					Local stringConcatenation:Int = node.valueText = "+" And StringTemplateType(node.semanticType) And StringConcatOperandSupported(node.children[0].semanticType) And StringConcatOperandSupported(node.children[1].semanticType)
 					Local arrayConcatenation:Int = node.valueText = "+" And node.semanticType And node.children[0].semanticType And node.children[1].semanticType And node.semanticType.kind = TEMPLATE_TYPE_ARRAY And node.semanticType.rank = 1 And node.semanticType.CanonicalName() = node.children[0].semanticType.CanonicalName() And node.semanticType.CanonicalName() = node.children[1].semanticType.CanonicalName() And TCompilerGenericSpecializationLowerer.SupportedManagedArrayType(node.semanticType, ir)
 					Local logicalTruthOperands:Int = (node.valueText.ToLower() = "and" Or node.valueText.ToLower() = "or") And TruthTypeSupported(node.children[0].semanticType, ir) And TruthTypeSupported(node.children[1].semanticType, ir)
@@ -11014,13 +11044,17 @@ Type TCompilerGenericCUnitEmitter
 									Local ordinaryParameter:TGenericTemplateNode = ordinarySignature.children[index - 1]
 									Local ordinaryParameterType:String = CType(ordinaryParameter.semanticType, ir)
 									If ordinaryParameter.valueText = "ordinary-struct-receiver" Then
-										ordinaryArgument = "(&(" + ordinaryArgument + "))"
+										If node.identity = "struct-null-overload" Then
+											ordinaryArgument = StructNullOperatorReceiver(node.children[index], ordinaryArgument, ir)
+										Else
+											ordinaryArgument = "(&(" + ordinaryArgument + "))"
+										End If
 									Else If Int(ordinaryParameter.valueText) = PARAMETER_PASS_VAR Then
 										Local parameter:TGenericTemplateValueParameter = New TGenericTemplateValueParameter
 										parameter.semanticType = ordinaryParameter.semanticType
 										parameter.passingMode = PARAMETER_PASS_VAR
 										ordinaryArgument = EmitCallArgument(node.children[index], parameter, ir, ownerMethod, diagnostics, locals)
-									Else If ordinaryParameterType.length Then
+									Else If ordinaryParameterType.length And Not EmbeddedGenericStructValueType(ordinaryParameter.semanticType, ir) Then
 										ordinaryArgument = "((" + ordinaryParameterType + ")" + ordinaryArgument + ")"
 									End If
 								End If
@@ -11357,6 +11391,15 @@ Type TCompilerGenericCUnitEmitter
 	Function ScalarNumericType:Int(value:TTemplateTypeReference)
 		If Not value Or value.kind <> TEMPLATE_TYPE_BUILTIN Then Return False
 		Return TGenericCapabilityRules.HasCapability(TGenericCapabilityRules.KindForName(value.symbolName), GENERIC_CAPABILITY_NUMERIC)
+	End Function
+
+	Function StructNullOperand:Int(node:TGenericTemplateNode)
+		If node.kind <> TEMPLATE_NODE_OPERATOR Or node.children.length <> 2 Or (node.valueText <> "=" And node.valueText <> "<>") Then Return -1
+		Local leftType:TTemplateTypeReference = node.children[0].semanticType
+		Local rightType:TTemplateTypeReference = node.children[1].semanticType
+		If leftType And leftType.runtimeKind = TEMPLATE_RUNTIME_STRUCT And IsNullType(rightType) Then Return 0
+		If rightType And rightType.runtimeKind = TEMPLATE_RUNTIME_STRUCT And IsNullType(leftType) Then Return 1
+		Return -1
 	End Function
 
 	Function StructComparisonTag:String(node:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr)
