@@ -253,6 +253,7 @@ Type TCompilerIrLowerer
 		profile.interfaceMilliseconds = MilliSecs() - started
 		started = MilliSecs()
 		lowerer.LowerFunctionBodies()
+		lowerer.PublishInheritedConstructorHelpers()
 		lowerer.RefreshImportedClassLayouts()
 		profile.bodyMilliseconds = MilliSecs() - started
 		started = MilliSecs()
@@ -734,7 +735,9 @@ Type TCompilerIrLowerer
 					constructor.constructorId = importedClass.importedClassId + "_new_" + TCompilerStableDigest.Sha256(genericConstructor.signatureKey)[..16]
 					constructor.declaringImportedClassId = importedClass.importedClassId
 					constructor.abiName = unit.specialization.readableAbiName + "_ctor"
+					constructor.implementationAbiName = genericConstructor.abiName + "_init"
 					constructor.objectNewAbiName = genericConstructor.abiName
+					constructor.initializesLayout = genericConstructor.ordinaryConstructorAbiName.length <> 0
 					constructor.parameters = New TCompilerIrParameter[genericConstructor.parameters.length]
 					For Local parameterIndex:Int = 0 Until genericConstructor.parameters.length
 						Local sourceParameter:TGenericTemplateValueParameter = genericConstructor.parameters[parameterIndex]
@@ -2068,14 +2071,18 @@ Type TCompilerIrLowerer
 		Local importedBase:TCompilerIrImportedClass = ImportedClassById(importedClass.baseImportedClassId)
 		If importedBase Then NormalizeImportedClassInheritanceFor(importedBase, completed, visiting)
 		If importedBase Then
-			Local normalizedFields:TCompilerIrImportedField[] = New TCompilerIrImportedField[0]
-			For Local inheritedField:TCompilerIrImportedField = EachIn importedBase.fields
-				normalizedFields :+ [inheritedField]
-			Next
-			For Local declaredField:TCompilerIrImportedField = EachIn importedClass.fields
-				If declaredField.declaringImportedClassId = importedClass.importedClassId Then normalizedFields :+ [declaredField]
-			Next
-			importedClass.fields = normalizedFields
+			' Canonical specializations already carry the flattened field layout,
+			' including fields whose declaring ordinary base has no generic IR id.
+			If Not importedClass.isGenericSpecialization Then
+				Local normalizedFields:TCompilerIrImportedField[] = New TCompilerIrImportedField[0]
+				For Local inheritedField:TCompilerIrImportedField = EachIn importedBase.fields
+					normalizedFields :+ [inheritedField]
+				Next
+				For Local declaredField:TCompilerIrImportedField = EachIn importedClass.fields
+					If declaredField.declaringImportedClassId = importedClass.importedClassId Then normalizedFields :+ [declaredField]
+				Next
+				importedClass.fields = normalizedFields
+			End If
 
 			Local normalizedSlots:TCompilerIrClassFunctionSlot[] = New TCompilerIrClassFunctionSlot[0]
 			For Local inheritedSlot:TCompilerIrClassFunctionSlot = EachIn importedBase.functionSlots
@@ -4757,7 +4764,7 @@ Type TCompilerIrLowerer
 			If Not supportedFieldTarget And memberTarget And memberTarget.receiver And memberTarget.access And memberTarget.access.member Then
 				Local genericFieldOwner:TCompilerIrImportedClass = ImportedClassForType(memberTarget.receiver.semanticType)
 				If Not genericFieldOwner Or Not genericFieldOwner.isGenericSpecialization Then genericFieldOwner = GenericImportedBaseForType(memberTarget.receiver.semanticType, memberTarget.access.member.containingScope.owner)
-				supportedFieldTarget = GenericImportedField(genericFieldOwner, memberTarget.access.member) <> Null
+				supportedFieldTarget = GenericImportedField(genericFieldOwner, memberTarget.access.member, memberTarget.receiver.semanticType) <> Null
 				If Not supportedFieldTarget Then
 					Local genericStructFieldOwner:TCompilerIrImportedStruct = ImportedStructForType(memberTarget.receiver.semanticType)
 					supportedFieldTarget = GenericImportedStructField(genericStructFieldOwner, memberTarget.access.member) <> Null
@@ -6958,6 +6965,8 @@ Type TCompilerIrLowerer
 
 		Local call:TBoundCallExpression = TBoundCallExpression(bound)
 		If call Then
+			Local structOperands:TBoundExpression[] = TExpressionBinder.DefaultStructComparatorOperands(call)
+			If structOperands.length Then Return LowerStructComparison("struct-compare", structOperands[0], structOperands[1], bound)
 			Local fusedSequence:TCompilerIrExpression = TryLowerSequenceTerminal(call, bound)
 			If fusedSequence Then Return fusedSequence
 			If call.resolvedCall And Not call.resolvedCall.routine And (TCallableSemanticType(call.callee.semanticType) Or TClosureSemanticType(call.callee.semanticType)) Then Return LowerIndirectCall(call, bound)
@@ -7432,6 +7441,9 @@ Type TCompilerIrLowerer
 		Local binary:TBoundBinaryExpression = TBoundBinaryExpression(bound)
 		If binary Then
 			If binary.resolvedCall Then Return LowerResolvedOperatorCall(binary.resolvedCall, binary.left, [binary.right], bound)
+			If (binary.operatorText = "=" Or binary.operatorText = "<>") And TExpressionBinder.SameStructType(binary.left.semanticType, binary.right.semanticType) Then
+				Return LowerStructComparison(binary.operatorText, binary.left, binary.right, bound)
+			End If
 			If TCallableSemanticType(binary.left.semanticType) Or TCallableSemanticType(binary.right.semanticType) Then
 				Local callableOperation:String = binary.operatorText.ToLower()
 				If callableOperation = "and" Or callableOperation = "or" Then
@@ -7771,7 +7783,7 @@ Type TCompilerIrLowerer
 						selectedConstructor = ImplicitImportedConstructor(importedClass, bound.syntax)
 					End If
 				Else If creation.resolvedConstructor And creation.resolvedConstructor.routine Then
-					selectedConstructor = ImportedConstructor(creation.resolvedConstructor.routine, bound.syntax)
+				selectedConstructor = ImportedConstructorForClass(importedClass, creation.resolvedConstructor.routine, creation.resolvedConstructor.parameterTypes, bound.syntax)
 				Else If Not creation.arguments.length Then
 					selectedConstructor = ImplicitImportedConstructor(importedClass, bound.syntax)
 				End If
@@ -7801,7 +7813,7 @@ Type TCompilerIrLowerer
 			Local constructor:TCompilerIrFunction
 			If creation.resolvedConstructor And creation.resolvedConstructor.routine Then constructor = TCompilerIrFunction(functionsBySymbol.ValueForKey(creation.resolvedConstructor.routine))
 			If irClass And creation.resolvedConstructor And creation.resolvedConstructor.routine And (Not constructor Or constructor.ownerClassId <> irClass.classId) Then
-				constructor = InheritedConstructor(irClass, creation.resolvedConstructor.routine, bound.syntax)
+				constructor = InheritedConstructor(irClass, creation.resolvedConstructor.routine, creation.resolvedConstructor.parameterTypes, bound.syntax)
 			End If
 			If irClass And (Not creation.arguments.length Or constructor) Then
 				Local objectNew:TCompilerIrObjectNew = New TCompilerIrObjectNew
@@ -8098,7 +8110,26 @@ Type TCompilerIrLowerer
 		Return FusionIf(FusionIntLiteral(1, source), [declaration, initialize, FusionExpressionStatement(invoke, source)], Null, source)
 	End Method
 
-	Method InheritedConstructor:TCompilerIrFunction(owner:TCompilerIrClass, symbol:TSymbol, useSyntax:TSyntaxNode)
+	Method PublishInheritedConstructorHelpers()
+		Local binder:TExpressionBinder = TExpressionBinder.Create(analysis.model)
+		For Local symbol:TSymbol = EachIn classSymbols
+			Local owner:TCompilerIrClass = TCompilerIrClass(classesBySymbol.ValueForKey(symbol))
+			If Not owner Or Not (owner.isPublished Or owner.hasStableLocalAbi) Or Not (owner.baseClassId.length Or owner.baseImportedClassId.length) Then Continue
+			For Local constructor:TSymbol = EachIn binder.RoutineMemberSymbols(symbol.declaredType, "New")
+				If Not constructor.parameters.length Or constructor.genericArity Or Not constructor.containingScope Then Continue
+				Local declaringType:TSymbol = constructor.containingScope.owner
+				If Not declaringType Or declaringType = symbol Then Continue
+				If Not binder.ConstructorAccessible(constructor, declaringType, symbol.memberScope) Then Continue
+				Local declaringReceiver:TSemanticType = binder.MemberDeclaringType(symbol.declaredType, constructor)
+				Local namedDeclaringReceiver:TNamedSemanticType = TNamedSemanticType(declaringReceiver)
+				If constructor.isImported And (Not namedDeclaringReceiver Or Not namedDeclaringReceiver.typeArguments.length) And Not ImportedConstructorParametersSupported(constructor) Then Continue
+				Local parameterTypes:TSemanticType[] = binder.SubstituteTypes(constructor.parameterTypes, TExpressionBinder.TypeSubstitutions(declaringReceiver))
+				InheritedConstructor(owner, constructor, parameterTypes, symbol.declaration)
+			Next
+		Next
+	End Method
+
+	Method InheritedConstructor:TCompilerIrFunction(owner:TCompilerIrClass, symbol:TSymbol, parameterTypes:TSemanticType[], useSyntax:TSyntaxNode)
 		If Not owner Or Not symbol Or symbol.kind <> SYMBOL_ROUTINE Or symbol.name.ToLower() <> "new" Then Return Null
 		Local constructors:TMap = TMap(inheritedConstructorsByClass.ValueForKey(owner))
 		If Not constructors Then
@@ -8107,21 +8138,22 @@ Type TCompilerIrLowerer
 		End If
 		Local known:TCompilerIrFunction = TCompilerIrFunction(constructors.ValueForKey(symbol))
 		If known Then Return known
-		Local chained:TCompilerIrFunction = TCompilerIrFunction(functionsBySymbol.ValueForKey(symbol))
+		Local chained:TCompilerIrFunction
 		Local chainedImported:TCompilerIrImportedConstructor
-		If Not chained Then chainedImported = ImportedConstructor(symbol, useSyntax)
-		If Not chained And Not chainedImported Then Return Null
 		' An inherited constructor may be declared more than one level above the
 		' allocated Type.  Preserve an initializer layer for every intervening
 		' source Type instead of chaining the most-derived wrapper straight to the
 		' declaring ancestor and leaving the intermediate fields uninitialized.
-		If owner.baseClassId.length And (Not chained Or chained.ownerClassId <> owner.baseClassId) Then
-			Local baseOwner:TCompilerIrClass = ClassById(owner.baseClassId)
-			Local inheritedBase:TCompilerIrFunction = InheritedConstructor(baseOwner, symbol, useSyntax)
-			If Not inheritedBase Then Return Null
-			chained = inheritedBase
-			chainedImported = Null
+		If owner.baseClassId.length Then
+			chained = TCompilerIrFunction(functionsBySymbol.ValueForKey(symbol))
+			If Not chained Or chained.ownerClassId <> owner.baseClassId Then
+				Local baseOwner:TCompilerIrClass = ClassById(owner.baseClassId)
+				chained = InheritedConstructor(baseOwner, symbol, parameterTypes, useSyntax)
+			End If
+		Else If owner.baseImportedClassId.length Then
+			chainedImported = ImportedConstructorForClass(ImportedClassById(owner.baseImportedClassId), symbol, parameterTypes, useSyntax)
 		End If
+		If Not chained And Not chainedImported Then Return Null
 		Local routine:TCompilerIrFunction = New TCompilerIrFunction
 		routine.functionId = "fn" + nextFunctionId
 		nextFunctionId :+ 1
@@ -8133,19 +8165,17 @@ Type TCompilerIrLowerer
 		' included.  Keep application-local spelling unchanged, but give module
 		' forwarders an owner-qualified public identity when they cross the module
 		' boundary and a module-qualified private identity otherwise.
-		If analysis And analysis.model And analysis.model.moduleName.length Then
-			If owner.isPublished Then
-				routine.abiName = TCompilerAbiNamer.PublicTypeRoutineName(owner.abiName, routine.name, symbol.parameters)
-				routine.implementationAbiName = "_" + routine.abiName
-				routine.abiName = routine.implementationAbiName
-			Else
-				routine.abiName = TCompilerAbiNamer.PrivateRoutineName(analysis.model, symbol, routine.functionId)
-			End If
+		If owner.isPublished Or owner.hasStableLocalAbi Then
+			routine.abiName = TCompilerAbiNamer.InheritedConstructorName(owner.abiName, symbol)
+			routine.implementationAbiName = routine.abiName
+		Else If analysis And analysis.model And analysis.model.moduleName.length Then
+			routine.abiName = TCompilerAbiNamer.PrivateRoutineName(analysis.model, symbol, routine.functionId)
 		End If
 		routine.returnType = "Void"
 		routine.source = SourceOf(useSyntax)
 		routine.isMethod = True
 		routine.lifecycleKind = IR_LIFECYCLE_CONSTRUCTOR
+		routine.isInheritedConstructor = True
 		routine.constructorChainKind = IR_CONSTRUCTOR_CHAIN_BASE
 		routine.ownerClassId = owner.classId
 		routine.receiver = New TCompilerIrParameter
@@ -8160,10 +8190,10 @@ Type TCompilerIrLowerer
 			parameter.symbolId = "p" + index
 			If sourceParameter And sourceParameter.symbol Then parameter.name = sourceParameter.symbol.name Else parameter.name = "arg" + index
 			If sourceParameter Then
-				parameter.semanticType = TypeName(sourceParameter.semanticType)
+				parameter.semanticType = TypeName(parameterTypes[index])
 				parameter.passingMode = sourceParameter.passingMode
 				parameter.isOptional = sourceParameter.optional
-				PopulateParameterShape(parameter, sourceParameter.semanticType)
+				PopulateParameterShape(parameter, parameterTypes[index])
 			End If
 			routine.parameters[index] = parameter
 			Local argument:TCompilerIrSymbolReference = New TCompilerIrSymbolReference
@@ -8172,7 +8202,8 @@ Type TCompilerIrLowerer
 			argument.source = routine.source
 			argument.symbolId = parameter.symbolId
 			argument.name = parameter.name
-			argument.isByReference = parameter.passingMode = PARAMETER_PASS_VAR
+			' A Var parameter already holds its caller's address. Forward the
+			' parameter itself, as opposed to reading through that address.
 			routine.chainedConstructorArguments[index] = argument
 		Next
 		If chained Then routine.chainedConstructorFunctionId = chained.functionId
@@ -8669,20 +8700,16 @@ Type TCompilerIrLowerer
 			End If
 		End If
 		Local importedFieldRecord:TCompilerIrImportedField
-		If Not irField And Not structField And Not importedStructField And IsImportedFieldSymbol(symbol) Then
+		If Not structField And Not importedStructField Then
 			Local genericOwner:TCompilerIrImportedClass = ImportedClassForType(receiver.semanticType)
 			If Not genericOwner Or Not genericOwner.isGenericSpecialization Then genericOwner = GenericImportedBaseForType(receiver.semanticType, symbol.containingScope.owner)
-			If genericOwner And genericOwner.isGenericSpecialization Then
-				importedFieldRecord = GenericImportedField(genericOwner, symbol)
-			Else
+			importedFieldRecord = GenericImportedField(genericOwner, symbol, receiver.semanticType)
+			If importedFieldRecord Then
+				irField = Null
+			Else If Not irField And IsImportedFieldSymbol(symbol) Then
 				importedFieldRecord = ImportedField(symbol, bound.syntax)
+				If Not importedFieldRecord Then Return Null
 			End If
-			If Not importedFieldRecord Then Return Null
-		End If
-		If Not irField And Not structField And Not importedStructField And Not importedFieldRecord Then
-			Local genericOwner:TCompilerIrImportedClass = ImportedClassForType(receiver.semanticType)
-			If Not genericOwner Or Not genericOwner.isGenericSpecialization Then genericOwner = GenericImportedBaseForType(receiver.semanticType, symbol.containingScope.owner)
-			If genericOwner And genericOwner.isGenericSpecialization Then importedFieldRecord = GenericImportedField(genericOwner, symbol)
 		End If
 		Local owner:TCompilerIrClass
 		Local ownerStruct:TCompilerIrStruct
@@ -8696,8 +8723,8 @@ Type TCompilerIrLowerer
 			owner = ClassForType(receiver.semanticType)
 			If owner And Not ClassDerivesFromImported(owner, importedFieldRecord.declaringImportedClassId) Then owner = Null
 		End If
-		If (irField And Not owner) Or (structField And Not ownerStruct) Or (importedStructField And Not importedOwnerStruct) Or (importedFieldRecord And Not importedOwner And Not owner) Then
-			Local layoutDetail:String = "receiver '" + TypeName(receiverLayoutType) + "'"
+		If (Not irField And Not structField And Not importedStructField And Not importedFieldRecord) Or (irField And Not owner) Or (structField And Not ownerStruct) Or (importedStructField And Not importedOwnerStruct) Or (importedFieldRecord And Not importedOwner And Not owner) Then
+			Local layoutDetail:String = "receiver '" + TypeName(receiverLayoutType) + "', field '" + symbol.name + "'"
 			If importedFieldRecord Then
 				layoutDetail :+ ", declaring imported class '" + importedFieldRecord.declaringImportedClassId + "'"
 				Local declaringLayout:TCompilerIrImportedClass = ImportedClassById(importedFieldRecord.declaringImportedClassId)
@@ -8758,26 +8785,21 @@ Type TCompilerIrLowerer
 		Return Null
 	End Method
 
-	Method GenericImportedField:TCompilerIrImportedField(importedClass:TCompilerIrImportedClass, symbol:TSymbol)
-		If Not importedClass Or Not symbol Then Return Null
-		Local declaringClass:TCompilerIrImportedClass = GenericDeclaringClass(importedClass, symbol)
+	Method GenericImportedField:TCompilerIrImportedField(importedClass:TCompilerIrImportedClass, symbol:TSymbol, receiverType:TSemanticType)
+		If Not importedClass Or Not importedClass.isGenericSpecialization Or Not symbol Or Not symbol.containingScope Then Return Null
+		Local owner:TSymbol = symbol.containingScope.owner
+		If Not owner Then Return Null
+		Local declaringClass:TCompilerIrImportedClass = GenericImportedBaseForType(receiverType, owner)
+		Local ownerAbi:String
+		If declaringClass Then
+			ownerAbi = declaringClass.abiName
+		Else
+			ownerAbi = TCompilerDirectMethodAbi.OwnerAbiName(analysis.model, owner)
+		End If
+		Local fieldAbi:String = TCompilerAbiNamer.FieldName(ownerAbi, symbol.name)
 		For Local fieldRecord:TCompilerIrImportedField = EachIn importedClass.fields
-			If fieldRecord.name.ToLower() <> symbol.name.ToLower() Then Continue
-			If declaringClass And fieldRecord.declaringImportedClassId <> declaringClass.importedClassId Then Continue
-			Return fieldRecord
+			If fieldRecord.abiName = fieldAbi Then Return fieldRecord
 		Next
-		Return Null
-	End Method
-
-	Method GenericDeclaringClass:TCompilerIrImportedClass(importedClass:TCompilerIrImportedClass, symbol:TSymbol)
-		If Not importedClass Or Not symbol Or Not symbol.containingScope Or Not symbol.containingScope.owner Then Return Null
-		Local ownerName:String = symbol.containingScope.owner.QualifiedName().ToLower()
-		Local current:TCompilerIrImportedClass = importedClass
-		While current
-			If current.name.ToLower() = ownerName Then Return current
-			If Not current.baseImportedClassId.length Then Exit
-			current = ImportedClassById(current.baseImportedClassId)
-		Wend
 		Return Null
 	End Method
 
@@ -8931,6 +8953,25 @@ Type TCompilerIrLowerer
 		materialization.expression = concat
 		materialization.semanticType = concat.semanticType
 		Return materialization
+	End Method
+
+	Method LowerStructComparison:TCompilerIrExpression(operation:String, leftOperand:TBoundExpression, rightOperand:TBoundExpression, bound:TBoundExpression)
+		Local comparison:TCompilerIrBinary = New TCompilerIrBinary
+		InitializeExpression(comparison, IR_EXPRESSION_BINARY, bound)
+		comparison.operatorText = operation
+		comparison.left = LowerExpression(leftOperand)
+		comparison.right = LowerExpression(rightOperand)
+		If Not comparison.left Or Not comparison.right Then Return Null
+		If Not CallArgumentHasEvaluationEffect(comparison.left) And Not CallArgumentHasEvaluationEffect(comparison.right) Then Return comparison
+		Local leftValue:TCompilerIrMaterialize = BeginMaterialization(comparison.left, bound.syntax)
+		Local rightValue:TCompilerIrMaterialize = BeginMaterialization(comparison.right, bound.syntax)
+		comparison.left = TemporaryReference(leftValue, leftOperand, bound.syntax)
+		comparison.right = TemporaryReference(rightValue, rightOperand, bound.syntax)
+		rightValue.expression = comparison
+		rightValue.semanticType = comparison.semanticType
+		leftValue.expression = rightValue
+		leftValue.semanticType = comparison.semanticType
+		Return leftValue
 	End Method
 
 	Method SequenceResolvedArguments:TCompilerIrExpression(owner:TCompilerIrExpression, arguments:TCompilerIrExpression[], routine:TSymbol, syntax:TSyntaxNode, resolvedParameters:TCompilerIrParameter[] = Null)
@@ -10239,6 +10280,58 @@ Type TCompilerIrLowerer
 		Return constructor
 	End Method
 
+	Method ImportedConstructorForClass:TCompilerIrImportedConstructor(owner:TCompilerIrImportedClass, symbol:TSymbol, parameterTypes:TSemanticType[], useSyntax:TSyntaxNode)
+		If Not owner Then Return Null
+		If owner.isGenericSpecialization Then
+			For Local candidate:TCompilerIrImportedConstructor = EachIn owner.constructors
+				If Not candidate.implementationAbiName.length Or candidate.parameters.length <> parameterTypes.length Then Continue
+				Local matches:Int = True
+				For Local index:Int = 0 Until parameterTypes.length
+					If candidate.parameters[index].passingMode <> symbol.parameters[index].passingMode Or Not GenericIrSemanticTypeMatches(candidate.parameters[index].semanticType, parameterTypes[index]) Then
+						matches = False
+						Exit
+					End If
+				Next
+				If matches Then Return candidate
+			Next
+			Return Null
+		End If
+		Local declaringType:TSymbol
+		If symbol.containingScope Then declaringType = symbol.containingScope.owner
+		If Not parameterTypes.length Or (declaringType And declaringType.externalName = owner.abiName) Then Return ImportedConstructor(symbol, useSyntax)
+		Local inheritedName:String = TCompilerAbiNamer.InheritedConstructorName(owner.abiName, symbol)
+		For Local known:TCompilerIrImportedConstructor = EachIn owner.constructors
+			If known.implementationAbiName = inheritedName Then Return known
+		Next
+		Local inherited:TCompilerIrImportedConstructor = New TCompilerIrImportedConstructor
+		inherited.constructorId = "icn" + nextImportedConstructorId
+		nextImportedConstructorId :+ 1
+		inherited.declaringImportedClassId = owner.importedClassId
+		inherited.implementationAbiName = inheritedName
+		inherited.abiName = inheritedName
+		inherited.objectNewAbiName = inheritedName + "_ObjectNew"
+		inherited.source = SourceOf(useSyntax)
+		For Local index:Int = 0 Until parameterTypes.length
+			Local parameter:TCompilerIrParameter = New TCompilerIrParameter
+			parameter.symbolId = "icnp" + index
+			parameter.name = "arg" + index
+			parameter.semanticType = TypeName(parameterTypes[index])
+			parameter.passingMode = symbol.parameters[index].passingMode
+			PopulateParameterShape(parameter, parameterTypes[index])
+			inherited.parameters :+ [parameter]
+		Next
+		owner.constructors :+ [inherited]
+		Return inherited
+	End Method
+
+	Method ImportedConstructorParametersSupported:Int(symbol:TSymbol)
+		For Local parameter:TSemanticParameter = EachIn symbol.parameters
+			If Not parameter Or Not IsSupportedAbiParameterType(parameter.semanticType) Then Return False
+			If parameter.passingMode <> PARAMETER_PASS_VALUE And parameter.passingMode <> PARAMETER_PASS_VAR Then Return False
+		Next
+		Return True
+	End Method
+
 	Method ImportedConstructor:TCompilerIrImportedConstructor(symbol:TSymbol, useSyntax:TSyntaxNode)
 		If Not symbol Or Not symbol.isImported Or symbol.kind <> SYMBOL_ROUTINE Or symbol.name.ToLower() <> "new" Then Return Null
 		If Not symbol.interfaceRecord Or symbol.interfaceRecord.kind <> INTERFACE_RECORD_METHOD Then Return Null
@@ -10252,12 +10345,10 @@ Type TCompilerIrLowerer
 			AddUnsupported("BMXC1177", TBccMessages.IrLoweringGenericImportedConstructorRequiresSpecialization(), useSyntax)
 			Return Null
 		End If
-		For Local parameter:TSemanticParameter = EachIn symbol.parameters
-			If Not parameter Or Not IsSupportedAbiParameterType(parameter.semanticType) Or parameter.passingMode <> PARAMETER_PASS_VALUE Then
-				AddUnsupported("BMXC1178", TBccMessages.IrLoweringImportedConstructorParameterTypeUnsupported(), useSyntax)
-				Return Null
-			End If
-		Next
+		If Not ImportedConstructorParametersSupported(symbol) Then
+			AddUnsupported("BMXC1178", TBccMessages.IrLoweringImportedConstructorParameterTypeUnsupported(), useSyntax)
+			Return Null
+		End If
 		If Not symbol.externalName.length Then
 			AddUnsupported("BMXC1179", TBccMessages.IrLoweringImportedConstructorAbiNameMissing(), useSyntax)
 			Return Null
@@ -11495,6 +11586,11 @@ Type TCompilerIrLowerer
 
 	Method GenericImportedBaseForType:TCompilerIrImportedClass(semanticType:TSemanticType, methodOwner:TSymbol)
 		If Not methodOwner Then Return Null
+		Local declaringType:TNamedSemanticType = TCompilerGenericInheritance.ConstructedOwnerType(semanticType, methodOwner, analysis.model)
+		If declaringType And declaringType.typeArguments.length Then
+			Local specialized:TCompilerIrImportedClass = TCompilerIrImportedClass(genericClassesByTypeName.ValueForKey(TypeName(declaringType).ToLower()))
+			If specialized Then Return specialized
+		End If
 		Local sourceBase:TCompilerIrImportedClass = GenericImportedBaseForClass(ClassForType(semanticType), methodOwner)
 		If sourceBase Then Return sourceBase
 		Return GenericImportedBaseForImportedClass(ImportedClassForType(semanticType), methodOwner)

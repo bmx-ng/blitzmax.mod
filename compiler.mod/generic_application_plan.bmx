@@ -146,6 +146,7 @@ Type TCompilerGenericApplicationPlanner
 	Field discoveredScopes:TMap = New TMap
 	Field sourceSyntaxNodes:TMap = New TMap
 	Field ordinaryClassesByAbi:TStringMap = New TStringMap
+	Field ordinaryConstructorTypesByAbi:TStringMap = New TStringMap
 
 	Function Build:TCompilerGenericApplicationPlan(analysis:TLanguageAnalysis, options:TCompilerOptions, diagnostics:TCompilerDiagnostic[] Var, backendUnitCache:TCompilerGenericBackendUnitCache = Null)
 		Local planner:TCompilerGenericApplicationPlanner = New TCompilerGenericApplicationPlanner
@@ -179,10 +180,11 @@ Type TCompilerGenericApplicationPlanner
 			planner.plan.cycleValidationMilliseconds = MilliSecs() - started
 			planner.AssignApplicationSourceUnitOwnership()
 			planner.AssignOrdinaryGenericBases()
-			planner.plan.registry.FinalizeCacheKeys()
 			planner.TranslateRegistryDiagnostics()
 			started = MilliSecs()
-			planner.LowerUnits()
+			Local preparedUnits:TCompilerGenericUnit[] = planner.PrepareUnits()
+			planner.plan.registry.FinalizeCacheKeys()
+			planner.EmitUnits(preparedUnits)
 			planner.plan.unitLoweringMilliseconds = MilliSecs() - started
 			started = MilliSecs()
 			planner.plan.manifest = planner.plan.registry.Manifest()
@@ -335,7 +337,7 @@ Type TCompilerGenericApplicationPlanner
 			Local symbol:TSymbol = TSymbol(ordinaryClassesByAbi.ValueForKey(baseType.runtimeAbiName))
 			If Not symbol Then Continue
 			Local messages:TCompilerDiagnostic[]
-			Local layout:TCompilerGenericOrdinaryBase = TCompilerGenericTemplateBuilder.OrdinaryBaseLayout(symbol, analysis.model, messages, plan.runtimeArgumentSymbols)
+			Local layout:TCompilerGenericOrdinaryBase = TCompilerGenericTemplateBuilder.OrdinaryBaseLayout(symbol, analysis.model, messages, plan.runtimeArgumentSymbols, plan.specializationRoutineAbis)
 			If Not messages.length Then node.ordinaryBase = layout
 			For Local message:TCompilerDiagnostic = EachIn messages
 				AddMessageDiagnostic(message, node.artifact.identity)
@@ -1001,7 +1003,13 @@ Type TCompilerGenericApplicationPlanner
 			If TNewExpressionSyntax(syntax) Then reason = GENERIC_REQUEST_ALLOCATION
 			If TCallExpressionSyntax(syntax) Or TMemberAccessExpressionSyntax(syntax) Then reason = GENERIC_REQUEST_MEMBER_CALL
 			DiscoverType(analysis.model.ExpressionType(syntax), syntax, reason)
-			Local routineReference:TBoundRoutineReferenceExpression = TBoundRoutineReferenceExpression(analysis.model.BoundExpression(syntax))
+			Local boundExpression:TBoundExpression = analysis.model.BoundExpression(syntax)
+			Local fieldAccess:TBoundMemberExpression = TBoundMemberExpression(boundExpression)
+			If fieldAccess And fieldAccess.receiver And fieldAccess.access And fieldAccess.access.member And fieldAccess.access.member.kind = SYMBOL_FIELD And fieldAccess.access.member.containingScope Then
+				Local declaringType:TNamedSemanticType = TCompilerGenericInheritance.ConstructedOwnerType(fieldAccess.receiver.semanticType, fieldAccess.access.member.containingScope.owner, analysis.model)
+				If declaringType And declaringType.typeArguments.length Then DiscoverType(declaringType, syntax, GENERIC_REQUEST_TYPE_USE)
+			End If
+			Local routineReference:TBoundRoutineReferenceExpression = TBoundRoutineReferenceExpression(boundExpression)
 			If routineReference Then
 				DemandClosedGenericOwnerRoutineReference(syntax, routineReference)
 				DemandClosedGenericRoutineReference(syntax, routineReference)
@@ -1385,10 +1393,11 @@ Type TCompilerGenericApplicationPlanner
 		Return Null
 	End Method
 
-	Method LowerUnits()
+	Method PrepareUnits:TCompilerGenericUnit[]()
+		Local prepared:TCompilerGenericUnit[]
 		' The bounded graph is retained for diagnostics, but none of its partial
 		' executable specializations are safe to publish after a depth failure.
-		If expansionLimitExceeded Then Return
+		If expansionLimitExceeded Then Return prepared
 		For Local node:TGenericSpecializationNode = EachIn plan.registry.nodes
 			If node.state = GENERIC_SPECIALIZATION_FAILED Then Continue
 			If node.IsAbiReferenceOnly() Then Continue
@@ -1400,6 +1409,9 @@ Type TCompilerGenericApplicationPlanner
 				AddMessageDiagnostic(message, node.artifact.identity)
 			Next
 			If loweringDiagnostics.length Or Not ir Then Continue
+			Local previousDiagnosticCount:Int = diagnostics.length
+			BindDeferredConstructors(ir)
+			If diagnostics.length <> previousDiagnosticCount Then Continue
 			Local picoUnsupportedReason:String
 			If options And CompilerEmbeddedTarget(options.targetPlatform) Then picoUnsupportedReason = TCompilerGenericCUnitEmitter.EmbeddedBaselineUnsupportedReason(ir)
 			If picoUnsupportedReason.length Then
@@ -1409,6 +1421,292 @@ Type TCompilerGenericApplicationPlanner
 			Local unit:TCompilerGenericUnit = New TCompilerGenericUnit
 			unit.specialization = node
 			unit.ir = ir
+			prepared :+ [unit]
+		Next
+		Return prepared
+	End Method
+
+	Method BindDeferredConstructors(ir:TCompilerGenericSpecializationIr)
+		Local declaration:TSymbol = TSymbol(symbolsByArtifact.ValueForKey(ir.specialization.artifact))
+		Local scope:TScope = analysis.model.globalScope
+		If declaration And declaration.containingScope Then scope = declaration.containingScope
+		Local writer:TGenericTemplateRecordWriter
+		If ir.routine Then BindDeferredConstructorNodes(ir.routine.body, scope, writer)
+		For Local routine:TCompilerGenericMethodIr = EachIn ir.methods
+			BindDeferredConstructorNodes(routine.body, scope, writer)
+		Next
+		For Local routine:TCompilerGenericMethodIr = EachIn ir.constructors
+			BindDeferredConstructorNodes(routine.body, scope, writer)
+			For Local argument:TGenericTemplateNode = EachIn routine.delegationArguments
+				BindDeferredConstructorNodes(argument, scope, writer)
+			Next
+		Next
+		For Local fieldRecord:TCompilerGenericFieldIr = EachIn ir.fields
+			BindDeferredConstructorNodes(fieldRecord.initializer, scope, writer)
+		Next
+		For Local fieldRecord:TCompilerGenericFieldIr = EachIn ir.staticFields
+			BindDeferredConstructorNodes(fieldRecord.initializer, scope, writer)
+		Next
+		If Not writer Then Return
+		For Local message:TDiagnostic = EachIn writer.diagnostics
+			diagnostics :+ [TCompilerDiagnostic.Create(message.code, message.localisedMessage)]
+		Next
+		If writer.recordCount Then ir.specialization.deferredConstructorRevision = TCompilerStableDigest.Sha256(writer.text.ToString())
+	End Method
+
+	Method BindDeferredConstructorNodes(node:TGenericTemplateNode, scope:TScope, writer:TGenericTemplateRecordWriter Var)
+		If Not node Then Return
+		For Local child:TGenericTemplateNode = EachIn node.children
+			BindDeferredConstructorNodes(child, scope, writer)
+		Next
+		If node.kind <> TEMPLATE_NODE_NEW Or node.referencedSymbol Or Not node.semanticType Then Return
+		If node.semanticType.runtimeKind <> TEMPLATE_RUNTIME_STRUCT And (node.semanticType.runtimeKind <> TEMPLATE_RUNTIME_CLASS Or Not node.children.length) Then Return
+		Local ordinaryType:Int = node.semanticType.runtimeAbiName.length > 0
+		If Not ordinaryType And Not node.children.length Then Return
+		Local target:TNamedSemanticType = TNamedSemanticType(ConstructorArgumentType(node.semanticType))
+		If Not target Or Not target.symbol.memberScope Then Return
+		If Not node.children.length And Not target.symbol.memberScope.LookupLocal("New").length Then Return
+		If analysis.model.IsAbstractType(target.symbol) Then
+			AddTemplateDiagnostic("BMX3316", TLanguageMessages.BindingCannotInstantiateAbstractType(target.DisplayName()), node.source)
+			Return
+		End If
+
+		Local creation:TNewExpressionSyntax = New TNewExpressionSyntax
+		creation.createdType = New TTypeReferenceSyntax
+		If node.source Then creation.span = TSourceSpan.Create(node.source.start, node.source.length)
+		creation.createdType.span = creation.span
+		Local binder:TExpressionBinder = TExpressionBinder.Create(analysis.model, Null, options And options.warnArgumentCasts)
+		Local arguments:TGenericTemplateNode[] = node.children
+		Local argumentTypes:TSemanticType[] = New TSemanticType[arguments.length]
+		creation.arguments = New TExpressionSyntax[arguments.length]
+		For Local index:Int = 0 Until arguments.length
+			creation.arguments[index] = ConstructorArgumentSyntax(arguments[index])
+			If TOmittedArgumentExpressionSyntax(creation.arguments[index]) Then Continue
+			argumentTypes[index] = ConstructorArgumentType(arguments[index].semanticType)
+			If Not argumentTypes[index] Then
+				AddTemplateDiagnostic("BMXC3062", TBccMessages.GenericParameterizedOrdinaryTypeConstructionGenericTemplateRequiresStableValue(), arguments[index].source)
+				Return
+			End If
+		Next
+		Local resolved:TResolvedCall = binder.ResolveConstructor(creation, target, argumentTypes, scope)
+		analysis.model.callSignatureMap.Remove(creation)
+		analysis.model.resolvedCallMap.Remove(creation)
+		analysis.model.referencedSymbolMap.Remove(creation)
+		For Local message:TDiagnostic = EachIn binder.diagnostics
+			If node.source Then
+				diagnostics :+ [TCompilerDiagnostic.Create(message.code, message.localisedMessage, node.source.path, Null, node.source.line, node.source.column)]
+			Else
+				diagnostics :+ [TCompilerDiagnostic.Create(message.code, message.localisedMessage)]
+			End If
+		Next
+		If Not resolved Or Not resolved.routine Or Not resolved.routine.parameters.length Then Return
+
+		Local routine:TSymbol = resolved.routine
+		node.referencedSymbol = TCompilerGenericTemplateBuilder.SymbolReference(routine, analysis.model)
+		Local signature:TGenericTemplateNode = New TGenericTemplateNode
+		signature.kind = TEMPLATE_NODE_BLOCK
+		Local parameters:TGenericTemplateValueParameter[]
+		If ordinaryType Then
+			Local abiName:String = TCompilerGenericTemplateBuilder.OrdinaryConstructorObjectNewAbiName(routine, analysis.model, target.symbol)
+			If Not abiName.length Then
+				AddTemplateDiagnostic("BMXC3062", TBccMessages.GenericParameterizedOrdinaryTypeConstructionGenericTemplateRequiresStableValue(), node.source)
+				Return
+			End If
+			signature.valueText = "ordinary-constructor-signature"
+			node.identity = signature.valueText
+			node.referencedSymbol.overloadKey = abiName
+			If abiName.StartsWith("bmx_generic_dependency_") And Not routine.isImported Then plan.specializationRoutineAbis.Insert(routine, abiName[..abiName.length - "_ObjectNew".length])
+			node.children = [signature]
+		Else
+			node.children = New TGenericTemplateNode[0]
+		End If
+		For Local index:Int = 0 Until routine.parameters.length
+			Local parameter:TGenericTemplateNode = New TGenericTemplateNode
+			parameter.kind = TEMPLATE_NODE_DECLARATION
+			parameter.semanticType = TCompilerGenericTemplateBuilder.TemplateType(resolved.parameterTypes[index], analysis.model, New TSymbol[0], diagnostics)
+			parameter.valueText = routine.parameters[index].passingMode
+			Local argument:TGenericTemplateNode
+			If index < arguments.length And Not TOmittedArgumentExpressionSyntax(creation.arguments[index]) Then
+				argument = ConvertConstructorArgument(arguments[index], creation.arguments[index], argumentTypes[index], resolved.parameterTypes[index], parameter, binder)
+			Else
+				argument = TCompilerGenericTemplateBuilder.TemplateResolvedCallArgument(Null, index, resolved, analysis.model, New TSymbol[0], diagnostics, TEMPLATE_PARAMETER_OWNER_TYPE, Null)
+			End If
+			If Not argument Then Return
+			If ordinaryType Then
+				signature.children :+ [parameter]
+			Else
+				Local signatureParameter:TGenericTemplateValueParameter = New TGenericTemplateValueParameter
+				signatureParameter.semanticType = parameter.semanticType
+				signatureParameter.passingMode = Int(parameter.valueText)
+				parameters :+ [signatureParameter]
+			End If
+			node.children :+ [argument]
+		Next
+		If Not ordinaryType Then node.referencedSymbol.overloadKey = "resolved-constructor:" + TCompilerGenericSpecializationLowerer.ConstructorSignatureKey(parameters)
+		For Local argumentSyntax:TExpressionSyntax = EachIn creation.arguments
+			analysis.model.referencedSymbolMap.Remove(argumentSyntax)
+		Next
+		If Not writer Then
+			writer = New TGenericTemplateRecordWriter
+			writer.documentVersion = GENERIC_TEMPLATE_FORMAT_VERSION
+		End If
+		writer.WriteNode(node, 0)
+	End Method
+
+	Method ConstructorArgumentType:TSemanticType(value:TTemplateTypeReference)
+		If Not value Then Return Null
+		Select value.kind
+			Case TEMPLATE_TYPE_BUILTIN
+				Return analysis.model.BuiltinType(value.symbolName)
+			Case TEMPLATE_TYPE_POINTER
+				Local pointerType:TPointerSemanticType = New TPointerSemanticType
+				pointerType.kind = SEMANTIC_TYPE_POINTER
+				pointerType.elementType = ConstructorArgumentType(value.elementType)
+				If pointerType.elementType Then Return pointerType
+			Case TEMPLATE_TYPE_ARRAY
+				Local arrayType:TArraySemanticType = New TArraySemanticType
+				arrayType.kind = SEMANTIC_TYPE_ARRAY
+				arrayType.rank = value.rank
+				arrayType.elementType = ConstructorArgumentType(value.elementType)
+				If arrayType.elementType Then Return arrayType
+			Case TEMPLATE_TYPE_STATIC_ARRAY
+				Local fixedArray:TStaticArraySemanticType = New TStaticArraySemanticType
+				fixedArray.kind = SEMANTIC_TYPE_STATIC_ARRAY
+				fixedArray.length = value.staticArrayLength
+				fixedArray.elementType = ConstructorArgumentType(value.elementType)
+				If fixedArray.elementType Then Return fixedArray
+			Case TEMPLATE_TYPE_CALLABLE, TEMPLATE_TYPE_CLOSURE
+				Local callable:TCallableSemanticType = New TCallableSemanticType
+				callable.kind = SEMANTIC_TYPE_CALLABLE
+				callable.returnType = ConstructorArgumentType(value.elementType)
+				If Not callable.returnType Then Return Null
+				callable.parameterModes = value.callableParameterModes
+				callable.parameterTypes = New TSemanticType[value.arguments.length]
+				For Local index:Int = 0 Until value.arguments.length
+					callable.parameterTypes[index] = ConstructorArgumentType(value.arguments[index])
+					If Not callable.parameterTypes[index] Then Return Null
+				Next
+				If value.kind = TEMPLATE_TYPE_CALLABLE Then Return callable
+				Local closureType:TClosureSemanticType = New TClosureSemanticType
+				closureType.kind = SEMANTIC_TYPE_CLOSURE
+				closureType.signature = callable
+				closureType.parameterNames = value.callableParameterNames
+				Return closureType
+			Case TEMPLATE_TYPE_NAMED
+				Local recorded:TSemanticType = TSemanticType(ordinaryConstructorTypesByAbi.ValueForKey(value.runtimeAbiName.ToLower()))
+				If recorded Then Return recorded
+				If value.arguments.length Then
+					Local artifact:TGenericTemplateArtifact = TGenericTemplateArtifact(artifactsByReference.ValueForKey(ArtifactReferenceKey(value.moduleName, value.symbolName)))
+					If Not artifact Then artifact = TGenericTemplateArtifact(artifactsByReference.ValueForKey(ArtifactReferenceKey("", value.symbolName)))
+					Local declaration:TSymbol = TSymbol(symbolsByArtifact.ValueForKey(artifact))
+					If declaration Then Return ConstructorNamedType(declaration, value.arguments)
+				End If
+				Local typeName:String = value.symbolName[value.symbolName.FindLast(".") + 1..]
+				For Local symbol:TSymbol = EachIn analysis.model.globalScope.LookupLocal(typeName)
+					If Not TNamedSemanticType(symbol.declaredType) Or symbol.NamespaceKind() <> SYMBOL_NAMESPACE_TYPE Then Continue
+					If symbol.QualifiedName().ToLower() <> value.symbolName.ToLower() Then Continue
+					If value.runtimeAbiName.length Then
+						Local abiName:String = symbol.externalName
+						If Not abiName.length And Not symbol.isImported Then abiName = TCompilerDirectMethodAbi.OwnerAbiName(analysis.model, symbol)
+						If abiName.ToLower() <> value.runtimeAbiName.ToLower() Then Continue
+					Else
+						Local owner:String = symbol.originModule
+						If symbol.genericTemplateArtifact And symbol.genericTemplateArtifact.identity Then owner = symbol.genericTemplateArtifact.identity.moduleName
+						If owner.length And Not value.moduleName.StartsWith("source:") And owner.ToLower() <> value.moduleName.ToLower() Then Continue
+					End If
+					Return ConstructorNamedType(symbol, value.arguments)
+				Next
+		End Select
+		Return Null
+	End Method
+
+	Method ConstructorNamedType:TNamedSemanticType(symbol:TSymbol, arguments:TTemplateTypeReference[])
+		Local named:TNamedSemanticType = New TNamedSemanticType
+		named.kind = SEMANTIC_TYPE_NAMED
+		named.symbol = symbol
+		named.typeArguments = New TSemanticType[arguments.length]
+		For Local index:Int = 0 Until arguments.length
+			named.typeArguments[index] = ConstructorArgumentType(arguments[index])
+			If Not named.typeArguments[index] Then Return Null
+		Next
+		Return named
+	End Method
+
+	Method ConstructorArgumentSyntax:TExpressionSyntax(argument:TGenericTemplateNode)
+		If argument.identity = "omitted-constructor-argument" Then Return New TOmittedArgumentExpressionSyntax
+		Local constantSyntax:TExpressionSyntax = ConstructorConstantSyntax(argument)
+		If constantSyntax Then Return constantSyntax
+		' The binder only uses a name here to classify a retained lvalue for Var.
+		' The original template expression is emitted after overload resolution.
+		Local placeholder:TNameExpressionSyntax = New TNameExpressionSyntax
+		placeholder.nameToken = TSyntaxToken.Create(TOKEN_IDENTIFIER, TSourceSpan.Create(0, 0), "argument")
+		If argument.kind = TEMPLATE_NODE_NAME Or argument.kind = TEMPLATE_NODE_ARRAY_ELEMENT Or argument.kind = TEMPLATE_NODE_MEMBER Then
+			Local variable:TSymbol = New TSymbol
+			variable.kind = SYMBOL_LOCAL
+			analysis.model.referencedSymbolMap.Insert(placeholder, variable)
+		End If
+		Return placeholder
+	End Method
+
+	Function ConstructorConstantSyntax:TExpressionSyntax(argument:TGenericTemplateNode)
+		If Not argument Or Not argument.semanticType Or argument.semanticType.kind <> TEMPLATE_TYPE_BUILTIN Then Return Null
+		If argument.semanticType.symbolName.ToLower() = "string" Then Return Null
+		If argument.kind = TEMPLATE_NODE_LITERAL Then
+			Local lexed:TLexResult = TBlitzMaxLexer.Lex(argument.valueText)
+			If lexed.diagnostics.length Or lexed.tokens.length < 2 Then Return Null
+			Local literal:TLiteralExpressionSyntax = New TLiteralExpressionSyntax
+			literal.literalToken = lexed.tokens[0]
+			If lexed.tokens.length = 2 Then Return literal
+			If lexed.tokens.length <> 3 Or (literal.literalToken.text <> "+" And literal.literalToken.text <> "-") Then Return Null
+			Local unary:TUnaryExpressionSyntax = New TUnaryExpressionSyntax
+			unary.operatorToken = literal.literalToken
+			literal.literalToken = lexed.tokens[1]
+			unary.operand = literal
+			Return unary
+		End If
+		If argument.kind <> TEMPLATE_NODE_OPERATOR Then Return Null
+		If argument.children.length = 1 And (argument.valueText = "+" Or argument.valueText = "-") Then
+			Local operand:TExpressionSyntax = ConstructorConstantSyntax(argument.children[0])
+			If Not operand Then Return Null
+			Local unary:TUnaryExpressionSyntax = New TUnaryExpressionSyntax
+			unary.operatorToken = TSyntaxToken.Create(TOKEN_IDENTIFIER, TSourceSpan.Create(0, 0), argument.valueText)
+			unary.operand = operand
+			Return unary
+		Else If argument.children.length = 2 Then
+			Local leftValue:TExpressionSyntax = ConstructorConstantSyntax(argument.children[0])
+			Local rightValue:TExpressionSyntax = ConstructorConstantSyntax(argument.children[1])
+			If Not leftValue Or Not rightValue Then Return Null
+			Local binary:TBinaryExpressionSyntax = New TBinaryExpressionSyntax
+			binary.operatorToken = TSyntaxToken.Create(TOKEN_IDENTIFIER, TSourceSpan.Create(0, 0), argument.valueText)
+			binary.left = leftValue
+			binary.right = rightValue
+			Return binary
+		End If
+		Return Null
+	End Function
+
+	Function ConvertConstructorArgument:TGenericTemplateNode(argument:TGenericTemplateNode, argumentSyntax:TExpressionSyntax, actual:TSemanticType, required:TSemanticType, parameter:TGenericTemplateNode, binder:TExpressionBinder)
+		If TGenericRoutineInference.SameType(actual, required) Then Return argument
+		Local conversionKind:Int
+		If Int(parameter.valueText) = PARAMETER_PASS_VAR Then
+			If binder.PointerSuppliesVar(actual, required) Then conversionKind = CONVERSION_POINTER_TO_VAR_REFERENCE Else conversionKind = CONVERSION_VAR_REFERENCE
+		Else
+			conversionKind = binder.conversions.ClassifyArgumentExpression(argumentSyntax, actual, required).kind
+		End If
+		Local conversion:TGenericTemplateNode = New TGenericTemplateNode
+		conversion.kind = TEMPLATE_NODE_CONVERSION
+		conversion.semanticType = parameter.semanticType
+		conversion.valueText = conversionKind
+		conversion.source = argument.source
+		conversion.children = [argument]
+		Return conversion
+	End Function
+
+	Method EmitUnits(prepared:TCompilerGenericUnit[])
+		For Local unit:TCompilerGenericUnit = EachIn prepared
+			Local node:TGenericSpecializationNode = unit.specialization
+			Local ir:TCompilerGenericSpecializationIr = unit.ir
+			Local started:Int
 			Local cached:TCompilerGenericBackendUnitCacheEntry
 			If backendUnitCache Then cached = backendUnitCache.Find(node.cacheKey, node.identityDigest)
 			If cached Then
@@ -1666,7 +1964,7 @@ Type TCompilerGenericApplicationPlanner
 					result.runtimeKind = TEMPLATE_RUNTIME_INTERFACE
 				Else If named.symbol.kind = SYMBOL_STRUCT Then
 					result.runtimeKind = TEMPLATE_RUNTIME_STRUCT
-					If options And options.applicationBuild And options.applicationIdentity.length And result.moduleName.ToLower() = options.applicationIdentity.ToLower() Then
+				If options And options.applicationBuild And options.applicationIdentity.length And result.moduleName.ToLower() = options.applicationIdentity.ToLower() Then
 						Local sourceUnitPath:String = DeclarationApplicationSourceUnitPath(named.symbol)
 						If sourceUnitPath.length And result.runtimeAbiName.length Then plan.runtimeStructSourceUnits.Insert(result.runtimeAbiName.ToLower(), sourceUnitPath)
 					End If
@@ -1690,6 +1988,7 @@ Type TCompilerGenericApplicationPlanner
 					result.runtimeKind = TEMPLATE_RUNTIME_CLASS
 					plan.runtimeArgumentSymbols.Insert(named.symbol, result.runtimeAbiName)
 				End If
+			If result.runtimeAbiName.length Then ordinaryConstructorTypesByAbi.Insert(result.runtimeAbiName.ToLower(), named)
 			End If
 			' Reconstructed and nested constructed symbols do not always retain the
 			' declaration's direct genericArity field. Closed type arguments still
@@ -1732,6 +2031,10 @@ Type TCompilerGenericApplicationPlanner
 	End Method
 
 	Method AddMessageDiagnostic(diagnostic:TCompilerDiagnostic, source:Object)
+		If diagnostic.path.length And (diagnostic.span Or diagnostic.line) Then
+			diagnostics :+ [diagnostic]
+			Return
+		End If
 		Local syntax:TSyntaxNode = TSyntaxNode(source)
 		If diagnostic.localisedMessage Then
 			AddDiagnostic(diagnostic.code, diagnostic.localisedMessage, syntax)

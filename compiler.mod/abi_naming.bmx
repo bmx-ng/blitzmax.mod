@@ -82,6 +82,10 @@ Type TCompilerAbiNamer
 		Return Sanitize(result)
 	End Function
 
+	Function InheritedConstructorName:String(ownerAbiName:String, constructor:TSymbol)
+		Return "_" + PublicTypeRoutineName(ownerAbiName, "New", constructor.parameters)
+	End Function
+
 	Function ClassName:String(model:TSemanticModel, symbol:TSymbol, classId:String)
 		If model And model.moduleName.length And symbol And symbol.visibility = VISIBILITY_PUBLIC Then
 			Return PublishedLayoutTypeName(model, symbol)

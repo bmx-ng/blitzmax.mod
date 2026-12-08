@@ -1096,6 +1096,7 @@ Type TCompilerInterfaceEmitter
 		Next
 		For Local routine:TCompilerIrFunction = EachIn irModule.functions
 			If routine.ownerClassId <> irClass.classId Then Continue
+			If routine.isInheritedConstructor Then Continue
 			Local routineText:String = EmitTypeRoutine(routine)
 			If routineText.length Then result :+ routineText + "~n"
 		Next

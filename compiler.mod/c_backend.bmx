@@ -11,6 +11,7 @@ Import "abi_naming.bmx"
 Import "compiler_diagnostic.bmx"
 Import "compiler_target_profile.bmx"
 Import "ir_model.bmx"
+Import "struct_comparison.bmx"
 
 Type TCompilerCNativeStringScope
 	Field names:String[] = New String[0]
@@ -2252,6 +2253,13 @@ Type TCompilerCBackend
 			result.Append("extern struct " + className + " " + importedClass.abiName + ";~n")
 			If importedClass.registerFunctionName.length Then result.Append("void " + importedClass.registerFunctionName + "(void);~n")
 			For Local constructor:TCompilerIrImportedConstructor = EachIn importedClass.constructors
+				If constructor.implementationAbiName.length Then
+					result.Append("void " + constructor.implementationAbiName + "(struct " + objectName + " *object")
+					For Local parameter:TCompilerIrParameter = EachIn constructor.parameters
+						result.Append(", " + CParameterType(parameter, constructor.source))
+					Next
+					result.Append(");~n")
+				End If
 				If constructor.objectNewAbiName.length Then
 					result.Append("struct " + objectName + " *" + constructor.objectNewAbiName + "(BBClass *clas")
 					For Local parameter:TCompilerIrParameter = EachIn constructor.parameters
@@ -3231,6 +3239,9 @@ Type TCompilerCBackend
 	Method EmitImportedStructPrototypes:String(irModule:TCompilerIrModule)
 		Local result:String
 		For Local importedStruct:TCompilerIrImportedStruct = EachIn irModule.importedStructs
+			result :+ TCompilerStructComparison.Prototype(importedStruct.abiName, False) + ";~n"
+			result :+ TCompilerStructComparison.Prototype(importedStruct.abiName, False, True) + ";~n"
+			result :+ TCompilerStructComparison.Prototype(importedStruct.abiName, True) + ";~n"
 			If EmbeddedArrayTypes() And importedStruct.elementInitializerAbiName.length Then
 				result :+ "extern void " + importedStruct.elementInitializerAbiName + "(void *bmx_value);~n"
 			End If
@@ -3289,13 +3300,20 @@ Type TCompilerCBackend
 		Local result:String
 		For Local irStruct:TCompilerIrStruct = EachIn irModule.structs
 			If publishedOnly And Not irStruct.isPublished And Not irStruct.hasStableLocalAbi Then Continue
+			Local linkage:String = StructComparisonLinkage(irStruct)
+			Local structTag:String = StructName(irStruct.structId)
+			result :+ linkage + TCompilerStructComparison.Prototype(structTag, False) + ";~n"
+			result :+ linkage + TCompilerStructComparison.Prototype(structTag, False, True) + ";~n"
+			result :+ linkage + TCompilerStructComparison.Prototype(structTag, True) + ";~n"
 			If Not irStruct.constructorFunctionIds.length And irStruct.isPublished Then result :+ "void " + StructImplicitConstructorName(irStruct) + "(struct " + StructName(irStruct.structId) + " *bmx_self);~n"
 			' An explicit zero-argument New owns the default helper ABI. Otherwise
 			' retain the language's implicit value-default helper, including when
 			' only parameterized New overloads are declared.
 			If Not StructHasZeroArgumentConstructor(irStruct) Then result :+ EmitStructNewHelperPrototype(irStruct, Null) + ";~n"
 			For Local functionId:String = EachIn irStruct.constructorFunctionIds
-				result :+ EmitStructNewHelperPrototype(irStruct, FunctionById(functionId)) + ";~n"
+				Local constructor:TCompilerIrFunction = FunctionById(functionId)
+				result :+ EmitStructNewHelperPrototype(irStruct, constructor) + ";~n"
+				If NeedsStructDefaultHelperAlias(irStruct, constructor) Then result :+ EmitStructNewHelperPrototype(irStruct, Null) + ";~n"
 			Next
 		Next
 		Return result
@@ -3315,13 +3333,76 @@ Type TCompilerCBackend
 	Method EmitStructNewHelpers:String(irModule:TCompilerIrModule)
 		Local result:String
 		For Local irStruct:TCompilerIrStruct = EachIn irModule.structs
+			result :+ EmitStructComparisons(irModule, irStruct)
 			If Not irStruct.constructorFunctionIds.length And irStruct.isPublished Then result :+ "void " + StructImplicitConstructorName(irStruct) + "(struct " + StructName(irStruct.structId) + " *bmx_self) { (void)bmx_self; }~n"
 			If Not StructHasZeroArgumentConstructor(irStruct) Then result :+ EmitStructNewHelper(irStruct, Null) + "~n"
 			For Local functionId:String = EachIn irStruct.constructorFunctionIds
-				result :+ EmitStructNewHelper(irStruct, FunctionById(functionId)) + "~n"
+				Local constructor:TCompilerIrFunction = FunctionById(functionId)
+				result :+ EmitStructNewHelper(irStruct, constructor) + "~n"
+				If NeedsStructDefaultHelperAlias(irStruct, constructor) Then
+					result :+ EmitStructNewHelperPrototype(irStruct, Null) + " { return " + StructNewHelperName(irStruct.structId, functionId) + "(); }~n"
+				End If
 			Next
 		Next
 		Return result
+	End Method
+
+	Method StructComparisonLinkage:String(irStruct:TCompilerIrStruct)
+		If irStruct.isPublished Or irStruct.hasStableLocalAbi Then Return ""
+		Return "static inline "
+	End Method
+
+	Method ComparisonStructTag:String(typeName:String)
+		Local localStruct:TCompilerIrStruct = TCompilerIrStruct(structTypes.ValueForKey(typeName.ToLower()))
+		If localStruct Then Return StructName(localStruct.structId)
+		Local imported:TCompilerIrImportedStruct = TCompilerIrImportedStruct(importedStructTypes.ValueForKey(typeName.ToLower()))
+		If imported Then Return imported.abiName
+		Return ""
+	End Method
+
+	Method EmitStructComparisons:String(irModule:TCompilerIrModule, irStruct:TCompilerIrStruct)
+		Local members:TCompilerStructComparisonField[]
+		For Local irField:TCompilerIrStructField = EachIn irStruct.fields
+			Local member:TCompilerStructComparisonField = New TCompilerStructComparisonField
+			Local fieldType:String = irField.semanticType
+			member.cName = StructFieldName(irStruct.structId, irField.fieldId)
+			If irField.isStaticArray Then
+				fieldType = irField.staticArrayElementType
+				member.staticLength = irField.staticArrayLength
+			End If
+			member.nestedStruct = ComparisonStructTag(fieldType)
+			If irField.callableReturnType.length Then
+				member.isPointer = True
+			Else If Not member.nestedStruct.length Then
+				Local cFieldType:String = CType(fieldType, irField.source)
+				Select fieldType.ToLower()
+					Case "string" member.isString = True
+					Case "float", "double", "float64", "float128" member.isFloat = True
+				End Select
+				member.isObject = cFieldType = "BBOBJECT" Or (cFieldType.StartsWith("struct ") And cFieldType.EndsWith("_obj *"))
+				member.isPointer = member.isObject Or cFieldType.EndsWith("*") Or cFieldType = "BBARRAY"
+			End If
+			members :+ [member]
+		Next
+		Local customOrder:String, customEquality:String, customInequality:String
+		For Local routine:TCompilerIrFunction = EachIn irModule.functions
+			If routine.ownerStructId <> irStruct.structId Or Not routine.isMethod Or routine.parameters.length <> 1 Or routine.returnType.ToLower() <> "int" Then Continue
+			If routine.parameters[0].semanticType.ToLower() <> irStruct.semanticType.ToLower() Then Continue
+			If routine.name.ToLower() = "compare" And routine.parameters[0].passingMode = PARAMETER_PASS_VAR Then customOrder = FunctionName(routine.functionId)
+			If routine.name = "=" And routine.visibility = VISIBILITY_PUBLIC And routine.parameters[0].passingMode = PARAMETER_PASS_VALUE Then customEquality = FunctionName(routine.functionId)
+			If routine.name = "<>" And routine.visibility = VISIBILITY_PUBLIC And routine.parameters[0].passingMode = PARAMETER_PASS_VALUE Then customInequality = FunctionName(routine.functionId)
+		Next
+		Local linkage:String = StructComparisonLinkage(irStruct)
+		Local structTag:String = StructName(irStruct.structId)
+		Return linkage + TCompilerStructComparison.Implementation(structTag, members, False, customEquality, EmbeddedObjectTypes()) + ..
+			linkage + TCompilerStructComparison.Implementation(structTag, members, False, customInequality, EmbeddedObjectTypes(), True) + ..
+			linkage + TCompilerStructComparison.Implementation(structTag, members, True, customOrder, EmbeddedObjectTypes())
+	End Method
+
+	Method NeedsStructDefaultHelperAlias:Int(irStruct:TCompilerIrStruct, constructor:TCompilerIrFunction)
+		' A specialization only knows the closed Struct's type ABI. Expose
+		' its default helper alongside the existing explicit constructor ABI.
+		Return (irStruct.isPublished Or irStruct.hasStableLocalAbi) And constructor And Not constructor.parameters.length And StructNewHelperName(irStruct.structId, constructor.functionId) <> StructNewHelperName(irStruct.structId, "")
 	End Method
 
 	Method StructHasZeroArgumentConstructor:Int(irStruct:TCompilerIrStruct)
@@ -5700,6 +5781,9 @@ Type TCompilerCBackend
 			If Not importedConstructor Or Not importedOwner Or Not importedConstructor.implementationAbiName.length Then
 				AddDiagnostic("BMXC2069", TBccMessages.CBackendImportedConstructorChainImplementationMissing(), routine.source)
 			Else
+				' An inherited ordinary initializer builds the layout itself. Other
+				' generic constructors need the runtime ctor before their body runs.
+				If importedOwner.isGenericSpecialization And Not importedConstructor.initializesLayout Then result :+ indent + importedOwner.abiName + ".ctor((BBOBJECT)" + receiverName + ");~n"
 				result :+ indent + importedConstructor.implementationAbiName + "((struct " + importedOwner.abiName + "_obj *)" + receiverName
 				For Local argument:TCompilerIrExpression = EachIn routine.chainedConstructorArguments
 					result :+ ", " + EmitExpression(argument)
@@ -5793,6 +5877,7 @@ Type TCompilerCBackend
 				AddDiagnostic("BMXC2029", TBccMessages.CBackendPicoImportedConstructorChainImplementationMissing(), routine.source)
 				Return result
 			End If
+			If importedOwner.isGenericSpecialization Then result :+ indent + EmbeddedBaseInitializerAbiName(importedOwner.abiName) + "((struct " + importedOwner.abiName + "_obj *)" + receiverName + ");~n"
 			result :+ indent + importedConstructor.implementationAbiName + "((struct " + importedOwner.abiName + "_obj *)" + receiverName
 			For Local argument:TCompilerIrExpression = EachIn routine.chainedConstructorArguments
 				result :+ ", " + EmitExpression(argument)
@@ -7667,6 +7752,12 @@ Type TCompilerCBackend
 		End If
 		Local binary:TCompilerIrBinary = TCompilerIrBinary(expression)
 		If binary Then
+			If binary.operatorText = "struct-compare" Or binary.operatorText = "=" Or binary.operatorText = "<>" Then
+				Local structTag:String = ComparisonStructTag(binary.left.semanticType)
+				If structTag.length Then
+					Return TCompilerStructComparison.HelperName(structTag, binary.operatorText = "struct-compare", binary.operatorText = "<>") + "(" + EmitExpression(binary.left) + ", " + EmitExpression(binary.right) + ")"
+				End If
+			End If
 			If binary.operatorText = "^" Then
 				If currentModule And currentModule.targetPlatform = "esp32ulp" Then
 					Return "((" + CType(binary.semanticType, binary.source) + ")pow((double)(" + EmitExpression(binary.left) + "), (double)(" + EmitExpression(binary.right) + ")))"
