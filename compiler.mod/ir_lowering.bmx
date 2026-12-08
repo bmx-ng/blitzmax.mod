@@ -6958,6 +6958,8 @@ Type TCompilerIrLowerer
 
 		Local call:TBoundCallExpression = TBoundCallExpression(bound)
 		If call Then
+			Local structOperands:TBoundExpression[] = TExpressionBinder.DefaultStructComparatorOperands(call)
+			If structOperands.length Then Return LowerStructComparison("struct-compare", structOperands[0], structOperands[1], bound)
 			Local fusedSequence:TCompilerIrExpression = TryLowerSequenceTerminal(call, bound)
 			If fusedSequence Then Return fusedSequence
 			If call.resolvedCall And Not call.resolvedCall.routine And (TCallableSemanticType(call.callee.semanticType) Or TClosureSemanticType(call.callee.semanticType)) Then Return LowerIndirectCall(call, bound)
@@ -7432,6 +7434,9 @@ Type TCompilerIrLowerer
 		Local binary:TBoundBinaryExpression = TBoundBinaryExpression(bound)
 		If binary Then
 			If binary.resolvedCall Then Return LowerResolvedOperatorCall(binary.resolvedCall, binary.left, [binary.right], bound)
+			If (binary.operatorText = "=" Or binary.operatorText = "<>") And TExpressionBinder.SameStructType(binary.left.semanticType, binary.right.semanticType) Then
+				Return LowerStructComparison(binary.operatorText, binary.left, binary.right, bound)
+			End If
 			If TCallableSemanticType(binary.left.semanticType) Or TCallableSemanticType(binary.right.semanticType) Then
 				Local callableOperation:String = binary.operatorText.ToLower()
 				If callableOperation = "and" Or callableOperation = "or" Then
@@ -8931,6 +8936,25 @@ Type TCompilerIrLowerer
 		materialization.expression = concat
 		materialization.semanticType = concat.semanticType
 		Return materialization
+	End Method
+
+	Method LowerStructComparison:TCompilerIrExpression(operation:String, leftOperand:TBoundExpression, rightOperand:TBoundExpression, bound:TBoundExpression)
+		Local comparison:TCompilerIrBinary = New TCompilerIrBinary
+		InitializeExpression(comparison, IR_EXPRESSION_BINARY, bound)
+		comparison.operatorText = operation
+		comparison.left = LowerExpression(leftOperand)
+		comparison.right = LowerExpression(rightOperand)
+		If Not comparison.left Or Not comparison.right Then Return Null
+		If Not CallArgumentHasEvaluationEffect(comparison.left) And Not CallArgumentHasEvaluationEffect(comparison.right) Then Return comparison
+		Local leftValue:TCompilerIrMaterialize = BeginMaterialization(comparison.left, bound.syntax)
+		Local rightValue:TCompilerIrMaterialize = BeginMaterialization(comparison.right, bound.syntax)
+		comparison.left = TemporaryReference(leftValue, leftOperand, bound.syntax)
+		comparison.right = TemporaryReference(rightValue, rightOperand, bound.syntax)
+		rightValue.expression = comparison
+		rightValue.semanticType = comparison.semanticType
+		leftValue.expression = rightValue
+		leftValue.semanticType = comparison.semanticType
+		Return leftValue
 	End Method
 
 	Method SequenceResolvedArguments:TCompilerIrExpression(owner:TCompilerIrExpression, arguments:TCompilerIrExpression[], routine:TSymbol, syntax:TSyntaxNode, resolvedParameters:TCompilerIrParameter[] = Null)

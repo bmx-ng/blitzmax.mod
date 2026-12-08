@@ -414,6 +414,7 @@ Const LANGUAGE_MSG_ARTIFACT_SOURCE_POSITION_INVALID:Int = 406
 Const LANGUAGE_MSG_ARTIFACT_BODY_TOO_DEEP:Int = 407
 Const LANGUAGE_MSG_ARTIFACT_CONSTRUCTOR_DELEGATION_REQUIRES_NEWER_FORMAT:Int = 408
 Const LANGUAGE_MSG_ARTIFACT_OPTIONAL_RECORD_MARKER_INVALID:Int = 409
+Const LANGUAGE_MSG_BINDING_NEW_REJECTS_NUMERIC_TYPE:Int = 410
 
 Type TLanguageMessages
 	Function ParserExpressionNestingTooDeep:TLocalisedMessage()
@@ -1642,5 +1643,8 @@ Type TLanguageMessages
 	End Function
 	Function ArtifactOptionalRecordMarkerInvalid:TLocalisedMessage()
 		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_ARTIFACT_OPTIONAL_RECORD_MARKER_INVALID, "The generic template has an invalid marker for whether an optional record is present.")
+	End Function
+	Function BindingNewRejectsNumericType:TLocalisedMessage(typeName:String)
+		Return TLocalisedMessage.Create("language", LANGUAGE_MSG_BINDING_NEW_REJECTS_NUMERIC_TYPE, "Cannot use New to create a value of numeric type '{typeName}'.", [TMessageArg.Create("typeName", typeName)])
 	End Function
 End Type

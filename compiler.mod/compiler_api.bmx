@@ -75,6 +75,7 @@ Type TBlitzMaxCompiler
 			result.genericPlan = TCompilerGenericApplicationPlanner.Build(result.analysis, options, genericDiagnostics, backendUnitCache)
 			result.genericPlanMilliseconds = MilliSecs() - started
 			result.diagnostics :+ genericDiagnostics
+			If genericDiagnostics.length Then Return result
 			Local loweringDiagnostics:TCompilerDiagnostic[]
 			started = MilliSecs()
 			result.ir = TCompilerIrLowerer.LowerProfiled(result.analysis, options, loweringDiagnostics, result.genericPlan, result.loweringProfile)

@@ -42,7 +42,7 @@ Type TExpressionBinder
 	Field eachInResolutions:TMap = New TMap
 	Field warnArgumentCasts:Int
 
-	Function Bind:TSemanticModel(model:TSemanticModel, typeResolutionOptions:TTypeResolutionOptions = Null, warnArgumentCasts:Int = False)
+	Function Create:TExpressionBinder(model:TSemanticModel, typeResolutionOptions:TTypeResolutionOptions = Null, warnArgumentCasts:Int = False)
 		Local binder:TExpressionBinder = New TExpressionBinder
 		binder.model = model
 		binder.warnArgumentCasts = warnArgumentCasts
@@ -54,6 +54,11 @@ Type TExpressionBinder
 		binder.inheritanceValidator.model = model
 		binder.conversions = TConversionClassifier.Create(model, warnArgumentCasts)
 		If model.snapshot Then binder.currentDocument = model.snapshot.rootDocument
+		Return binder
+	End Function
+
+	Function Bind:TSemanticModel(model:TSemanticModel, typeResolutionOptions:TTypeResolutionOptions = Null, warnArgumentCasts:Int = False)
+		Local binder:TExpressionBinder = Create(model, typeResolutionOptions, warnArgumentCasts)
 		binder.BindSequence(model.syntaxTree.root.members, model.globalScope)
 		If model.snapshot Then binder.currentDocument = model.snapshot.rootDocument
 		binder.BuildBoundTrees()
@@ -1321,6 +1326,10 @@ Type TExpressionBinder
 									result = ResolveType(creation.createdType, scope)
 								End If
 								If creation.dimensionRanks.length = 0 Then
+									Local builtin:TBuiltinSemanticType = TBuiltinSemanticType(result)
+									If builtin And TGenericCapabilityRules.HasCapability(TGenericCapabilityRules.KindForName(builtin.name), GENERIC_CAPABILITY_NUMERIC) Then
+										AddDiagnostic("BMX3353", TLanguageMessages.BindingNewRejectsNumericType(builtin.DisplayName()), creation.createdType.span)
+									End If
 									Local createdNamed:TNamedSemanticType = TNamedSemanticType(result)
 									If createdNamed And createdNamed.symbol And model.IsAbstractType(createdNamed.symbol) Then
 										Local obligations:TAbstractRoutineObligation[] = model.AbstractObligations(createdNamed.symbol)
@@ -2528,13 +2537,13 @@ Type TExpressionBinder
 		Return TSymbolAccessibility.IsAccessible(constructor, scope, model, owner)
 	End Method
 
-	Method ResolveOperator:TResolvedCall(callSyntax:TSyntaxNode, referenceSyntax:TSyntaxNode, operatorName:String, receiverType:TSemanticType, arguments:TExpressionSyntax[], argumentTypes:TSemanticType[], scope:TScope)
+	Method ResolveOperator:TResolvedCall(callSyntax:TSyntaxNode, referenceSyntax:TSyntaxNode, operatorName:String, receiverType:TSemanticType, arguments:TExpressionSyntax[], argumentTypes:TSemanticType[], scope:TScope, reportInapplicable:Int = True)
 		Local candidates:TSymbol[] = AccessibleSymbols(RoutineMemberSymbols(receiverType, operatorName), scope)
 		If candidates.length = 0 Then Return Null
-		Return ResolveCandidates(callSyntax, referenceSyntax, operatorName, arguments, argumentTypes, New TTypeReferenceSyntax[0], Null, candidates, TypeSubstitutions(receiverType), receiverType, scope, referenceSyntax <> indexSetterTarget)
+		Return ResolveCandidates(callSyntax, referenceSyntax, operatorName, arguments, argumentTypes, New TTypeReferenceSyntax[0], Null, candidates, TypeSubstitutions(receiverType), receiverType, scope, referenceSyntax <> indexSetterTarget, reportInapplicable)
 	End Method
 
-	Method ResolveCandidates:TResolvedCall(callSyntax:TSyntaxNode, referenceSyntax:TSyntaxNode, callName:String, arguments:TExpressionSyntax[], argumentTypes:TSemanticType[], explicitSyntax:TTypeReferenceSyntax[], explicitTypes:TSemanticType[], candidates:TSymbol[], containingSubstitutions:TMap, receiverType:TSemanticType, scope:TScope, reportFailure:Int = True)
+	Method ResolveCandidates:TResolvedCall(callSyntax:TSyntaxNode, referenceSyntax:TSyntaxNode, callName:String, arguments:TExpressionSyntax[], argumentTypes:TSemanticType[], explicitSyntax:TTypeReferenceSyntax[], explicitTypes:TSemanticType[], candidates:TSymbol[], containingSubstitutions:TMap, receiverType:TSemanticType, scope:TScope, reportFailure:Int = True, reportInapplicable:Int = True)
 		Local applicable:TList = New TList
 		Local signatures:TCallSignatureSet = New TCallSignatureSet
 		Local hasTypeMemberCandidate:Int
@@ -2586,7 +2595,7 @@ Type TExpressionBinder
 		If applicable.Count() = 0 Then
 			Local deferred:TResolvedCall = ResolveDeferredGenericCall(callSyntax, referenceSyntax, arguments, argumentTypes, explicitSyntax, candidates, containingSubstitutions, receiverType)
 			If deferred Then Return deferred
-			If reportFailure And Not ReportUncalledRoutineArguments(arguments, argumentTypes, candidates, containingSubstitutions, receiverType) Then
+			If reportFailure And reportInapplicable And Not ReportUncalledRoutineArguments(arguments, argumentTypes, candidates, containingSubstitutions, receiverType) Then
 				AddDiagnostic("BMX3302", InapplicableCallMessage(callName, arguments, argumentTypes, candidates, containingSubstitutions, receiverType), callSyntax.span)
 			End If
 			Return Null
@@ -3851,7 +3860,8 @@ Type TExpressionBinder
 			AddDiagnostic("BMX3305", TLanguageMessages.BindingBinaryOperatorNotDefined(binary.operatorToken.text, left.DisplayName(), right.DisplayName()), binary.span)
 		End If
 		If TNamedSemanticType(left) Then
-			Local resolved:TResolvedCall = ResolveOperator(binary, binary.left, binary.operatorToken.text, left, [binary.right], [right], scope)
+			Local structFallback:Int = (operation = "=" Or operation = "<>") And SameStructType(left, right)
+			Local resolved:TResolvedCall = ResolveOperator(binary, binary.left, binary.operatorToken.text, left, [binary.right], [right], scope, Not structFallback)
 			If resolved Then Return resolved.returnType
 		End If
 		Select operation
@@ -3886,7 +3896,7 @@ Type TExpressionBinder
 		If TConversionClassifier.IsEnum(left) And TConversionClassifier.IsEnum(right) And TGenericRoutineInference.SameType(left, right) Then Return True
 
 		Local leftStruct:TNamedSemanticType = TNamedSemanticType(left)
-		If leftStruct And leftStruct.symbol And leftStruct.symbol.kind = SYMBOL_STRUCT Then Return False
+		If leftStruct And leftStruct.symbol And leftStruct.symbol.kind = SYMBOL_STRUCT Then Return (operation = "=" Or operation = "<>") And SameStructType(left, right)
 		Local rightStruct:TNamedSemanticType = TNamedSemanticType(right)
 		If rightStruct And rightStruct.symbol And rightStruct.symbol.kind = SYMBOL_STRUCT Then Return False
 
@@ -3907,6 +3917,25 @@ Type TExpressionBinder
 		If TPointerSemanticType(left) And TPointerSemanticType(right) Then Return True
 		Return ComparisonConversionExists(left, right)
 	End Method
+
+	Function SameStructType:Int(left:TSemanticType, right:TSemanticType)
+		Local named:TNamedSemanticType = TNamedSemanticType(left)
+		Return named And named.symbol And named.symbol.kind = SYMBOL_STRUCT And TGenericRoutineInference.SameType(left, right)
+	End Function
+
+	Function DefaultStructComparatorOperands:TBoundExpression[](call:TBoundCallExpression)
+		If Not call.resolvedCall Or Not call.resolvedCall.routine Or call.arguments.length <> 2 Then Return Null
+		Local routine:TSymbol = call.resolvedCall.routine
+		If routine.name.ToLower() <> "defaultcomparator_compare" Or routine.originModule.ToLower() <> "brl.blitz" Then Return Null
+		Local operands:TBoundExpression[] = call.arguments[..]
+		For Local index:Int = 0 Until operands.length
+			Local conversion:TBoundConversionExpression = TBoundConversionExpression(operands[index])
+			If conversion And conversion.implicitConversion Then operands[index] = conversion.operand
+			If Not operands[index] Then Return Null
+		Next
+		If SameStructType(operands[0].semanticType, operands[1].semanticType) Then Return operands
+		Return Null
+	End Function
 
 	Method BuiltinCompoundResultType:TSemanticType(operatorText:String, left:TSemanticType, right:TSemanticType)
 		If Not left Or Not right Then Return Null

@@ -223,9 +223,11 @@ Type TCompilerBuildOutputPlanner
 		End If
 		For Local fieldRecord:TCompilerGenericFieldIr = EachIn unit.ir.fields
 			If fieldRecord And RequiresOwningRuntimeLayout(fieldRecord.semanticType, currentModule, ownedRuntimeAbiName) Then Return True
+			If fieldRecord And RequiresLocalStructHelperHeader(fieldRecord.initializer, currentModule) Then Return True
 		Next
 		For Local fieldRecord:TCompilerGenericFieldIr = EachIn unit.ir.staticFields
 			If fieldRecord And RequiresOwningRuntimeLayout(fieldRecord.semanticType, currentModule, ownedRuntimeAbiName) Then Return True
+			If fieldRecord And RequiresLocalStructHelperHeader(fieldRecord.initializer, currentModule) Then Return True
 		Next
 		For Local methodRecord:TCompilerGenericMethodIr = EachIn unit.ir.methods
 			If RequiresOwningRuntimeHeaderForRoutine(methodRecord, currentModule, ownedRuntimeAbiName) Then Return True
@@ -246,6 +248,20 @@ Type TCompilerBuildOutputPlanner
 		If RequiresOwningRuntimeLayout(routine.receiverType, currentModule, excludedRuntimeAbiName) Then Return True
 		For Local parameter:TGenericTemplateValueParameter = EachIn routine.parameters
 			If parameter And RequiresOwningRuntimeLayout(parameter.semanticType, currentModule, excludedRuntimeAbiName) Then Return True
+		Next
+		Return RequiresLocalStructHelperHeader(routine.body, currentModule)
+	End Function
+
+	Function RequiresLocalStructHelperHeader:Int(node:TGenericTemplateNode, currentModule:String)
+		If Not node Then Return False
+		If node.kind = TEMPLATE_NODE_NEW And node.semanticType And node.semanticType.runtimeKind = TEMPLATE_RUNTIME_STRUCT And node.semanticType.runtimeAbiName.length Then
+			If RequiresOwningRuntimeLayout(node.semanticType, currentModule) Then Return True
+		End If
+		If node.kind = TEMPLATE_NODE_OPERATOR And node.children.length = 2 And (node.valueText = "struct-compare" Or node.valueText = "=" Or node.valueText = "<>") Then
+			If RequiresOwningRuntimeLayout(node.children[0].semanticType, currentModule) Then Return True
+		End If
+		For Local child:TGenericTemplateNode = EachIn node.children
+			If RequiresLocalStructHelperHeader(child, currentModule) Then Return True
 		Next
 		Return False
 	End Function

@@ -1,6 +1,6 @@
 format = 1
 domain = "language"
-next_id = 410
+next_id = 411
 
 [ids]
 "1" = "parser.expression_nesting_too_deep"
@@ -412,3 +412,4 @@ next_id = 410
 "407" = "artifact.body_too_deep"
 "408" = "artifact.constructor_delegation_requires_newer_format"
 "409" = "artifact.optional_record_marker_invalid"
+"410" = "binding.new_rejects_numeric_type"

@@ -146,6 +146,7 @@ Type TCompilerGenericApplicationPlanner
 	Field discoveredScopes:TMap = New TMap
 	Field sourceSyntaxNodes:TMap = New TMap
 	Field ordinaryClassesByAbi:TStringMap = New TStringMap
+	Field ordinaryStructTypesByAbi:TStringMap = New TStringMap
 
 	Function Build:TCompilerGenericApplicationPlan(analysis:TLanguageAnalysis, options:TCompilerOptions, diagnostics:TCompilerDiagnostic[] Var, backendUnitCache:TCompilerGenericBackendUnitCache = Null)
 		Local planner:TCompilerGenericApplicationPlanner = New TCompilerGenericApplicationPlanner
@@ -179,10 +180,11 @@ Type TCompilerGenericApplicationPlanner
 			planner.plan.cycleValidationMilliseconds = MilliSecs() - started
 			planner.AssignApplicationSourceUnitOwnership()
 			planner.AssignOrdinaryGenericBases()
-			planner.plan.registry.FinalizeCacheKeys()
 			planner.TranslateRegistryDiagnostics()
 			started = MilliSecs()
-			planner.LowerUnits()
+			Local preparedUnits:TCompilerGenericUnit[] = planner.PrepareUnits()
+			planner.plan.registry.FinalizeCacheKeys()
+			planner.EmitUnits(preparedUnits)
 			planner.plan.unitLoweringMilliseconds = MilliSecs() - started
 			started = MilliSecs()
 			planner.plan.manifest = planner.plan.registry.Manifest()
@@ -1385,10 +1387,11 @@ Type TCompilerGenericApplicationPlanner
 		Return Null
 	End Method
 
-	Method LowerUnits()
+	Method PrepareUnits:TCompilerGenericUnit[]()
+		Local prepared:TCompilerGenericUnit[]
 		' The bounded graph is retained for diagnostics, but none of its partial
 		' executable specializations are safe to publish after a depth failure.
-		If expansionLimitExceeded Then Return
+		If expansionLimitExceeded Then Return prepared
 		For Local node:TGenericSpecializationNode = EachIn plan.registry.nodes
 			If node.state = GENERIC_SPECIALIZATION_FAILED Then Continue
 			If node.IsAbiReferenceOnly() Then Continue
@@ -1400,6 +1403,9 @@ Type TCompilerGenericApplicationPlanner
 				AddMessageDiagnostic(message, node.artifact.identity)
 			Next
 			If loweringDiagnostics.length Or Not ir Then Continue
+			Local previousDiagnosticCount:Int = diagnostics.length
+			BindOrdinaryStructConstructors(ir)
+			If diagnostics.length <> previousDiagnosticCount Then Continue
 			Local picoUnsupportedReason:String
 			If options And CompilerEmbeddedTarget(options.targetPlatform) Then picoUnsupportedReason = TCompilerGenericCUnitEmitter.EmbeddedBaselineUnsupportedReason(ir)
 			If picoUnsupportedReason.length Then
@@ -1409,6 +1415,96 @@ Type TCompilerGenericApplicationPlanner
 			Local unit:TCompilerGenericUnit = New TCompilerGenericUnit
 			unit.specialization = node
 			unit.ir = ir
+			prepared :+ [unit]
+		Next
+		Return prepared
+	End Method
+
+	Method BindOrdinaryStructConstructors(ir:TCompilerGenericSpecializationIr)
+		If ordinaryStructTypesByAbi.IsEmpty() Then Return
+		Local declaration:TSymbol = TSymbol(symbolsByArtifact.ValueForKey(ir.specialization.artifact))
+		Local scope:TScope = analysis.model.globalScope
+		If declaration And declaration.containingScope Then scope = declaration.containingScope
+		Local writer:TGenericTemplateRecordWriter = New TGenericTemplateRecordWriter
+		writer.documentVersion = GENERIC_TEMPLATE_FORMAT_VERSION
+		If ir.routine Then BindOrdinaryStructConstructorNodes(ir.routine.body, scope, writer)
+		For Local routine:TCompilerGenericMethodIr = EachIn ir.methods
+			BindOrdinaryStructConstructorNodes(routine.body, scope, writer)
+		Next
+		For Local routine:TCompilerGenericMethodIr = EachIn ir.constructors
+			BindOrdinaryStructConstructorNodes(routine.body, scope, writer)
+			For Local argument:TGenericTemplateNode = EachIn routine.delegationArguments
+				BindOrdinaryStructConstructorNodes(argument, scope, writer)
+			Next
+		Next
+		For Local fieldRecord:TCompilerGenericFieldIr = EachIn ir.fields
+			BindOrdinaryStructConstructorNodes(fieldRecord.initializer, scope, writer)
+		Next
+		For Local fieldRecord:TCompilerGenericFieldIr = EachIn ir.staticFields
+			BindOrdinaryStructConstructorNodes(fieldRecord.initializer, scope, writer)
+		Next
+		For Local message:TDiagnostic = EachIn writer.diagnostics
+			diagnostics :+ [TCompilerDiagnostic.Create(message.code, message.localisedMessage)]
+		Next
+		If writer.recordCount Then ir.specialization.ordinaryConstructorRevision = TCompilerStableDigest.Sha256(writer.text.ToString())
+	End Method
+
+	Method BindOrdinaryStructConstructorNodes(node:TGenericTemplateNode, scope:TScope, writer:TGenericTemplateRecordWriter)
+		If Not node Then Return
+		For Local child:TGenericTemplateNode = EachIn node.children
+			BindOrdinaryStructConstructorNodes(child, scope, writer)
+		Next
+		If node.kind <> TEMPLATE_NODE_NEW Or node.children.length Or node.referencedSymbol Or Not node.semanticType Or node.semanticType.runtimeKind <> TEMPLATE_RUNTIME_STRUCT Then Return
+		Local target:TNamedSemanticType = TNamedSemanticType(ordinaryStructTypesByAbi.ValueForKey(node.semanticType.runtimeAbiName.ToLower()))
+		If Not target Or Not target.symbol.memberScope Or Not target.symbol.memberScope.LookupLocal("New").length Then Return
+
+		Local creation:TNewExpressionSyntax = New TNewExpressionSyntax
+		creation.createdType = New TTypeReferenceSyntax
+		If node.source Then creation.span = TSourceSpan.Create(node.source.start, node.source.length)
+		creation.createdType.span = creation.span
+		Local binder:TExpressionBinder = TExpressionBinder.Create(analysis.model)
+		Local resolved:TResolvedCall = binder.ResolveConstructor(creation, target, New TSemanticType[0], scope)
+		For Local message:TDiagnostic = EachIn binder.diagnostics
+			If node.source Then
+				diagnostics :+ [TCompilerDiagnostic.Create(message.code, message.localisedMessage, node.source.path, Null, node.source.line, node.source.column)]
+			Else
+				diagnostics :+ [TCompilerDiagnostic.Create(message.code, message.localisedMessage)]
+			End If
+		Next
+		If Not resolved Or Not resolved.routine Or Not resolved.routine.parameters.length Then Return
+
+		Local routine:TSymbol = resolved.routine
+		Local abiName:String = TCompilerGenericTemplateBuilder.OrdinaryConstructorObjectNewAbiName(routine, analysis.model)
+		If Not abiName.length Then
+			AddTemplateDiagnostic("BMXC3062", TBccMessages.GenericParameterizedOrdinaryTypeConstructionGenericTemplateRequiresStableValue(), node.source)
+			Return
+		End If
+		Local signature:TGenericTemplateNode = New TGenericTemplateNode
+		signature.kind = TEMPLATE_NODE_BLOCK
+		signature.valueText = "ordinary-constructor-signature"
+		node.identity = signature.valueText
+		node.referencedSymbol = TCompilerGenericTemplateBuilder.SymbolReference(routine, analysis.model)
+		node.referencedSymbol.overloadKey = abiName
+		If abiName.StartsWith("bmx_generic_dependency_") And Not routine.isImported Then plan.specializationRoutineAbis.Insert(routine, abiName[..abiName.length - "_ObjectNew".length])
+		node.children = [signature]
+		For Local index:Int = 0 Until routine.parameters.length
+			Local argument:TGenericTemplateNode = TCompilerGenericTemplateBuilder.TemplateResolvedCallArgument(Null, index, resolved, analysis.model, New TSymbol[0], diagnostics, TEMPLATE_PARAMETER_OWNER_TYPE, Null)
+			If Not argument Then Return
+			Local parameter:TGenericTemplateNode = New TGenericTemplateNode
+			parameter.kind = TEMPLATE_NODE_DECLARATION
+			parameter.semanticType = TCompilerGenericTemplateBuilder.TemplateType(resolved.parameterTypes[index], analysis.model, New TSymbol[0], diagnostics)
+			parameter.valueText = routine.parameters[index].passingMode
+			signature.children :+ [parameter]
+			node.children :+ [argument]
+		Next
+		writer.WriteNode(node, 0)
+	End Method
+
+	Method EmitUnits(prepared:TCompilerGenericUnit[])
+		For Local unit:TCompilerGenericUnit = EachIn prepared
+			Local node:TGenericSpecializationNode = unit.specialization
+			Local ir:TCompilerGenericSpecializationIr = unit.ir
+			Local started:Int
 			Local cached:TCompilerGenericBackendUnitCacheEntry
 			If backendUnitCache Then cached = backendUnitCache.Find(node.cacheKey, node.identityDigest)
 			If cached Then
@@ -1666,7 +1762,8 @@ Type TCompilerGenericApplicationPlanner
 					result.runtimeKind = TEMPLATE_RUNTIME_INTERFACE
 				Else If named.symbol.kind = SYMBOL_STRUCT Then
 					result.runtimeKind = TEMPLATE_RUNTIME_STRUCT
-					If options And options.applicationBuild And options.applicationIdentity.length And result.moduleName.ToLower() = options.applicationIdentity.ToLower() Then
+				If result.runtimeAbiName.length Then ordinaryStructTypesByAbi.Insert(result.runtimeAbiName.ToLower(), named)
+				If options And options.applicationBuild And options.applicationIdentity.length And result.moduleName.ToLower() = options.applicationIdentity.ToLower() Then
 						Local sourceUnitPath:String = DeclarationApplicationSourceUnitPath(named.symbol)
 						If sourceUnitPath.length And result.runtimeAbiName.length Then plan.runtimeStructSourceUnits.Insert(result.runtimeAbiName.ToLower(), sourceUnitPath)
 					End If
@@ -1732,6 +1829,10 @@ Type TCompilerGenericApplicationPlanner
 	End Method
 
 	Method AddMessageDiagnostic(diagnostic:TCompilerDiagnostic, source:Object)
+		If diagnostic.path.length And (diagnostic.span Or diagnostic.line) Then
+			diagnostics :+ [diagnostic]
+			Return
+		End If
 		Local syntax:TSyntaxNode = TSyntaxNode(source)
 		If diagnostic.localisedMessage Then
 			AddDiagnostic(diagnostic.code, diagnostic.localisedMessage, syntax)

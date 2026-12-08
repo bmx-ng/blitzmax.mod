@@ -13,9 +13,10 @@ Import "abi_naming.bmx"
 Import "bcc_messages.generated.bmx"
 Import "compiler_diagnostic.bmx"
 Import "compiler_target_profile.bmx"
+Import "struct_comparison.bmx"
 
 Const GENERIC_SPECIALIZATION_MANIFEST_VERSION:Int = 1
-Const GENERIC_SPECIALIZATION_UNIT_POLICY_VERSION:Int = 108
+Const GENERIC_SPECIALIZATION_UNIT_POLICY_VERSION:Int = 111
 Const GENERIC_SPECIALIZATION_OUTPUT_DIRECTORY:String = ".generics"
 
 Const GENERIC_REQUEST_TYPE_USE:Int = 1
@@ -257,6 +258,7 @@ Type TGenericSpecializationNode
 	Field generatedUnit:String
 	Field generatedObject:String
 	Field cacheKey:String
+	Field ordinaryConstructorRevision:String
 	Field applicationSourceOwned:Int
 	' Application-owned quoted sources are not nominal modules. Their ordinary
 	' declarations live in the quoted source header rather than a synthetic
@@ -697,6 +699,7 @@ Type TGenericSpecializationRegistry
 			value.Append("cache-format=2|template=").Append(node.artifact.EffectiveContentRevision())
 			value.Append("|specialization=").Append(node.key.CanonicalName())
 			AppendRuntimeEqualityAbis(value, node.key)
+			If node.ordinaryConstructorRevision.length Then value.Append("|ordinary-constructors=").Append(node.ordinaryConstructorRevision)
 			If node.ordinaryBase Then value.Append("|ordinary-base=").Append(node.ordinaryBase.LayoutIdentity())
 			If node.applicationSourceOwned Then value.Append("|application-source-owned=1")
 			If node.definingSourceUnitPath.length Then value.Append("|defining-source-unit=").Append(node.definingSourceUnitPath.ToLower())
@@ -1413,32 +1416,17 @@ Type TCompilerGenericSpecializationLowerer
 			End If
 		Next
 		If Not selected Or ambiguous Then
-			If call.children.length = 3 And call.children[1] And call.children[2] And call.children[1].semanticType And call.children[2].semanticType Then
+			If Not ambiguous And call.children.length = 3 And call.children[1] And call.children[2] And call.children[1].semanticType And call.children[2].semanticType Then
 				Local leftType:TTemplateTypeReference = call.children[1].semanticType
 				Local rightType:TTemplateTypeReference = call.children[2].semanticType
-				If leftType.runtimeKind = TEMPLATE_RUNTIME_STRUCT And leftType.runtimeEqualityAbiName.length And leftType.CanonicalName() = rightType.CanonicalName() Then
-					Local signature:TGenericTemplateNode = New TGenericTemplateNode
-					signature.kind = TEMPLATE_NODE_BLOCK
-					signature.valueText = "ordinary-routine-signature"
-					signature.source = call.source
-					Local receiver:TGenericTemplateNode = New TGenericTemplateNode
-					receiver.kind = TEMPLATE_NODE_DECLARATION
-					receiver.valueText = "ordinary-struct-receiver"
-					receiver.semanticType = leftType
-					receiver.source = call.source
-					Local parameter:TGenericTemplateNode = New TGenericTemplateNode
-					parameter.kind = TEMPLATE_NODE_DECLARATION
-					parameter.valueText = PARAMETER_PASS_VALUE
-					parameter.semanticType = rightType
-					parameter.source = call.source
-					signature.children = [receiver, parameter]
-					call.children[0] = signature
-					call.referencedSymbol = New TTemplateSymbolReference
-					call.referencedSymbol.moduleName = leftType.moduleName
-					call.referencedSymbol.qualifiedName = leftType.symbolName + ".="
-					call.referencedSymbol.overloadKey = leftType.runtimeEqualityAbiName
-					call.valueText = call.referencedSymbol.qualifiedName
-					Return
+				If leftType.runtimeKind = TEMPLATE_RUNTIME_STRUCT And leftType.CanonicalName() = rightType.CanonicalName() Then
+					For Local candidate:TGenericTemplateNode = EachIn candidates.children
+						If Not candidate.referencedSymbol Or Not candidate.referencedSymbol.overloadKey.ToLower().StartsWith("brl_blitz_defaultcomparator_compare") Then Continue
+						call.kind = TEMPLATE_NODE_OPERATOR
+						call.valueText = "struct-compare"
+						call.children = call.children[1..]
+						Return
+					Next
 				End If
 			End If
 			call.valueText = "unresolved-deferred-overload"
@@ -3193,6 +3181,9 @@ Type TCompilerGenericCUnitEmitter
 			result :+ "struct " + abiName + " " + abiName + "_New(void);~n"
 		End If
 		result :+ "struct " + abiName + " " + abiName + "_New_ObjectNew(void);~n"
+		result :+ TCompilerStructComparison.Prototype(abiName, False) + ";~n"
+		result :+ TCompilerStructComparison.Prototype(abiName, False, True) + ";~n"
+		result :+ TCompilerStructComparison.Prototype(abiName, True) + ";~n"
 		' Referencing specialization units allocate and slice Arrays of this
 		' Struct through helpers owned by the Struct specialization unit. Publish
 		' that support ABI alongside the retained layout and constructors so every
@@ -5194,6 +5185,7 @@ Type TCompilerGenericCUnitEmitter
 		result.Append(UnitPreamble(ir))
 		Local emittedRuntimeTypes:TMap = New TMap
 		Local runtimeDeclarationText:String = EmitOrdinaryRuntimeTypeDeclarations(ir.routine.body, emittedRuntimeTypes, diagnostics, ir)
+		runtimeDeclarationText :+ EmitOrdinaryRoutineSignatureTypes(ir, emittedRuntimeTypes, diagnostics)
 		' Direct generic method calls can target a method declared by an
 		' ordinary base Type even when the body receiver is the derived Type.
 		' Forward-declare every referenced routine receiver before any
@@ -5204,7 +5196,7 @@ Type TCompilerGenericCUnitEmitter
 			If referencedRoutineIr And referencedRoutineIr.routine Then
 				Local referencedOwner:TGenericSpecializationNode = TCompilerGenericSpecializationLowerer.ReferencedSpecialization(referencedRoutineIr.routine.receiverType, referencedRoutineIr)
 				If referencedOwner Then runtimeDeclarationText :+ "struct " + referencedOwner.readableAbiName + "_obj;~n"
-				runtimeDeclarationText :+ EmitOrdinaryRuntimeTypeDeclaration(referencedRoutineIr.routine.receiverType, emittedRuntimeTypes, diagnostics, referencedRoutineIr)
+				runtimeDeclarationText :+ EmitOrdinaryRoutineSignatureTypes(referencedRoutineIr, emittedRuntimeTypes, diagnostics)
 			End If
 		Next
 		If runtimeDeclarationText.length Then result.Append(runtimeDeclarationText + "~n")
@@ -6069,6 +6061,15 @@ Type TCompilerGenericCUnitEmitter
 		Return result
 	End Function
 
+	Function EmitOrdinaryRoutineSignatureTypes:String(ir:TCompilerGenericSpecializationIr, emitted:TMap, diagnostics:TCompilerDiagnostic[] Var)
+		Local result:String = EmitOrdinaryRuntimeTypeDeclaration(ir.routine.receiverType, emitted, diagnostics, ir)
+		result :+ EmitOrdinaryRuntimeTypeDeclaration(ir.routine.returnType, emitted, diagnostics, ir)
+		For Local parameter:TGenericTemplateValueParameter = EachIn ir.routine.parameters
+			result :+ EmitOrdinaryRuntimeTypeDeclaration(parameter.semanticType, emitted, diagnostics, ir)
+		Next
+		Return result
+	End Function
+
 	Function EmitOrdinaryObjectNewDeclaration:String(node:TGenericTemplateNode, emitted:TMap, diagnostics:TCompilerDiagnostic[] Var, ir:TCompilerGenericSpecializationIr = Null)
 		If Not node Or Not node.semanticType Or node.semanticType.runtimeKind <> TEMPLATE_RUNTIME_CLASS Or Not node.semanticType.runtimeAbiName.length Then Return ""
 		If Not node.children.length And node.identity <> "ordinary-constructor-signature" Then
@@ -6193,6 +6194,41 @@ Type TCompilerGenericCUnitEmitter
 		Return result
 	End Function
 
+	Function EmitStructComparisons:String(ir:TCompilerGenericSpecializationIr)
+		Local members:TCompilerStructComparisonField[]
+		For Local irField:TCompilerGenericFieldIr = EachIn ir.fields
+			Local member:TCompilerStructComparisonField = New TCompilerStructComparisonField
+			member.cName = irField.abiName
+			Local fieldType:TTemplateTypeReference = irField.semanticType
+			If fieldType.kind = TEMPLATE_TYPE_STATIC_ARRAY Then
+				member.staticLength = fieldType.staticArrayLength
+				fieldType = fieldType.elementType
+			End If
+			If fieldType.runtimeKind = TEMPLATE_RUNTIME_STRUCT Then member.nestedStruct = StructAbiName(fieldType, ir)
+			member.isString = StringTemplateType(fieldType)
+			If fieldType.kind = TEMPLATE_TYPE_BUILTIN Then
+				Select fieldType.symbolName.ToLower()
+					Case "float", "double", "float64", "float128" member.isFloat = True
+				End Select
+			End If
+			member.isObject = IsObjectType(fieldType) Or fieldType.runtimeKind = TEMPLATE_RUNTIME_CLASS Or fieldType.runtimeKind = TEMPLATE_RUNTIME_INTERFACE
+			member.isPointer = member.isObject Or fieldType.kind = TEMPLATE_TYPE_POINTER Or fieldType.kind = TEMPLATE_TYPE_ARRAY Or fieldType.kind = TEMPLATE_TYPE_CALLABLE Or fieldType.kind = TEMPLATE_TYPE_CLOSURE
+			members :+ [member]
+		Next
+		Local customOrder:String, customEquality:String, customInequality:String
+		For Local routine:TCompilerGenericMethodIr = EachIn ir.methods
+			If routine.isStatic Or routine.parameters.length <> 1 Or Not routine.returnType Or routine.returnType.CanonicalName().ToLower() <> "int" Then Continue
+			If StructAbiName(routine.parameters[0].semanticType, ir) <> ir.specialization.readableAbiName Then Continue
+			If routine.name.ToLower() = "compare" And routine.parameters[0].passingMode = PARAMETER_PASS_VAR Then customOrder = routine.abiName
+			If routine.name = "=" And routine.visibility = VISIBILITY_PUBLIC And routine.parameters[0].passingMode = PARAMETER_PASS_VALUE Then customEquality = routine.abiName
+			If routine.name = "<>" And routine.visibility = VISIBILITY_PUBLIC And routine.parameters[0].passingMode = PARAMETER_PASS_VALUE Then customInequality = routine.abiName
+		Next
+		Local structTag:String = ir.specialization.readableAbiName
+		Return TCompilerStructComparison.Implementation(structTag, members, False, customEquality, EmbeddedTarget(ir)) + ..
+			TCompilerStructComparison.Implementation(structTag, members, False, customInequality, EmbeddedTarget(ir), True) + ..
+			TCompilerStructComparison.Implementation(structTag, members, True, customOrder, EmbeddedTarget(ir))
+	End Function
+
 	Function EmitStructImplementationUnit:String(ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var, declarationText:String = "")
 		If EmbeddedTarget(ir) Then Return EmitEmbeddedStructImplementationUnit(ir, diagnostics, declarationText)
 		Local abiName:String = ir.specialization.readableAbiName
@@ -6201,6 +6237,7 @@ Type TCompilerGenericCUnitEmitter
 		If runtimeDeclarationText.length Then result :+ runtimeDeclarationText + "~n"
 		If Not declarationText.length Then declarationText = EmitStructDeclarations(ir, diagnostics)
 		result :+ declarationText + "~n"
+		result :+ EmitStructComparisons(ir)
 		' Registration walks every closed type reference. Publish Interface
 		' registration and method-table declarations before those generated calls.
 		For Local referencedInterface:TGenericSpecializationNode = EachIn ir.referencedSpecializations
@@ -6268,6 +6305,7 @@ Type TCompilerGenericCUnitEmitter
 		Local result:String = UnitPreamble(ir, True)
 		If Not declarationText.length Then declarationText = EmitStructDeclarations(ir, diagnostics)
 		result :+ declarationText + "~n"
+		result :+ EmitStructComparisons(ir)
 		Local ordinaryDeclarations:TMap = New TMap
 		Local ordinaryDeclarationText:String
 		For Local genericField:TCompilerGenericFieldIr = EachIn ir.fields
@@ -10557,8 +10595,8 @@ Type TCompilerGenericCUnitEmitter
 					Local stringConcatenation:Int = node.valueText = "+" And StringTemplateType(node.semanticType) And StringConcatOperandSupported(node.children[0].semanticType) And StringConcatOperandSupported(node.children[1].semanticType)
 					Local arrayConcatenation:Int = node.valueText = "+" And node.semanticType And node.children[0].semanticType And node.children[1].semanticType And node.semanticType.kind = TEMPLATE_TYPE_ARRAY And node.semanticType.rank = 1 And node.semanticType.CanonicalName() = node.children[0].semanticType.CanonicalName() And node.semanticType.CanonicalName() = node.children[1].semanticType.CanonicalName() And TCompilerGenericSpecializationLowerer.SupportedManagedArrayType(node.semanticType, ir)
 					Local logicalTruthOperands:Int = (node.valueText.ToLower() = "and" Or node.valueText.ToLower() = "or") And TruthTypeSupported(node.children[0].semanticType, ir) And TruthTypeSupported(node.children[1].semanticType, ir)
-					Local ordinaryStructEquality:Int = (node.valueText = "=" Or node.valueText = "<>") And node.children[0].semanticType And node.children[1].semanticType And node.children[0].semanticType.runtimeKind = TEMPLATE_RUNTIME_STRUCT And node.children[0].semanticType.runtimeEqualityAbiName.length And node.children[0].semanticType.CanonicalName() = node.children[1].semanticType.CanonicalName()
-					If Not BinaryOperandsSupported(node.valueText, node.children[0].semanticType, node.children[1].semanticType, ir) And Not logicalTruthOperands And Not stringConcatenation And Not arrayConcatenation And Not ordinaryStructEquality Then
+					Local structTag:String = StructComparisonTag(node, ir)
+					If Not BinaryOperandsSupported(node.valueText, node.children[0].semanticType, node.children[1].semanticType, ir) And Not logicalTruthOperands And Not stringConcatenation And Not arrayConcatenation And Not structTag.length Then
 						Local leftName:String = "<unknown>"
 						Local rightName:String = "<unknown>"
 						If node.children[0].semanticType Then leftName = node.children[0].semanticType.CanonicalName()
@@ -10585,10 +10623,8 @@ Type TCompilerGenericCUnitEmitter
 							End If
 							Return "bbArrayConcat(~q" + elementEncoding + "~q, " + EmitExpression(node.children[0], ir, ownerMethod, diagnostics, locals) + ", " + EmitExpression(node.children[1], ir, ownerMethod, diagnostics, locals) + ")"
 					End If
-					If ordinaryStructEquality Then
-						Local structEquality:String = node.children[0].semanticType.runtimeEqualityAbiName + "(&(" + EmitExpression(node.children[0], ir, ownerMethod, diagnostics, locals) + "), " + EmitExpression(node.children[1], ir, ownerMethod, diagnostics, locals) + ")"
-						If node.valueText = "<>" Then Return "(!" + structEquality + ")"
-						Return structEquality
+					If structTag.length Then
+						Return TCompilerStructComparison.HelperName(structTag, node.valueText = "struct-compare", node.valueText = "<>") + "(" + EmitExpression(node.children[0], ir, ownerMethod, diagnostics, locals) + ", " + EmitExpression(node.children[1], ir, ownerMethod, diagnostics, locals) + ")"
 					End If
 					Local binaryOperator:String = CBinaryOperator(node.valueText)
 					If binaryOperator.length Then
@@ -10681,6 +10717,15 @@ Type TCompilerGenericCUnitEmitter
 				If node.semanticType Then conversionTargetName = node.semanticType.CanonicalName()
 				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3047", TBccMessages.GenericConversionRequiresSupportedClosedAbiTypes(conversionSourceName, conversionTargetName))]
 			Case TEMPLATE_NODE_NEW
+			If ScalarNumericType(node.semanticType) Then
+				Local message:TLocalisedMessage = TLanguageMessages.BindingNewRejectsNumericType(node.semanticType.symbolName)
+				If node.source Then
+					diagnostics :+ [TCompilerDiagnostic.Create("BMX3353", message, node.source.path, Null, node.source.line, node.source.column)]
+				Else
+					diagnostics :+ [TCompilerDiagnostic.Create("BMX3353", message)]
+				End If
+				Return DefaultValue(node.semanticType, ir)
+			End If
 				If node.semanticType And node.semanticType.kind = TEMPLATE_TYPE_ARRAY Then
 					If Not TCompilerGenericSpecializationLowerer.SupportedManagedArrayType(node.semanticType, ir) Or node.children.length <> node.semanticType.rank Then
 						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3063", TBccMessages.GenericManagedArrayAllocationRequiresIntegralLengthEachClosedRank())]
@@ -10783,26 +10828,33 @@ Type TCompilerGenericCUnitEmitter
 					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3039", TBccMessages.GenericConstructionInsideGenericBodyRequiresCanonicalGenericTypeStruct())]
 					Return DefaultValue(node.semanticType, ir)
 				End If
+			If node.semanticType And node.semanticType.runtimeKind = TEMPLATE_RUNTIME_STRUCT And node.semanticType.runtimeAbiName.length And Not node.children.length Then
+				Return node.semanticType.runtimeAbiName + "_New_ObjectNew()"
+			End If
 				If node.semanticType And node.semanticType.runtimeKind = TEMPLATE_RUNTIME_CLASS And Not node.children.length Then
 					If EmbeddedTarget(ir) Then Return "((struct " + node.semanticType.runtimeAbiName + "_obj *)_" + node.semanticType.runtimeAbiName + "_New_ObjectNew())"
 					Return "((struct " + node.semanticType.runtimeAbiName + "_obj *)bbObjectNew((BBClass *)&" + node.semanticType.runtimeAbiName + "))"
 				End If
-				If node.semanticType And node.semanticType.runtimeKind = TEMPLATE_RUNTIME_CLASS And node.identity = "ordinary-constructor-signature" Then
+			If node.semanticType And node.identity = "ordinary-constructor-signature" Then
 					If Not node.referencedSymbol Or Not node.referencedSymbol.overloadKey.length Or TCompilerAbiNamer.Sanitize(node.referencedSymbol.overloadKey) <> node.referencedSymbol.overloadKey Then
 						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3062", TBccMessages.GenericParameterizedOrdinaryTypeConstructionStablePublishedAllocationAbi())]
 						Return DefaultValue(node.semanticType, ir)
 					End If
 					Local signature:TGenericTemplateNode = node.children[0]
-					Local ordinaryAllocation:String = "((struct " + node.semanticType.runtimeAbiName + "_obj *)" + node.referencedSymbol.overloadKey + "("
-					If Not EmbeddedTarget(ir) Then ordinaryAllocation :+ "(BBClass *)&" + node.semanticType.runtimeAbiName
+				Local structValue:Int = node.semanticType.runtimeKind = TEMPLATE_RUNTIME_STRUCT
+				Local ordinaryAllocation:String = node.referencedSymbol.overloadKey + "("
+				If Not structValue Then ordinaryAllocation = "((struct " + node.semanticType.runtimeAbiName + "_obj *)" + ordinaryAllocation
+				Local hasClassArgument:Int = Not structValue And Not EmbeddedTarget(ir)
+				If hasClassArgument Then ordinaryAllocation :+ "(BBClass *)&" + node.semanticType.runtimeAbiName
 					For Local index:Int = 1 Until node.children.length
 						Local parameter:TGenericTemplateValueParameter = New TGenericTemplateValueParameter
 						parameter.semanticType = signature.children[index - 1].semanticType
 						parameter.passingMode = Int(signature.children[index - 1].valueText)
-						If index > 1 Or Not EmbeddedTarget(ir) Then ordinaryAllocation :+ ", "
+					If index > 1 Or hasClassArgument Then ordinaryAllocation :+ ", "
 						ordinaryAllocation :+ EmitCallArgument(node.children[index], parameter, ir, ownerMethod, diagnostics, locals)
 					Next
-					Return ordinaryAllocation + "))"
+				If structValue Then Return ordinaryAllocation + ")"
+				Return ordinaryAllocation + "))"
 				End If
 				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3026", TBccMessages.GenericConstructionCanonicalReferencedSpecialization())]
 			Case TEMPLATE_NODE_CALL
@@ -11253,6 +11305,14 @@ Type TCompilerGenericCUnitEmitter
 	Function ScalarNumericType:Int(value:TTemplateTypeReference)
 		If Not value Or value.kind <> TEMPLATE_TYPE_BUILTIN Then Return False
 		Return TGenericCapabilityRules.HasCapability(TGenericCapabilityRules.KindForName(value.symbolName), GENERIC_CAPABILITY_NUMERIC)
+	End Function
+
+	Function StructComparisonTag:String(node:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr)
+		If node.valueText <> "=" And node.valueText <> "<>" And node.valueText <> "struct-compare" Then Return ""
+		Local leftType:TTemplateTypeReference = node.children[0].semanticType
+		Local rightType:TTemplateTypeReference = node.children[1].semanticType
+		If Not leftType Or Not rightType Or leftType.runtimeKind <> TEMPLATE_RUNTIME_STRUCT Or leftType.CanonicalName() <> rightType.CanonicalName() Then Return ""
+		Return StructAbiName(leftType, ir)
 	End Function
 
 	Function ScalarIntegralType:Int(value:TTemplateTypeReference)
@@ -14089,7 +14149,7 @@ Type TCompilerGenericTemplateBuilder
 			result.source = source
 			If creation.resolvedConstructor And creation.resolvedConstructor.routine Then
 				result.referencedSymbol = SymbolReference(creation.resolvedConstructor.routine, model)
-				If result.semanticType And result.semanticType.runtimeKind = TEMPLATE_RUNTIME_CLASS And result.semanticType.runtimeAbiName.length And creation.resolvedConstructor.routine.parameters.length Then
+			If result.semanticType And (result.semanticType.runtimeKind = TEMPLATE_RUNTIME_CLASS Or result.semanticType.runtimeKind = TEMPLATE_RUNTIME_STRUCT) And result.semanticType.runtimeAbiName.length And creation.resolvedConstructor.routine.parameters.length Then
 					Local objectNewAbiName:String = OrdinaryConstructorObjectNewAbiName(creation.resolvedConstructor.routine, model)
 					If Not objectNewAbiName.length Then
 						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3062", TBccMessages.GenericParameterizedOrdinaryTypeConstructionGenericTemplateRequiresStableValue())]
@@ -14129,6 +14189,20 @@ Type TCompilerGenericTemplateBuilder
 		End If
 		Local call:TBoundCallExpression = TBoundCallExpression(expression)
 		If call Then
+			Local structOperands:TBoundExpression[] = TExpressionBinder.DefaultStructComparatorOperands(call)
+			If structOperands.length Then
+				Local result:TGenericTemplateNode = New TGenericTemplateNode
+				result.kind = TEMPLATE_NODE_OPERATOR
+				result.valueText = "struct-compare"
+				result.semanticType = TemplateType(expression.semanticType, model, parameters, diagnostics, parameterOwner)
+				result.source = SourceLocation(expression.syntax, model)
+				For Local operand:TBoundExpression = EachIn structOperands
+					Local templateOperand:TGenericTemplateNode = TemplateExpression(operand, model, parameters, diagnostics, parameterOwner, localRoutineContext)
+					If Not templateOperand Then Return Null
+					result.children :+ [templateOperand]
+				Next
+				Return result
+			End If
 			Local callableCallee:TCallableSemanticType
 			Local closureCallee:TClosureSemanticType
 			If call.callee Then callableCallee = TCallableSemanticType(call.callee.semanticType)
@@ -15263,10 +15337,11 @@ Type TCompilerGenericTemplateBuilder
 			If Not parameter Or (parameter.passingMode <> PARAMETER_PASS_VALUE And parameter.passingMode <> PARAMETER_PASS_VAR) Then Return ""
 		Next
 		Local implementationName:String = symbol.externalName
+		Local structConstructor:Int = symbol.containingScope And symbol.containingScope.owner And symbol.containingScope.owner.kind = SYMBOL_STRUCT
 		If Not implementationName.length And Not symbol.isImported Then
 			If model And model.moduleName.length And TCompilerAbiNamer.HasPublishedContainingType(symbol) Then
 				implementationName = TCompilerAbiNamer.RoutineName(model, symbol, "")
-				If Not implementationName.StartsWith("_") Then implementationName = "_" + implementationName
+				If Not structConstructor And Not implementationName.StartsWith("_") Then implementationName = "_" + implementationName
 			Else
 				implementationName = OrdinaryPrivateRoutineDependencyAbiName(symbol, model)
 			End If
