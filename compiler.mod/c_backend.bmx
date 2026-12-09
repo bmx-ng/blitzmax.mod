@@ -5534,31 +5534,15 @@ Type TCompilerCBackend
 			predeclaredDebugLocals.Insert(variable.symbolId, variable)
 			If variable.isStaticArray Then
 				result :+ indent + CType(variable.staticArrayElementType, variable.source) + " " + name + "[" + variable.staticArrayLength + "] = {0};~n"
-				result :+ EmitStaticArrayInitialization(variable, name, indent)
 			Else
-				result :+ indent + CVariableDeclaration(variable, name) + " = " + DebugLocalDefault(variable) + ";~n"
+				' Debug scopes need a stable address. The source declaration owns
+				' initialization, including implicit Struct constructor calls.
+				Local storageDefault:String = CDefaultValue(variable.semanticType)
+				If variable.callableReturnType.length Then storageDefault = CallableSentinel(variable.callableReturnType, variable.callableParameters, variable.source, variable.callableCallingConvention)
+				result :+ indent + CVariableDeclaration(variable, name) + " = " + storageDefault + ";~n"
 			End If
 		Next
 		Return result
-	End Method
-
-	Method DebugLocalDefault:String(variable:TCompilerIrVariableDeclaration)
-		If Not variable Then Return "0"
-		If Not variable.hasExplicitInitializer And variable.initializer Then Return EmitExpression(variable.initializer)
-		If variable.callableReturnType.length Then Return CallableSentinel(variable.callableReturnType, variable.callableParameters, variable.source, variable.callableCallingConvention)
-		Local normalized:String = variable.semanticType.Trim().ToLower()
-		Local irStruct:TCompilerIrStruct = TCompilerIrStruct(structTypes.ValueForKey(normalized))
-		Local importedStruct:TCompilerIrImportedStruct = TCompilerIrImportedStruct(importedStructTypes.ValueForKey(normalized))
-		If irStruct Or importedStruct Then
-			Local helperName:String = StructDefaultHelperName(variable.semanticType)
-			If helperName.length Then Return helperName + "()"
-		End If
-		Local irEnum:TCompilerIrEnum = TCompilerIrEnum(enumTypes.ValueForKey(normalized))
-		If irEnum Then
-			If irEnum.isFlags Then Return "0"
-			If irEnum.values.length Then Return String(irEnum.values[0].integerValue)
-		End If
-		Return CDefaultValue(variable.semanticType)
 	End Method
 
 	Method EmitDebugLeaves:String(count:Int, indent:String)
@@ -6135,8 +6119,7 @@ Type TCompilerCBackend
 				Return CompleteStatementOutput(result, indent + name + " = " + CDefaultValue(variable.semanticType) + ";~n")
 			End If
 			If DebugEnabled() And predeclaredDebugLocals.Contains(variable.symbolId) Then
-				If variable.isStaticArray Then Return CompleteStatementOutput(result, "")
-				If Not variable.hasExplicitInitializer Then Return CompleteStatementOutput(result, "")
+				If variable.isStaticArray Then Return CompleteStatementOutput(result, EmitStaticArrayInitialization(variable, name, indent))
 				If variable.initializer Then Return CompleteStatementOutput(result, indent + name + " = " + EmitExpression(variable.initializer) + ";~n")
 				Return CompleteStatementOutput(result, "")
 			End If
