@@ -7,6 +7,7 @@ Import BRL.LinkedList
 
 Import "language_messages.generated.bmx"
 Import "declaration_collector.bmx"
+Import "generic_routine_inference.bmx"
 Import "symbol_accessibility.bmx"
 
 Type TTypeResolutionOptions
@@ -162,10 +163,51 @@ Type TTypeResolver
 	End Method
 
 	Function SameRoutineSignature:Int(first:TSymbol, second:TSymbol)
+		Return SameRoutineParameterSignature(first, second) And SameRoutineConstraints(first, second)
+	End Function
+
+	Function SameRoutineParameterSignature:Int(first:TSymbol, second:TSymbol)
 		If Not first Or Not second Or first.genericArity <> second.genericArity Or first.parameterTypes.length <> second.parameterTypes.length Then Return False
 		For Local index:Int = 0 Until first.parameterTypes.length
 			If RoutineParameterMode(first, index) <> RoutineParameterMode(second, index) Then Return False
 			If Not SameRoutineSignatureType(first.parameterTypes[index], second.parameterTypes[index], first, second) Then Return False
+		Next
+		Return True
+	End Function
+
+	Function SameRoutineConstraints:Int(first:TSymbol, second:TSymbol, firstSubstitutions:TMap = Null, secondSubstitutions:TMap = Null)
+		If first.genericConstraints.length <> second.genericConstraints.length Then Return False
+		For Local constraint:TGenericConstraintInfo = EachIn first.genericConstraints
+			Local ordinal:Int = RoutineTypeParameterOrdinal(constraint.parameterSymbol, first)
+			If ordinal < 0 Then Return False
+			Local match:TGenericConstraintInfo
+			For Local candidate:TGenericConstraintInfo = EachIn second.genericConstraints
+				If RoutineTypeParameterOrdinal(candidate.parameterSymbol, second) = ordinal Then
+					match = candidate
+					Exit
+				End If
+			Next
+			If Not match Or constraint.capability <> match.capability Then Return False
+			If Not ContainsConstraintBounds(constraint.bounds, match.bounds, first, second, firstSubstitutions, secondSubstitutions) Then Return False
+			If Not ContainsConstraintBounds(match.bounds, constraint.bounds, second, first, secondSubstitutions, firstSubstitutions) Then Return False
+		Next
+		Return True
+	End Function
+
+	Function ContainsConstraintBounds:Int(required:TSemanticType[], available:TSemanticType[], first:TSymbol, second:TSymbol, firstSubstitutions:TMap, secondSubstitutions:TMap)
+		For Local requiredBound:TSemanticType = EachIn required
+			Local boundType:TSemanticType = requiredBound
+			If firstSubstitutions Then boundType = TGenericRoutineInference.Substitute(boundType, firstSubstitutions)
+			Local found:Int
+			For Local availableBound:TSemanticType = EachIn available
+				Local candidateType:TSemanticType = availableBound
+				If secondSubstitutions Then candidateType = TGenericRoutineInference.Substitute(candidateType, secondSubstitutions)
+				If SameRoutineSignatureType(boundType, candidateType, first, second) Then
+					found = True
+					Exit
+				End If
+			Next
+			If Not found Then Return False
 		Next
 		Return True
 	End Function
@@ -472,6 +514,7 @@ Type TTypeResolver
 
 	Method BindRoutineConstraints(symbol:TSymbol, signature:TRoutineSignatureSyntax, scope:TScope)
 		Local constraints:TList = New TList
+		Local seen:TMap = New TMap
 		For Local syntax:TGenericConstraintSyntax = EachIn signature.constraints
 			Local info:TGenericConstraintInfo = New TGenericConstraintInfo
 			info.syntax = syntax
@@ -482,7 +525,14 @@ Type TTypeResolver
 					Exit
 				End If
 			Next
-			If Not info.parameterSymbol Then AddDiagnostic("BMX3110", TLanguageMessages.TypeResolutionRoutineConstraintParameterUndeclared(syntax.parameterNameToken.text), syntax.parameterNameToken.span)
+			If Not info.parameterSymbol Then
+				AddDiagnostic("BMX3110", TLanguageMessages.TypeResolutionRoutineConstraintParameterUndeclared(syntax.parameterNameToken.text), syntax.parameterNameToken.span)
+			Else If seen.Contains(info.parameterSymbol) Then
+				AddDiagnostic("BMX3208", TLanguageMessages.InheritanceGenericConstraintDuplicateClause(info.parameterSymbol.name), syntax.parameterNameToken.span)
+				Continue
+			Else
+				seen.Insert(info.parameterSymbol, info)
+			End If
 			If syntax.isToken And syntax.capabilityToken Then
 				Select syntax.capabilityToken.text.ToLower()
 					Case "numeric" info.capability = GENERIC_CAPABILITY_NUMERIC

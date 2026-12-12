@@ -118,7 +118,10 @@ Type TInterfaceSignatureDecoder
 	Function DecodeRoutine:TRoutineSignatureSyntax(record:TInterfaceRecord)
 		Local text:String = record.signatureText
 		If record.kind = INTERFACE_RECORD_METHOD Or record.kind = INTERFACE_RECORD_TYPE_FUNCTION Then text = text[1..]
-		If record.flags.length And IsCompactFlags(record.flags) And text.EndsWith(record.flags) Then text = text[..text.length - record.flags.length]
+		If record.flags.length And IsCompactFlags(record.flags) Then
+			Local flagStart:Int = text.FindLast(")") + 1
+			If text[flagStart..].StartsWith(record.flags) Then text = text[..flagStart] + text[flagStart + record.flags.length..]
+		End If
 		Local encodedTokens:TSyntaxToken[] = LexTokens(text)
 		Local diagnostics:TList = New TList
 		Local signatureTokens:TSyntaxToken[] = NormalizeDynamicArrayReferenceMarkers(encodedTokens)
@@ -242,7 +245,7 @@ Type TInterfaceSignatureDecoder
 	Function IsCompactFlags:Int(text:String)
 		If Not text.length Then Return False
 		For Local index:Int = 0 Until text.length
-			If Not "AFGOINPRSTVW".Contains(text[index..index + 1].ToUpper()) Then Return False
+			If Not "ADEFGIONPRSTVW".Contains(text[index..index + 1].ToUpper()) Then Return False
 		Next
 		Return True
 	End Function

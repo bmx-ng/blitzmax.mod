@@ -2697,6 +2697,22 @@ Type TExpressionBinder
 					If index < candidate.routine.parameters.length And candidate.routine.parameters[index].passingMode = PARAMETER_PASS_VAR Then candidates :+ " Var"
 				Next
 				candidates :+ ")"
+				Local separator:String = " Where "
+				For Local constraint:TGenericConstraintInfo = EachIn candidate.routine.genericConstraints
+					If Not constraint.parameterSymbol Then Continue
+					candidates :+ separator + constraint.parameterSymbol.name
+					If constraint.capability Then
+						candidates :+ " Is " + TGenericCapabilityRules.Name(constraint.capability)
+					Else
+						Local boundSeparator:String = " Extends "
+						For Local bound:TSemanticType = EachIn constraint.bounds
+							If Not bound Then Continue
+							candidates :+ boundSeparator + bound.DisplayName()
+							boundSeparator = " And "
+						Next
+					End If
+					separator = ", "
+				Next
 			Next
 		End If
 		Return TLanguageMessages.BindingCallAmbiguous(callName, candidates)
@@ -2921,6 +2937,7 @@ Type TExpressionBinder
 		Local first:TApplicableRoutine = TApplicableRoutine(candidates.First())
 		Local firstParameters:TSemanticType[] = ApplicableParameterTypes(first)
 		For Local candidate:TApplicableRoutine = EachIn candidates
+			If Not TTypeResolver.SameRoutineConstraints(first.routine, candidate.routine) Then Return False
 			Local candidateParameters:TSemanticType[] = ApplicableParameterTypes(candidate)
 			If candidateParameters.length <> firstParameters.length Then Return False
 			For Local index:Int = 0 Until firstParameters.length
@@ -3460,9 +3477,9 @@ Type TExpressionBinder
 			End If
 			current = current.parent
 		Wend
-		For Local imported:TScope = EachIn model.directImportedScopes
-			Local routines:TSymbol[] = AccessibleSymbols(FilterRoutines(imported.LookupLocal(name)), scope)
-			If routines.length Then Return routines
+		For Local index:Int = 0 Until model.directImportedScopes.length
+			Local routines:TSymbol[] = AccessibleSymbols(FilterRoutines(model.directImportedScopes[index].LookupLocal(name)), scope)
+			If routines.length Then Return ExtendSourceConstraintOverloads(routines, name, scope, index + 1)
 		Next
 		For Local imported:TScope = EachIn model.importedScopes
 			If IsDirectImportedScope(imported) Then Continue
@@ -3521,7 +3538,7 @@ Type TExpressionBinder
 		End If
 		If Not declaringType Then Return False
 		For Local routine:TSymbol = EachIn direct
-			If routine.genericArity = inherited.genericArity And routine.parameterTypes.length = inherited.parameterTypes.length Then
+			If Not routine.genericArity And Not inherited.genericArity And routine.parameterTypes.length = inherited.parameterTypes.length Then
 				Local directParameters:TSemanticType[] = SubstituteTypes(routine.parameterTypes, TypeSubstitutions(directReceiver))
 				Local inheritedParameters:TSemanticType[] = SubstituteTypes(inherited.parameterTypes, TypeSubstitutions(declaringType))
 				Local sameParameters:Int = True
@@ -4102,9 +4119,9 @@ Type TExpressionBinder
 		values = MemberSymbols(SelfType(scope), name)
 		If staticRoutine Then values = WithoutInstanceReceivers(values)
 		If values.length Then Return AccessibleSymbols(values, scope)
-		For Local imported:TScope = EachIn model.directImportedScopes
-			values = imported.LookupLocal(name)
-			If values.length Then Return AccessibleSymbols(values, scope)
+		For Local index:Int = 0 Until model.directImportedScopes.length
+			values = model.directImportedScopes[index].LookupLocal(name)
+			If values.length Then Return ExtendSourceConstraintOverloads(AccessibleSymbols(values, scope), name, scope, index + 1)
 		Next
 		For Local imported:TScope = EachIn model.importedScopes
 			If IsDirectImportedScope(imported) Then Continue
@@ -4112,6 +4129,23 @@ Type TExpressionBinder
 			If values.length Then Return AccessibleSymbols(values, scope)
 		Next
 		Return New TSymbol[0]
+	End Method
+
+	Method ExtendSourceConstraintOverloads:TSymbol[](routines:TSymbol[], name:String, scope:TScope, nextImport:Int)
+		' Quoted source units can contribute constraint variants of the same
+		' signature. Keep existing lookup precedence for other declarations.
+		Local result:TSymbol[] = routines
+		For Local routine:TSymbol = EachIn routines
+			If routine.kind <> SYMBOL_ROUTINE Or Not routine.genericArity Or Not routine.originModule.ToLower().EndsWith(".bmx") Then Continue
+			For Local index:Int = nextImport Until model.directImportedScopes.length
+				For Local candidate:TSymbol = EachIn model.directImportedScopes[index].LookupLocal(name)
+					If candidate.kind <> SYMBOL_ROUTINE Or Not candidate.originModule.ToLower().EndsWith(".bmx") Then Continue
+					If Not TTypeResolver.SameRoutineParameterSignature(routine, candidate) Or TTypeResolver.SameRoutineConstraints(routine, candidate) Then Continue
+					If Not ContainsSymbol(result, candidate) And TSymbolAccessibility.IsAccessible(candidate, scope, model) Then result :+ [candidate]
+				Next
+			Next
+		Next
+		Return result
 	End Method
 
 	Function RequiresInstanceReceiver:Int(symbol:TSymbol)
