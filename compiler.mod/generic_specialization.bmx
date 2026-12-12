@@ -12448,6 +12448,7 @@ Type TCompilerGenericTemplateBuilder
 		artifact.identity.declarationKind = GENERIC_DECLARATION_ROUTINE
 		artifact.languageLinkageRevision = languageLinkageRevision
 		artifact.visibility = symbol.visibility
+		artifact.isAbstract = symbol.isAbstract
 		artifact.isMethod = declaration.isMethod
 		If owner And owner.kind = SYMBOL_STRUCT Then artifact.typeDeclarationKind = GENERIC_TYPE_DECLARATION_STRUCT
 		If owner And owner.kind = SYMBOL_INTERFACE Then artifact.typeDeclarationKind = GENERIC_TYPE_DECLARATION_INTERFACE
@@ -12551,23 +12552,14 @@ Type TCompilerGenericTemplateBuilder
 				Next
 			End If
 		End If
-		For Local constraint:TGenericConstraintInfo = EachIn symbol.genericConstraints
-			For Local parameterIndex:Int = 0 Until routineParameterSymbols.length
-				If routineParameterSymbols[parameterIndex] <> constraint.parameterSymbol Then Continue
-				artifact.parameters[parameterIndex].capability = constraint.capability
-				artifact.parameters[parameterIndex].constraints = New TTemplateTypeReference[constraint.bounds.length]
-				For Local boundIndex:Int = 0 Until constraint.bounds.length
-					artifact.parameters[parameterIndex].constraints[boundIndex] = TemplateType(constraint.bounds[boundIndex], model, parameterSymbols, diagnostics, templateParameterOwner)
-				Next
-				Exit
-			Next
-		Next
+		PopulateRoutineConstraints(artifact.parameters, symbol, model, parameterSymbols, diagnostics, templateParameterOwner)
 
 		Local member:TGenericTemplateMember = New TGenericTemplateMember
 		member.kind = TEMPLATE_MEMBER_METHOD
 		member.identity = "routine:" + symbol.name.ToLower() + "/" + symbol.parameters.length
 		member.name = symbol.name
 		member.visibility = symbol.visibility
+		member.interfaceMethodKind = symbol.interfaceMethodKind
 		member.metadata = TemplateMetadata(symbol, model)
 		member.semanticType = TemplateType(symbol.declaredType, model, parameterSymbols, diagnostics, templateParameterOwner)
 		member.parameters = New TGenericTemplateValueParameter[symbol.parameters.length]
@@ -12586,7 +12578,7 @@ Type TCompilerGenericTemplateBuilder
 		If Not symbol.isAbstract Then member.body = TemplateBlock(model.BoundRoutineBody(symbol), model, parameterSymbols, diagnostics, templateParameterOwner)
 		member.source = SourceLocation(symbol.declaration, model)
 		artifact.members = [member]
-		artifact.identity.signatureKey = RoutineSignatureKey(member)
+		artifact.identity.signatureKey = RoutineSignatureKey(member, artifact.parameters)
 		If diagnostics.length > initialDiagnosticCount Then Return artifact
 		If deferContentRevision Then Return artifact
 		Local revisionDiagnostics:TDiagnostic[]
@@ -12703,13 +12695,43 @@ Type TCompilerGenericTemplateBuilder
 		Return TCompilerAbiNamer.FieldName(ownerAbiName, memberSymbol.name)
 	End Function
 
-	Function RoutineSignatureKey:String(member:TGenericTemplateMember)
+	Function PopulateRoutineConstraints(parameters:TGenericTemplateParameter[], routine:TSymbol, model:TSemanticModel, parameterSymbols:TSymbol[], diagnostics:TCompilerDiagnostic[] Var, parameterOwner:Int)
+		For Local constraint:TGenericConstraintInfo = EachIn routine.genericConstraints
+			Local index:Int = TTypeResolver.RoutineTypeParameterOrdinal(constraint.parameterSymbol, routine)
+			If index < 0 Or index >= parameters.length Then Continue
+			Local parameter:TGenericTemplateParameter = parameters[index]
+			parameter.capability = constraint.capability
+			For Local bound:TSemanticType = EachIn constraint.bounds
+				parameter.constraints :+ [TemplateType(bound, model, parameterSymbols, diagnostics, parameterOwner)]
+			Next
+		Next
+	End Function
+
+	Function RoutineSignatureKey:String(member:TGenericTemplateMember, genericParameters:TGenericTemplateParameter[])
 		If Not member Then Return ""
 		Local result:String = "result=" + TemplateSignatureType(member.semanticType) + ";parameters="
 		For Local index:Int = 0 Until member.parameters.length
 			If index Then result :+ ","
 			result :+ member.parameters[index].passingMode + ":" + TemplateSignatureType(member.parameters[index].semanticType)
 		Next
+		Local constraints:String
+		For Local index:Int = 0 Until genericParameters.length
+			Local parameter:TGenericTemplateParameter = genericParameters[index]
+			If Not parameter.capability And Not parameter.constraints.length Then Continue
+			constraints :+ ";" + index + "=" + parameter.capability
+			Local bounds:String[]
+			For Local bound:TTemplateTypeReference = EachIn parameter.constraints
+				bounds :+ [TemplateSignatureType(bound)]
+			Next
+			TGenericSpecializationRegistry.SortDependencyIdentities(bounds)
+			Local previous:String
+			For Local boundName:String = EachIn bounds
+				If boundName = previous Then Continue
+				constraints :+ ":" + boundName.length + ":" + boundName
+				previous = boundName
+			Next
+		Next
+		If constraints.length Then result :+ ";generic-arity=" + genericParameters.length + constraints
 		Return result
 	End Function
 
@@ -12753,8 +12775,16 @@ Type TCompilerGenericTemplateBuilder
 			parameter.semanticType = TemplateType(symbol.parameters[index].semanticType, model, parameterSymbols, ignored, parameterOwner)
 			member.parameters[index] = parameter
 		Next
+		Local genericParameters:TGenericTemplateParameter[]
+		If symbol.genericConstraints.length Then
+			genericParameters = New TGenericTemplateParameter[symbol.genericArity]
+			For Local index:Int = 0 Until genericParameters.length
+				genericParameters[index] = New TGenericTemplateParameter
+			Next
+			PopulateRoutineConstraints(genericParameters, symbol, model, parameterSymbols, ignored, parameterOwner)
+		End If
 		If ignored.length Then Return ""
-		Return RoutineSignatureKey(member)
+		Return RoutineSignatureKey(member, genericParameters)
 	End Function
 
 	Function TemplateSignatureType:String(value:TTemplateTypeReference)

@@ -361,7 +361,18 @@ Type TInheritanceValidator
 				If missing Then
 					Local obligation:TAbstractRoutineObligation = AbstractObligation(requirement, current)
 					Local identity:String = AbstractObligationIdentity(obligation)
-					Local existing:TAbstractRoutineObligation = TAbstractRoutineObligation(seen.ValueForKey(identity))
+					Local equivalent:TList = TList(seen.ValueForKey(identity))
+					If Not equivalent Then
+						equivalent = New TList
+						seen.Insert(identity, equivalent)
+					End If
+					Local existing:TAbstractRoutineObligation
+					For Local candidate:TAbstractRoutineObligation = EachIn equivalent
+						If SameConstructedRoutineConstraints(obligation.routine, obligation.ownerType, candidate.routine, candidate.ownerType) Then
+							existing = candidate
+							Exit
+						End If
+					Next
 					If existing Then
 						' One covariant implementation can satisfy both inherited
 						' declarations. Retain the narrower result for generation.
@@ -372,7 +383,7 @@ Type TInheritanceValidator
 							existing.parameterTypes = obligation.parameterTypes
 						End If
 					Else
-						seen.Insert(identity, obligation)
+						equivalent.AddLast(obligation)
 						result :+ [obligation]
 					End If
 				End If
@@ -470,6 +481,7 @@ Type TInheritanceValidator
 			If Not SameType(actual, expected) Then Return False
 			If ParameterModeAt(routine, index) <> ParameterModeAt(requirement, index) Then Return False
 		Next
+		If Not SameConstructedRoutineConstraints(routine, routineOwner, requirement, requirementOwner) Then Return False
 		Local actualReturn:TSemanticType = Substitute(routine.declaredType, routineOwnerParameters, routineOwner.typeArguments)
 		Local expectedReturn:TSemanticType = Substitute(requirement.declaredType, requirementOwnerParameters, requirementOwner.typeArguments)
 		expectedReturn = Substitute(expectedReturn, requirementRoutineParameters, routineTypeArguments)
@@ -511,7 +523,22 @@ Type TInheritanceValidator
 			If Not SameType(routine.parameterTypes[index], expected) Then Return False
 			If ParameterModeAt(routine, index) <> ParameterModeAt(candidate, index) Then Return False
 		Next
-		Return True
+		Return SameConstructedRoutineConstraints(routine, Null, candidate, inherited)
+	End Method
+
+	Method SameConstructedRoutineConstraints:Int(first:TSymbol, firstOwner:TNamedSemanticType, second:TSymbol, secondOwner:TNamedSemanticType)
+		If Not first.genericConstraints.length And Not second.genericConstraints.length Then Return True
+		Return TTypeResolver.SameRoutineConstraints(first, second, OwnerConstraintSubstitutions(firstOwner), OwnerConstraintSubstitutions(secondOwner))
+	End Method
+
+	Method OwnerConstraintSubstitutions:TMap(owner:TNamedSemanticType)
+		If Not owner Or Not owner.typeArguments.length Then Return Null
+		Local parameters:TSymbol[] = DeclaredTypeParameters(owner.symbol)
+		Local substitutions:TMap = New TMap
+		For Local index:Int = 0 Until Min(parameters.length, owner.typeArguments.length)
+			substitutions.Insert(parameters[index], owner.typeArguments[index])
+		Next
+		Return substitutions
 	End Method
 
 	Function RoutineModifierToken:TSyntaxToken(routine:TSymbol, name:String)
@@ -697,19 +724,7 @@ Type TInheritanceValidator
 
 	Method ValidateInterfaceSlotCollisions(info:TTypeInheritanceInfo)
 		If Not info Or Not info.symbol Or (info.symbol.kind <> SYMBOL_TYPE And info.symbol.kind <> SYMBOL_INTERFACE) Then Return
-		Local groups:TMap = New TMap
-		Local seen:TMap = New TMap
-		Local edges:TInheritanceEdge[] = info.interfaceEdges
-		If info.symbol.kind = SYMBOL_INTERFACE Then edges = info.baseEdges
-		For Local edge:TInheritanceEdge = EachIn edges
-			CollectInterfaceMethodCandidates(TNamedSemanticType(edge.semanticType), groups, seen, 0)
-		Next
-		If info.symbol.kind = SYMBOL_INTERFACE Then
-			Local selfType:TNamedSemanticType = TNamedSemanticType(info.symbol.declaredType)
-			CollectDeclaredInterfaceMethodCandidates(selfType, groups, seen)
-		End If
-		For Local selector:String = EachIn groups.Keys()
-			Local candidates:TList = TList(groups.ValueForKey(selector))
+		For Local candidates:TList = EachIn InterfaceMethodGroups(info)
 			Local checked:TList = New TList
 			Local collision:Int
 			For Local candidate:TInterfaceMethodCandidate = EachIn candidates
@@ -768,19 +783,7 @@ Type TInheritanceValidator
 
 	Method ValidateDefaultConflicts(info:TTypeInheritanceInfo)
 		If Not info Or Not info.symbol Or (info.symbol.kind <> SYMBOL_TYPE And info.symbol.kind <> SYMBOL_INTERFACE) Then Return
-		Local groups:TMap = New TMap
-		Local seen:TMap = New TMap
-		Local edges:TInheritanceEdge[] = info.interfaceEdges
-		If info.symbol.kind = SYMBOL_INTERFACE Then edges = info.baseEdges
-		For Local edge:TInheritanceEdge = EachIn edges
-			CollectInterfaceMethodCandidates(TNamedSemanticType(edge.semanticType), groups, seen, 0)
-		Next
-		If info.symbol.kind = SYMBOL_INTERFACE Then
-			Local selfType:TNamedSemanticType = TNamedSemanticType(info.symbol.declaredType)
-			CollectDeclaredInterfaceMethodCandidates(selfType, groups, seen)
-		End If
-		For Local selector:String = EachIn groups.Keys()
-			Local candidates:TList = TList(groups.ValueForKey(selector))
+		For Local candidates:TList = EachIn InterfaceMethodGroups(info)
 			Local effectiveDefaults:TInterfaceMethodCandidate[] = New TInterfaceMethodCandidate[0]
 			For Local candidate:TInterfaceMethodCandidate = EachIn candidates
 				If candidate.routine.interfaceMethodKind <> INTERFACE_METHOD_DEFAULT Then Continue
@@ -793,7 +796,7 @@ Type TInheritanceValidator
 				If Not shadowed Then effectiveDefaults :+ [candidate]
 			Next
 			If effectiveDefaults.length <= 1 Then Continue
-			If info.symbol.kind = SYMBOL_TYPE And HasConcreteTypeMethod(info.symbol, selector, 0) Then Continue
+			If info.symbol.kind = SYMBOL_TYPE And HasConcreteTypeMethod(info.symbol, effectiveDefaults[0], 0) Then Continue
 			Local origins:String
 			For Local index:Int = 0 Until effectiveDefaults.length
 				If index Then origins :+ ", "
@@ -803,50 +806,87 @@ Type TInheritanceValidator
 		Next
 	End Method
 
-	Method CollectInterfaceMethodCandidates(ownerType:TNamedSemanticType, groups:TMap, seen:TMap, depth:Int)
+	Method InterfaceMethodGroups:TList(info:TTypeInheritanceInfo)
+		Local groupsBySelector:TMap = New TMap
+		Local edges:TInheritanceEdge[] = info.interfaceEdges
+		If info.symbol.kind = SYMBOL_INTERFACE Then edges = info.baseEdges
+		For Local edge:TInheritanceEdge = EachIn edges
+			CollectInterfaceMethodCandidates(TNamedSemanticType(edge.semanticType), groupsBySelector, 0)
+		Next
+		If info.symbol.kind = SYMBOL_INTERFACE Then CollectDeclaredInterfaceMethodCandidates(TNamedSemanticType(info.symbol.declaredType), groupsBySelector)
+		Local result:TList = New TList
+		For Local selectorGroups:TList = EachIn groupsBySelector.Values()
+			For Local candidates:TList = EachIn selectorGroups
+				result.AddLast(candidates)
+			Next
+		Next
+		Return result
+	End Method
+
+	Method CollectInterfaceMethodCandidates(ownerType:TNamedSemanticType, groups:TMap, depth:Int)
 		If Not ownerType Or Not ownerType.symbol Or ownerType.symbol.kind <> SYMBOL_INTERFACE Or depth > 64 Then Return
-		CollectDeclaredInterfaceMethodCandidates(ownerType, groups, seen)
+		CollectDeclaredInterfaceMethodCandidates(ownerType, groups)
 		Local inheritedInfo:TTypeInheritanceInfo = model.InheritanceInfo(ownerType.symbol)
 		If Not inheritedInfo Then Return
 		Local parameters:TSymbol[] = TypeParameters(ownerType.symbol)
 		For Local edge:TInheritanceEdge = EachIn CombinedEdges(inheritedInfo)
-			CollectInterfaceMethodCandidates(TNamedSemanticType(Substitute(edge.semanticType, parameters, ownerType.typeArguments)), groups, seen, depth + 1)
+			CollectInterfaceMethodCandidates(TNamedSemanticType(Substitute(edge.semanticType, parameters, ownerType.typeArguments)), groups, depth + 1)
 		Next
 	End Method
 
-	Method CollectDeclaredInterfaceMethodCandidates(ownerType:TNamedSemanticType, groups:TMap, seen:TMap)
+	Method CollectDeclaredInterfaceMethodCandidates(ownerType:TNamedSemanticType, groups:TMap)
 		If Not ownerType Or Not ownerType.symbol Or Not ownerType.symbol.memberScope Then Return
 		Local parameters:TSymbol[] = TypeParameters(ownerType.symbol)
 		For Local routine:TSymbol = EachIn ownerType.symbol.memberScope.declaredSymbols
 			If routine.kind <> SYMBOL_ROUTINE Or routine.interfaceMethodKind = INTERFACE_METHOD_NONE Then Continue
 			Local selector:String = InterfaceRoutineSelector(routine, parameters, ownerType.typeArguments)
-			Local identity:String = ownerType.DisplayName().ToLower() + "::" + selector + "::" + routine.interfaceMethodKind
-			If seen.Contains(identity) Then Continue
-			seen.Insert(identity, identity)
+			Local selectorGroups:TList = TList(groups.ValueForKey(selector))
+			If Not selectorGroups Then
+				selectorGroups = New TList
+				groups.Insert(selector, selectorGroups)
+			End If
+			Local values:TList
+			Local duplicate:Int
+			For Local candidates:TList = EachIn selectorGroups
+				Local first:TInterfaceMethodCandidate = TInterfaceMethodCandidate(candidates.First())
+				If Not SameConstructedRoutineConstraints(routine, ownerType, first.routine, first.ownerType) Then Continue
+				values = candidates
+				For Local previous:TInterfaceMethodCandidate = EachIn candidates
+					If previous.routine = routine And SameType(previous.ownerType, ownerType) Then
+						duplicate = True
+						Exit
+					End If
+				Next
+				Exit
+			Next
+			If duplicate Then Continue
+			If Not values Then
+				values = New TList
+				selectorGroups.AddLast(values)
+			End If
 			Local candidate:TInterfaceMethodCandidate = New TInterfaceMethodCandidate
 			candidate.routine = routine
 			candidate.ownerType = ownerType
 			candidate.selector = selector
-			Local values:TList = TList(groups.ValueForKey(selector))
-			If Not values Then values = New TList; groups.Insert(selector, values)
 			values.AddLast(candidate)
 		Next
 	End Method
 
-	Method HasConcreteTypeMethod:Int(symbol:TSymbol, selector:String, depth:Int)
+	Method HasConcreteTypeMethod:Int(symbol:TSymbol, requirement:TInterfaceMethodCandidate, depth:Int)
 		If Not symbol Or depth > 64 Then Return False
 		Local ownerType:TNamedSemanticType = TNamedSemanticType(symbol.declaredType)
 		Local parameters:TSymbol[] = TypeParameters(symbol)
 		If symbol.memberScope Then
 			For Local routine:TSymbol = EachIn symbol.memberScope.declaredSymbols
-				If routine.kind = SYMBOL_ROUTINE And Not routine.isAbstract And InterfaceRoutineSelector(routine, parameters, ownerType.typeArguments) = selector Then Return True
+				If routine.kind <> SYMBOL_ROUTINE Or routine.isAbstract Or InterfaceRoutineSelector(routine, parameters, ownerType.typeArguments) <> requirement.selector Then Continue
+				If SameConstructedRoutineConstraints(routine, ownerType, requirement.routine, requirement.ownerType) Then Return True
 			Next
 		End If
 		Local inheritedInfo:TTypeInheritanceInfo = model.InheritanceInfo(symbol)
 		If Not inheritedInfo Then Return False
 		For Local edge:TInheritanceEdge = EachIn inheritedInfo.baseEdges
 			Local baseType:TNamedSemanticType = TNamedSemanticType(Substitute(edge.semanticType, parameters, ownerType.typeArguments))
-			If baseType And baseType.symbol And baseType.symbol.kind = SYMBOL_TYPE And HasConcreteTypeMethod(baseType.symbol, selector, depth + 1) Then Return True
+			If baseType And baseType.symbol And baseType.symbol.kind = SYMBOL_TYPE And HasConcreteTypeMethod(baseType.symbol, requirement, depth + 1) Then Return True
 		Next
 		Return False
 	End Method

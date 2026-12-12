@@ -630,7 +630,11 @@ Type TCompilerInterfaceEmitter
 				If parameter.passingMode = PARAMETER_PASS_VAR Then result :+ " Var"
 				If parameter.optional Then result :+ "=" + GenericDefaultSignature(parameter, artifact)
 			Next
-			result :+ ")" + GenericConstraints(artifact) + TemplateSourceSuffix(routine.source) + "~n"
+			Local flags:String = RoutineVisibilityFlags(routine.visibility)
+			If artifact.isAbstract Then flags :+ "A"
+			If routine.interfaceMethodKind = TEMPLATE_INTERFACE_METHOD_DEFAULT Then flags :+ "D"
+			If routine.interfaceMethodKind = TEMPLATE_INTERFACE_METHOD_REABSTRACT Then flags :+ "R"
+			result :+ ")" + flags + GenericConstraints(artifact) + TemplateSourceSuffix(routine.source) + "~n"
 			result :+ "'@generic-template " + artifact.formatVersion + "," + Quoted(artifact.identity.StableName()) + "," + Quoted(artifact.EffectiveContentRevision()) + "," + Quoted(output.artifactReference) + "," + Quoted(artifact.languageLinkageRevision) + "~n"
 		Next
 		Return result

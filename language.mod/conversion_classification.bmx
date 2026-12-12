@@ -81,7 +81,9 @@ Type TConversionClassifier
 		' Production BlitzMax permits numeric values to flow into String contexts.
 		' The reverse direction is an explicit parse operation such as Int(text),
 		' and must not participate in assignment or overload resolution.
-		If NumericRankOf(actual) >= 0 And IsString(required) Then Return MakeConversion(CONVERSION_NUMERIC_TO_STRING, 0, 260)
+		If IsString(required) And (NumericRankOf(actual) >= 0 Or (TTypeParameterSemanticType(actual) And TGenericCapabilityRules.Satisfies(actual, GENERIC_CAPABILITY_NUMERIC, model))) Then
+			Return MakeConversion(CONVERSION_NUMERIC_TO_STRING, 0, 260)
+		End If
 		If IsString(actual) And IsBytePointer(required) Then Return MakeConversion(CONVERSION_STRING_TO_BYTE_POINTER, 0, 250)
 		' Legacy byte-stream APIs may address the contiguous field region of a
 		' managed Type instance. The runtime conversion deliberately skips the
