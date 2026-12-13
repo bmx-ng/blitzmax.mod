@@ -3232,6 +3232,9 @@ Type TCompilerIrLowerer
 
 	Function ObjectSlotKind:Int(symbol:TSymbol)
 		If Not symbol Then Return IR_OBJECT_SLOT_NONE
+		For Local parameter:TSemanticParameter = EachIn symbol.parameters
+			If parameter.passingMode <> PARAMETER_PASS_VALUE Then Return IR_OBJECT_SLOT_NONE
+		Next
 		Local returnType:String = TypeName(symbol.declaredType).ToLower()
 		Select symbol.name.ToLower()
 			Case "tostring"
