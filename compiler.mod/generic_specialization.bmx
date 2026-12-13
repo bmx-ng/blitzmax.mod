@@ -16,7 +16,7 @@ Import "compiler_target_profile.bmx"
 Import "struct_comparison.bmx"
 
 Const GENERIC_SPECIALIZATION_MANIFEST_VERSION:Int = 1
-Const GENERIC_SPECIALIZATION_UNIT_POLICY_VERSION:Int = 117
+Const GENERIC_SPECIALIZATION_UNIT_POLICY_VERSION:Int = 118
 Const GENERIC_SPECIALIZATION_OUTPUT_DIRECTORY:String = ".generics"
 
 Const GENERIC_REQUEST_TYPE_USE:Int = 1
@@ -2288,6 +2288,17 @@ Type TCompilerGenericSpecializationLowerer
 			' parameterized overloads. When the base declares no such constructor the
 			' derived specialization still retains its implicit default construction path.
 			If Not baseConstructor Then Continue
+			If ir.baseSpecialization And Not baseConstructor.parameters.length Then
+				' A declared constructor without explicit delegation still runs
+				' the base default body after layout initialization.
+				For Local ownConstructor:TCompilerGenericMethodIr = EachIn ir.constructors
+					If ownConstructor.isInheritedConstructorForwarder Then Continue
+					Local body:TGenericTemplateNode = ownConstructor.body
+					If body And body.children.length And body.children[0].kind = TEMPLATE_NODE_CONSTRUCTOR_DELEGATION Then Continue
+					ownConstructor.delegatedConstructor = baseConstructor
+					ownConstructor.delegatedConstructorSpecialization = ir.baseSpecialization
+				Next
+			End If
 			Local shadowed:Int
 			For Local ownConstructor:TCompilerGenericMethodIr = EachIn ir.constructors
 				If ownConstructor.signatureKey = baseConstructor.signatureKey Then shadowed = True; Exit
