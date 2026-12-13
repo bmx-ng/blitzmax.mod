@@ -4366,7 +4366,13 @@ Type TCompilerIrLowerer
 		If Not call Or Not chainReceiver Or Not call.resolvedCall Or Not call.resolvedCall.routine Then Return 0
 		Local target:TCompilerIrFunction = TCompilerIrFunction(functionsBySymbol.ValueForKey(call.resolvedCall.routine))
 		Local importedTarget:TCompilerIrImportedConstructor
-		If Not target Then importedTarget = ImportedConstructor(call.resolvedCall.routine, call.syntax)
+		If Not target And chainReceiver.isSuper Then
+			Local importedBase:TCompilerIrImportedClass = ImportedClassForType(chainReceiver.semanticType)
+			If importedBase And importedBase.isGenericSpecialization Then
+				importedTarget = ImportedConstructorForClass(importedBase, call.resolvedCall.routine, call.resolvedCall.parameterTypes, call.syntax)
+			End If
+		End If
+		If Not target And Not importedTarget Then importedTarget = ImportedConstructor(call.resolvedCall.routine, call.syntax)
 		If (Not target Or target.lifecycleKind <> IR_LIFECYCLE_CONSTRUCTOR) And Not importedTarget Then Return 0
 		If routine.ownerStructId.length Then
 			If importedTarget Then
@@ -4388,6 +4394,10 @@ Type TCompilerIrLowerer
 		Local argumentsSucceeded:Int
 		routine.chainedConstructorArguments = LowerResolvedArguments(call.arguments, call.resolvedCall.routine, call.syntax, argumentsSucceeded, call.resolvedCall)
 		If Not argumentsSucceeded Then Return 0
+		If importedTarget Then
+			Local importedOwner:TCompilerIrImportedClass = ImportedClassById(importedTarget.declaringImportedClassId)
+			If importedOwner And importedOwner.isGenericSpecialization Then NormalizeGenericManagedConstructorDefaults(routine.chainedConstructorArguments, importedTarget.parameters)
+		End If
 		Return 1
 	End Method
 

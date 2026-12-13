@@ -5827,7 +5827,7 @@ Type TCompilerCBackend
 			result :+ indent + baseConstructorName + "((struct " + ObjectName(baseClass.classId) + " *)" + receiverName + ");~n"
 		Else If irClass.baseImportedClassId.length Then
 			Local importedBase:TCompilerIrImportedClass = ImportedClassById(irClass.baseImportedClassId)
-			If importedBase Then result :+ indent + importedBase.abiName + ".ctor((BBOBJECT)" + receiverName + ");~n"
+			If importedBase Then result :+ EmitImportedBaseDefaultConstructor(importedBase, receiverName, indent)
 		Else
 			result :+ indent + "bbObjectCtor((BBOBJECT)" + receiverName + ");~n"
 		End If
@@ -5863,6 +5863,29 @@ Type TCompilerCBackend
 			End If
 			result :+ indent + receiverName + "->" + FieldName(irField.declaringClassId, irField.fieldId) + " = " + initializer + ";~n"
 		Next
+		Return result
+	End Method
+
+	Method EmitImportedBaseDefaultConstructor:String(importedBase:TCompilerIrImportedClass, receiverName:String, indent:String)
+		Local explicitDefault:TCompilerIrImportedConstructor
+		If importedBase.isGenericSpecialization Then
+			' The specialization's descriptor ctor initializes fields. A source
+			' New() body, when present, lives in a separate initializer.
+			For Local candidate:TCompilerIrImportedConstructor = EachIn importedBase.constructors
+				If Not candidate.parameters.length And candidate.implementationAbiName.length Then
+					explicitDefault = candidate
+					Exit
+				End If
+			Next
+		End If
+		Local result:String
+		Local receiver:String = "((struct " + importedBase.abiName + "_obj *)" + receiverName + ")"
+		If EmbeddedObjectTypes() Then
+			result = indent + EmbeddedBaseInitializerAbiName(importedBase.abiName) + receiver + ";~n"
+		Else If Not explicitDefault Or Not explicitDefault.initializesLayout Then
+			result = indent + importedBase.abiName + ".ctor((BBOBJECT)" + receiverName + ");~n"
+		End If
+		If explicitDefault Then result :+ indent + explicitDefault.implementationAbiName + receiver + ";~n"
 		Return result
 	End Method
 
@@ -5909,7 +5932,7 @@ Type TCompilerCBackend
 		End If
 		If (Not routine Or (Not routine.chainedConstructorFunctionId.length And Not routine.chainedImportedConstructorId.length)) And irClass.baseImportedClassId.length Then
 			Local importedBase:TCompilerIrImportedClass = ImportedClassById(irClass.baseImportedClassId)
-			If importedBase Then result :+ indent + EmbeddedBaseInitializerAbiName(importedBase.abiName) + "((struct " + importedBase.abiName + "_obj *)" + receiverName + ");~n"
+			If importedBase Then result :+ EmitImportedBaseDefaultConstructor(importedBase, receiverName, indent)
 		End If
 		For Local index:Int = irClass.declaredFieldStart Until irClass.declaredFieldStart + irClass.declaredFieldCount
 			Local irField:TCompilerIrClassField = irClass.fields[index]
