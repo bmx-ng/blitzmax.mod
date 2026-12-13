@@ -16,7 +16,7 @@ Import "compiler_target_profile.bmx"
 Import "struct_comparison.bmx"
 
 Const GENERIC_SPECIALIZATION_MANIFEST_VERSION:Int = 1
-Const GENERIC_SPECIALIZATION_UNIT_POLICY_VERSION:Int = 116
+Const GENERIC_SPECIALIZATION_UNIT_POLICY_VERSION:Int = 117
 Const GENERIC_SPECIALIZATION_OUTPUT_DIRECTORY:String = ".generics"
 
 Const GENERIC_REQUEST_TYPE_USE:Int = 1
@@ -4653,6 +4653,10 @@ Type TCompilerGenericCUnitEmitter
 			fieldsOffset = "offsetof(struct " + abiName + "_obj, " + firstField.abiName + ")"
 			objectSize = "offsetof(struct " + abiName + "_obj, " + lastField.abiName + ") - " + fieldsOffset + " + sizeof(((struct " + abiName + "_obj *)0)->" + lastField.abiName + ")"
 		End If
+		Local hooks:String[]
+		For Local hook:String = EachIn ["ToString", "Compare", "SendMessage", "HashCode", "Equals"]
+			hooks :+ [DesktopGenericObjectHook(ir, hook, result)]
+		Next
 		result.Append("struct " + abiName + "_class " + abiName + " = {~n")
 		Local superDescriptor:String = "&bbObjectClass"
 		If ir.baseSpecialization Then superDescriptor = "(BBClass *)&" + ir.baseSpecialization.readableAbiName
@@ -4667,7 +4671,7 @@ Type TCompilerGenericCUnitEmitter
 			End If
 		Next
 		result.Append("    (void (*)(BBOBJECT))" + abiName + "_ctor, (void (*)(BBOBJECT))" + destructorName + ",~n")
-		result.Append("    bbObjectToString, bbObjectCompare, bbObjectSendMessage, bbObjectHashCode, bbObjectEquals,~n")
+		result.Append("    " + ", ".Join(hooks) + ",~n")
 		result.Append("    " + interfaceTableName + ", 0, " + objectSize + ", 0, " + fieldsOffset)
 		For Local irMethod:TCompilerGenericMethodIr = EachIn ir.methods
 			If irMethod.isDestructor Then Continue
@@ -4702,7 +4706,7 @@ Type TCompilerGenericCUnitEmitter
 			' slots. Methods overridden by specialization have their own entries.
 			If Not hasDestructor Then result.Append(registrationIndent + abiName + ".dtor = " + ordinaryBaseDescriptor + "->dtor;~n")
 			For Local hook:String = EachIn ["ToString", "Compare", "SendMessage", "HashCode", "Equals"]
-				result.Append(registrationIndent + abiName + "." + hook + " = " + ordinaryBaseDescriptor + "->" + hook + ";~n")
+				If Not GenericObjectHook(ir, hook.ToLower()) Then result.Append(registrationIndent + abiName + "." + hook + " = " + ordinaryBaseDescriptor + "->" + hook + ";~n")
 			Next
 			For Local irMethod:TCompilerGenericMethodIr = EachIn ir.methods
 				If Not irMethod.ordinaryOwner.length Then Continue
@@ -4980,11 +4984,11 @@ Type TCompilerGenericCUnitEmitter
 		Local sendMessageHook:String = "0"
 		Local hashCodeHook:String = "0"
 		Local equalsHook:String = "0"
-		If EmbeddedGenericObjectHook(ir, "tostring") Then toStringHook = EmbeddedGenericObjectHookName(ir.specialization, "to_string")
-		If EmbeddedGenericObjectHook(ir, "compare") Then compareHook = EmbeddedGenericObjectHookName(ir.specialization, "compare")
-		If EmbeddedGenericObjectHook(ir, "sendmessage") Then sendMessageHook = EmbeddedGenericObjectHookName(ir.specialization, "send_message")
-		If EmbeddedGenericObjectHook(ir, "hashcode") Then hashCodeHook = EmbeddedGenericObjectHookName(ir.specialization, "hash_code")
-		If EmbeddedGenericObjectHook(ir, "equals") Then equalsHook = EmbeddedGenericObjectHookName(ir.specialization, "equals")
+		If GenericObjectHook(ir, "tostring") Then toStringHook = EmbeddedGenericObjectHookName(ir.specialization, "to_string")
+		If GenericObjectHook(ir, "compare") Then compareHook = EmbeddedGenericObjectHookName(ir.specialization, "compare")
+		If GenericObjectHook(ir, "sendmessage") Then sendMessageHook = EmbeddedGenericObjectHookName(ir.specialization, "send_message")
+		If GenericObjectHook(ir, "hashcode") Then hashCodeHook = EmbeddedGenericObjectHookName(ir.specialization, "hash_code")
+		If GenericObjectHook(ir, "equals") Then equalsHook = EmbeddedGenericObjectHookName(ir.specialization, "equals")
 		result.Append("    .value_fields = " + valueFields + ", .value_field_count = " + valueFieldCount + ", .flags = " + finalizerFlags + ", .trace = 0, .finalizer = " + finalizer + ", .to_string = " + toStringHook + ",~n")
 		result.Append("    .compare = " + compareHook + ", .send_message = " + sendMessageHook + ", .hash_code = " + hashCodeHook + ", .equals = " + equalsHook + "~n};~n~n")
 		result.Append("static void " + abiName + "_initialize(struct " + abiName + "_obj *self) {~n")
@@ -5031,60 +5035,84 @@ Type TCompilerGenericCUnitEmitter
 		Return node.readableAbiName + "_" + hookName
 	End Function
 
-	Function EmbeddedGenericBuiltinType:Int(value:TTemplateTypeReference, name:String)
+	Function GenericBuiltinType:Int(value:TTemplateTypeReference, name:String)
 		Return value And value.kind = TEMPLATE_TYPE_BUILTIN And value.symbolName.ToLower() = name
 	End Function
 
-	Function EmbeddedGenericObjectHook:TCompilerGenericMethodIr(ir:TCompilerGenericSpecializationIr, hookName:String)
-		If Not ir Then Return Null
-		For Local genericMethod:TCompilerGenericMethodIr = EachIn ir.methods
-			If genericMethod.isDestructor Or genericMethod.isStatic Or genericMethod.isTypeFunction Or genericMethod.name.ToLower() <> hookName Then Continue
-			Select hookName
-				Case "tostring"
-					If genericMethod.parameters.length = 0 And EmbeddedGenericBuiltinType(genericMethod.returnType, "string") Then Return genericMethod
-				Case "compare", "equals"
-					If genericMethod.parameters.length = 1 And EmbeddedGenericBuiltinType(genericMethod.returnType, "int") And EmbeddedGenericBuiltinType(genericMethod.parameters[0].semanticType, "object") Then Return genericMethod
-				Case "sendmessage"
-					If genericMethod.parameters.length = 2 And EmbeddedGenericBuiltinType(genericMethod.returnType, "object") And EmbeddedGenericBuiltinType(genericMethod.parameters[0].semanticType, "object") And EmbeddedGenericBuiltinType(genericMethod.parameters[1].semanticType, "object") Then Return genericMethod
-				Case "hashcode"
-					If genericMethod.parameters.length = 0 And EmbeddedGenericBuiltinType(genericMethod.returnType, "uint") Then Return genericMethod
-			End Select
+	Function GenericObjectHook:TCompilerGenericMethodIr(ir:TCompilerGenericSpecializationIr, hookName:String)
+		For Local candidate:TCompilerGenericMethodIr = EachIn ir.methods
+			If candidate.name.ToLower() = hookName And IsGenericObjectHook(candidate) Then Return candidate
 		Next
 		Return Null
+	End Function
+
+	Function IsGenericObjectHook:Int(candidate:TCompilerGenericMethodIr)
+		If candidate.isDestructor Or candidate.isStatic Or candidate.isTypeFunction Then Return False
+		For Local parameter:TGenericTemplateValueParameter = EachIn candidate.parameters
+			If parameter.passingMode <> PARAMETER_PASS_VALUE Or Not GenericBuiltinType(parameter.semanticType, "object") Then Return False
+		Next
+		Select candidate.name.ToLower()
+			Case "tostring"
+				Return candidate.parameters.length = 0 And GenericBuiltinType(candidate.returnType, "string")
+			Case "compare", "equals"
+				Return candidate.parameters.length = 1 And GenericBuiltinType(candidate.returnType, "int")
+			Case "sendmessage"
+				Return candidate.parameters.length = 2 And GenericBuiltinType(candidate.returnType, "object")
+			Case "hashcode"
+				Return candidate.parameters.length = 0 And GenericBuiltinType(candidate.returnType, "uint")
+		End Select
+		Return False
+	End Function
+
+	Function DesktopGenericObjectHook:String(ir:TCompilerGenericSpecializationIr, hookName:String, output:TStringBuilder)
+		Local target:TCompilerGenericMethodIr = GenericObjectHook(ir, hookName.ToLower())
+		If Not target Then Return "bbObject" + hookName
+		Local adapter:String = "bmx_object_slot_" + ir.specialization.readableAbiName + "_" + hookName
+		Local declaringNode:TGenericSpecializationNode = target.declaringSpecialization
+		If Not declaringNode Then declaringNode = ir.specialization
+		Local arguments:String = "(struct " + declaringNode.readableAbiName + "_obj *)object"
+		Local parameters:String = "BBOBJECT object"
+		For Local index:Int = 0 Until target.parameters.length
+			parameters :+ ", BBOBJECT arg" + index
+			arguments :+ ", arg" + index
+		Next
+		output.Append("static " + CType(target.returnType, ir) + " " + adapter + "(" + parameters + ") {~n")
+		output.Append("    return " + target.abiName + "(" + arguments + ");~n}~n~n")
+		Return adapter
 	End Function
 
 	Function EmitEmbeddedGenericObjectHooks:String(ir:TCompilerGenericSpecializationIr)
 		If Not ir Then Return ""
 		Local result:String
-		Local toStringMethod:TCompilerGenericMethodIr = EmbeddedGenericObjectHook(ir, "tostring")
+		Local toStringMethod:TCompilerGenericMethodIr = GenericObjectHook(ir, "tostring")
 		If toStringMethod Then
 			Local owner:TGenericSpecializationNode = toStringMethod.declaringSpecialization
 			If Not owner Then owner = ir.specialization
 			result :+ "static const BMXEmbeddedString *" + EmbeddedGenericObjectHookName(ir.specialization, "to_string") + "(void *object) {~n"
 			result :+ "    return " + toStringMethod.abiName + "((struct " + owner.readableAbiName + "_obj *)object);~n}~n~n"
 		End If
-		Local compareMethod:TCompilerGenericMethodIr = EmbeddedGenericObjectHook(ir, "compare")
+		Local compareMethod:TCompilerGenericMethodIr = GenericObjectHook(ir, "compare")
 		If compareMethod Then
 			Local owner:TGenericSpecializationNode = compareMethod.declaringSpecialization
 			If Not owner Then owner = ir.specialization
 			result :+ "static int32_t " + EmbeddedGenericObjectHookName(ir.specialization, "compare") + "(void *object, void *other) {~n"
 			result :+ "    return " + compareMethod.abiName + "((struct " + owner.readableAbiName + "_obj *)object, (" + CType(compareMethod.parameters[0].semanticType, ir) + ")other);~n}~n~n"
 		End If
-		Local sendMessageMethod:TCompilerGenericMethodIr = EmbeddedGenericObjectHook(ir, "sendmessage")
+		Local sendMessageMethod:TCompilerGenericMethodIr = GenericObjectHook(ir, "sendmessage")
 		If sendMessageMethod Then
 			Local owner:TGenericSpecializationNode = sendMessageMethod.declaringSpecialization
 			If Not owner Then owner = ir.specialization
 			result :+ "static void *" + EmbeddedGenericObjectHookName(ir.specialization, "send_message") + "(void *object, void *message, void *source) {~n"
 			result :+ "    return " + sendMessageMethod.abiName + "((struct " + owner.readableAbiName + "_obj *)object, (" + CType(sendMessageMethod.parameters[0].semanticType, ir) + ")message, (" + CType(sendMessageMethod.parameters[1].semanticType, ir) + ")source);~n}~n~n"
 		End If
-		Local hashCodeMethod:TCompilerGenericMethodIr = EmbeddedGenericObjectHook(ir, "hashcode")
+		Local hashCodeMethod:TCompilerGenericMethodIr = GenericObjectHook(ir, "hashcode")
 		If hashCodeMethod Then
 			Local owner:TGenericSpecializationNode = hashCodeMethod.declaringSpecialization
 			If Not owner Then owner = ir.specialization
 			result :+ "static uint32_t " + EmbeddedGenericObjectHookName(ir.specialization, "hash_code") + "(void *object) {~n"
 			result :+ "    return " + hashCodeMethod.abiName + "((struct " + owner.readableAbiName + "_obj *)object);~n}~n~n"
 		End If
-		Local equalsMethod:TCompilerGenericMethodIr = EmbeddedGenericObjectHook(ir, "equals")
+		Local equalsMethod:TCompilerGenericMethodIr = GenericObjectHook(ir, "equals")
 		If equalsMethod Then
 			Local owner:TGenericSpecializationNode = equalsMethod.declaringSpecialization
 			If Not owner Then owner = ir.specialization
@@ -10051,6 +10079,7 @@ Type TCompilerGenericCUnitEmitter
 			Next
 			Return staticResult + ")"
 		End If
+		If IsGenericObjectHook(operationMethod) Then Return EmitOrdinaryObjectSlotOperation(operation, receiver, ir, diagnostics, ownerMethod, locals)
 		Local receiverPrefix:String
 		receiver = StabilizeCallReceiver(operation, receiver, receiverPrefix)
 		If EmbeddedTarget(ir) Then
@@ -10164,7 +10193,7 @@ Type TCompilerGenericCUnitEmitter
 	End Function
 
 	Function EmitOrdinaryObjectSlotOperation:String(operation:TGenericTemplateNode, receiver:String, ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var, ownerMethod:TCompilerGenericMethodIr = Null, locals:TMap = Null)
-		If Not operation Or Not operation.identity.StartsWith("ordinary-object-slot") Or Not operation.children.length Then
+		If Not operation Or Not operation.children.length Then
 			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3059", TBccMessages.GenericOrdinaryObjectOperationStableRuntimeSlotIdentity())]
 			Return ""
 		End If
@@ -11161,7 +11190,7 @@ Type TCompilerGenericCUnitEmitter
 								Next
 								Return directStructCall + ")"
 							End If
-							If EmbeddedTarget(ir) Or selfMethod.ordinaryOwner.length Then
+							If EmbeddedTarget(ir) Or selfMethod.ordinaryOwner.length Or IsGenericObjectHook(selfMethod) Then
 								Return EmitTypeOperation(ir.specialization, node, selfMethod, selfExpression, ir, ownerMethod, diagnostics, locals)
 							End If
 							Local selfOwner:TGenericSpecializationNode = selfMethod.declaringSpecialization
@@ -13271,6 +13300,9 @@ Type TCompilerGenericTemplateBuilder
 
 	Function OrdinaryObjectSlotKind:Int(symbol:TSymbol)
 		If Not symbol Then Return False
+		For Local parameter:TSemanticParameter = EachIn symbol.parameters
+			If parameter.passingMode <> PARAMETER_PASS_VALUE Then Return False
+		Next
 		Local returnType:TBuiltinSemanticType = TBuiltinSemanticType(symbol.declaredType)
 		Local returnName:String
 		If returnType Then returnName = returnType.name.ToLower()
@@ -14689,15 +14721,20 @@ Type TCompilerGenericTemplateBuilder
 					If result.runtimeDispatchIndex >= 0 Then result.runtimeDispatchKind = TEMPLATE_DISPATCH_ORDINARY_CLASS
 				End If
 			End If
-			If result.children[0] And result.children[0].semanticType And result.children[0].semanticType.runtimeKind = TEMPLATE_RUNTIME_CLASS And result.children[0].semanticType.runtimeAbiName.length And ordinaryReceiver And ordinaryReceiver.symbol And Not ordinaryReceiver.symbol.genericArity Then
+			Local slotReceiver:TGenericTemplateNode = result.children[0]
+			Local hasObjectSlots:Int = IsBuiltinSemanticType(call.receiver.semanticType, "object")
+			If slotReceiver And slotReceiver.semanticType And slotReceiver.semanticType.runtimeKind = TEMPLATE_RUNTIME_CLASS Then
+				hasObjectSlots = slotReceiver.semanticType.runtimeAbiName.length Or slotReceiver.kind <> TEMPLATE_NODE_SELF Or slotReceiver.valueText <> "super"
+			End If
+			If hasObjectSlots And OrdinaryObjectSlotKind(call.resolvedCall.routine) Then
+				result.identity = "ordinary-object-slot"
+			Else If result.children[0] And result.children[0].semanticType And result.children[0].semanticType.runtimeKind = TEMPLATE_RUNTIME_CLASS And result.children[0].semanticType.runtimeAbiName.length And ordinaryReceiver And ordinaryReceiver.symbol And Not ordinaryReceiver.symbol.genericArity Then
 				Local ordinaryValueAbi:Int = True
 				For Local parameter:TSemanticParameter = EachIn call.resolvedCall.routine.parameters
 					If parameter.passingMode <> PARAMETER_PASS_VALUE And parameter.passingMode <> PARAMETER_PASS_VAR Then ordinaryValueAbi = False; Exit
 				Next
 				If Not ordinaryValueAbi Then
 					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3059", TBccMessages.GenericOrdinaryTypeOperationCalledGenericTemplateUnsupportedParameterMode(result.valueText))]
-				Else If OrdinaryObjectSlotKind(call.resolvedCall.routine) Then
-					result.identity = "ordinary-object-slot"
 				Else
 					result.runtimeDispatchIndex = OrdinaryClassDispatchIndex(call.resolvedCall.routine, call.receiver.semanticType, model, diagnostics)
 					If result.runtimeDispatchIndex >= 0 Then result.runtimeDispatchKind = TEMPLATE_DISPATCH_ORDINARY_CLASS

@@ -3830,20 +3830,26 @@ Type TCompilerCBackend
 					result.Append("static void " + destructorAdapterName + "(BBOBJECT o) { " + destructorName + "((" + EffectiveDestructorReceiverType(irClass) + ")o); }~n")
 					destructorName = destructorAdapterName
 				End If
-				result.Append("struct " + className + " " + descriptorName + " = {~n")
 				Local superDescriptor:String = "&bbObjectClass"
 				If irClass.baseClassId.length Then superDescriptor = "(BBClass *)&" + String(descriptorNames.ValueForKey(irClass.baseClassId))
 				If irClass.baseImportedClassId.length Then
 					Local importedBase:TCompilerIrImportedClass = ImportedClassById(irClass.baseImportedClassId)
 					If importedBase Then superDescriptor = "(BBClass *)&" + importedBase.abiName
 				End If
+				Local inheritObjectSlots:Int = ClassHasImportedBase(irClass)
+				Local toStringHook:String = ObjectSlotFunction(irClass.toStringFunctionId, "ToString", "BBSTRING", 0, descriptorName, inheritObjectSlots, result)
+				Local compareHook:String = ObjectSlotFunction(irClass.compareFunctionId, "Compare", "BBINT", 1, descriptorName, inheritObjectSlots, result)
+				Local sendMessageHook:String = ObjectSlotFunction(irClass.sendMessageFunctionId, "SendMessage", "BBOBJECT", 2, descriptorName, inheritObjectSlots, result)
+				Local hashCodeHook:String = ObjectSlotFunction(irClass.hashCodeFunctionId, "HashCode", "BBUINT", 0, descriptorName, inheritObjectSlots, result)
+				Local equalsHook:String = ObjectSlotFunction(irClass.equalsFunctionId, "Equals", "BBINT", 1, descriptorName, inheritObjectSlots, result)
+				result.Append("struct " + className + " " + descriptorName + " = {~n")
 				result.Append("    " + superDescriptor + ", bbObjectFree, (BBDebugScope *)&" + typeDebugScopeName + ", sizeof(struct " + objectName + "),~n")
 				Local defaultConstructorName:String = constructorName
 				If irClass.defaultConstructorFunctionId.length Then defaultConstructorName = FunctionName(irClass.defaultConstructorFunctionId)
-				result.Append("    (void (*)(BBOBJECT))" + defaultConstructorName + ", (void (*)(BBOBJECT))" + destructorName + ", " + ObjectSlotFunction(irClass.toStringFunctionId, "bbObjectToString", "BBSTRING (*)(BBOBJECT)") + ", " + ObjectSlotFunction(irClass.compareFunctionId, "bbObjectCompare", "int (*)(BBOBJECT, BBOBJECT)") + ",~n")
+				result.Append("    (void (*)(BBOBJECT))" + defaultConstructorName + ", (void (*)(BBOBJECT))" + destructorName + ", " + toStringHook + ", " + compareHook + ",~n")
 				Local interfaceTable:String = "0"
 				If irClass.interfaceImplementations.length Then interfaceTable = "&" + ClassInterfaceTableName(irClass.classId)
-				result.Append("    " + ObjectSlotFunction(irClass.sendMessageFunctionId, "bbObjectSendMessage", "BBOBJECT (*)(BBOBJECT, BBOBJECT, BBOBJECT)") + ", " + ObjectSlotFunction(irClass.hashCodeFunctionId, "bbObjectHashCode", "BBUINT (*)(BBOBJECT)") + ", " + ObjectSlotFunction(irClass.equalsFunctionId, "bbObjectEquals", "BBINT (*)(BBOBJECT, BBOBJECT)") + ", " + interfaceTable + ", 0, " + objectSize + ", 0, " + fieldsOffset)
+				result.Append("    " + sendMessageHook + ", " + hashCodeHook + ", " + equalsHook + ", " + interfaceTable + ", 0, " + objectSize + ", 0, " + fieldsOffset)
 				For Local slot:TCompilerIrClassFunctionSlot = EachIn irClass.functionSlots
 					result.Append(",~n    (" + ClassFunctionPointerType(slot, irClass) + ")" + FunctionName(slot.functionId))
 				Next
@@ -4257,9 +4263,36 @@ Type TCompilerCBackend
 		Return result
 	End Method
 
-	Method ObjectSlotFunction:String(functionId:String, fallback:String, functionPointerType:String)
-		If Not functionId.length Then Return fallback
-		Return "(" + functionPointerType + ")" + FunctionName(functionId)
+	Method ClassHasImportedBase:Int(irClass:TCompilerIrClass)
+		While irClass
+			If irClass.baseImportedClassId.length Then Return True
+			If Not irClass.baseClassId.length Then Return False
+			irClass = ClassById(irClass.baseClassId)
+		Wend
+		Return False
+	End Method
+
+	Method ObjectSlotFunction:String(functionId:String, hook:String, returnType:String, argumentCount:Int, descriptor:String, inheritSlot:Int, output:TStringBuilder)
+		If functionId.length Then
+			Local parameterTypes:String = "BBOBJECT"
+			For Local index:Int = 0 Until argumentCount
+				parameterTypes :+ ", BBOBJECT"
+			Next
+			Return "(" + returnType + " (*)(" + parameterTypes + "))" + FunctionName(functionId)
+		End If
+		If Not inheritSlot Then Return "bbObject" + hook
+		' An imported base can inherit its reserved slot from a generic
+		' specialization whose implementation is absent from the ordinary IR.
+		Local adapter:String = "bmx_object_slot_" + descriptor + "_" + hook
+		Local parameters:String = "BBOBJECT object"
+		Local arguments:String = "object"
+		For Local index:Int = 0 Until argumentCount
+			parameters :+ ", BBOBJECT arg" + index
+			arguments :+ ", arg" + index
+		Next
+		output.Append("static " + returnType + " " + adapter + "(" + parameters + ") {~n")
+		output.Append("    return " + descriptor + ".super->" + hook + "(" + arguments + ");~n}~n")
+		Return adapter
 	End Method
 
 	Method ClassFunctionSlotName:String(slot:TCompilerIrClassFunctionSlot)
