@@ -16,7 +16,7 @@ Import "compiler_target_profile.bmx"
 Import "struct_comparison.bmx"
 
 Const GENERIC_SPECIALIZATION_MANIFEST_VERSION:Int = 1
-Const GENERIC_SPECIALIZATION_UNIT_POLICY_VERSION:Int = 115
+Const GENERIC_SPECIALIZATION_UNIT_POLICY_VERSION:Int = 116
 Const GENERIC_SPECIALIZATION_OUTPUT_DIRECTORY:String = ".generics"
 
 Const GENERIC_REQUEST_TYPE_USE:Int = 1
@@ -6201,6 +6201,8 @@ Type TCompilerGenericCUnitEmitter
 		Next
 		If value.runtimeKind = TEMPLATE_RUNTIME_NONE Then Return result
 		Local abiName:String = value.runtimeAbiName
+		' The runtime header owns Object's descriptor and instance ABI.
+		If value.runtimeKind = TEMPLATE_RUNTIME_CLASS And abiName = "bbObjectClass" Then Return result
 		' A constructed generic carries its runtime category in artifact format
 		' 28, but its concrete declaration is owned by the canonical
 		' specialization header rather than an ordinary language-linkage symbol.
@@ -10166,6 +10168,12 @@ Type TCompilerGenericCUnitEmitter
 			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3059", TBccMessages.GenericOrdinaryObjectOperationStableRuntimeSlotIdentity())]
 			Return ""
 		End If
+		Local receiverNode:TGenericTemplateNode = operation.children[0]
+		Local isSuper:Int = receiverNode.kind = TEMPLATE_NODE_SELF And receiverNode.valueText = "super"
+		If isSuper And EmbeddedTarget(ir) Then
+			diagnostics :+ [TCompilerDiagnostic.Create("BMXC2029", TBccMessages.CBackendPicoObjectSuperDispatchUnsupported())]
+			Return DefaultValue(operation.semanticType, ir)
+		End If
 		Local receiverPrefix:String
 		receiver = StabilizeCallReceiver(operation, receiver, receiverPrefix)
 		Local result:String
@@ -10186,7 +10194,11 @@ Type TCompilerGenericCUnitEmitter
 				Case "hashcode"; slotName = "HashCode"
 				Case "equals"; slotName = "Equals"
 			End Select
-			If slotName.length Then result = "((BBObject *)" + receiver + ")->clas->" + slotName + "((BBOBJECT)" + receiver
+			If slotName.length Then
+				Local descriptor:String = "((BBObject *)" + receiver + ")->clas"
+				If isSuper Then descriptor = "((BBClass *)&" + receiverNode.semanticType.runtimeAbiName + ")"
+				result = descriptor + "->" + slotName + "((BBOBJECT)" + receiver
+			End If
 		End If
 		If Not result.length Then
 			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3059", TBccMessages.GenericOrdinaryObjectOperationSupportedRuntimeSlot(operation.valueText))]
@@ -11612,7 +11624,13 @@ Type TCompilerGenericCUnitEmitter
 				If EmbeddedTarget(ir) Then Return "struct " + referenced.readableAbiName + "_obj *"
 				Return "struct " + referenced.readableAbiName + "_obj *"
 			End If
-			If value.runtimeKind = TEMPLATE_RUNTIME_CLASS And value.runtimeAbiName.length Then Return "struct " + value.runtimeAbiName + "_obj *"
+			If value.runtimeKind = TEMPLATE_RUNTIME_CLASS And value.runtimeAbiName.length Then
+				If value.runtimeAbiName = "bbObjectClass" Then
+					If EmbeddedTarget(ir) Then Return "BMXEmbeddedObject *"
+					Return "BBOBJECT"
+				End If
+				Return "struct " + value.runtimeAbiName + "_obj *"
+			End If
 			If value.runtimeKind = TEMPLATE_RUNTIME_INTERFACE And value.runtimeAbiName.length Then
 				If EmbeddedTarget(ir) Then Return "BMXEmbeddedObject *"
 				Return "BBOBJECT"
