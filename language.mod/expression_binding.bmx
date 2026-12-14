@@ -1312,7 +1312,6 @@ Type TExpressionBinder
 							Else
 								Local creation:TNewExpressionSyntax = TNewExpressionSyntax(expression)
 								If creation Then
-								Local constructorArgumentTypes:TSemanticType[] = BindExpressions(creation.arguments, scope)
 								Local dimensionTypes:TSemanticType[] = BindExpressions(creation.dimensions, scope)
 								For Local dimensionIndex:Int = 0 Until creation.dimensions.length
 									If creation.dimensions[dimensionIndex] And dimensionTypes[dimensionIndex] And Not TConversionClassifier.IsIntegral(dimensionTypes[dimensionIndex]) Then
@@ -1341,7 +1340,13 @@ Type TExpressionBinder
 											AddDiagnostic("BMX3316", TLanguageMessages.BindingCannotInstantiateAbstractType(createdNamed.DisplayName()), creation.createdType.span)
 										End If
 									End If
-									If createdNamed And createdNamed.symbol Then ResolveConstructor(creation, createdNamed, constructorArgumentTypes, scope)
+									If createdNamed And createdNamed.symbol Then
+										ResolveConstructor(creation, createdNamed, Null, scope)
+									Else
+										BindExpressions(creation.arguments, scope)
+									End If
+								Else
+									BindExpressions(creation.arguments, scope)
 								End If
 								For Local rank:Int = EachIn creation.dimensionRanks
 									Local arrayType:TArraySemanticType = New TArraySemanticType
@@ -1697,8 +1702,6 @@ Type TExpressionBinder
 	End Method
 
 	Method BindCallArgumentTypes:TSemanticType[](callee:TExpressionSyntax, arguments:TExpressionSyntax[], explicitSyntax:TTypeReferenceSyntax[], scope:TScope)
-		Local result:TSemanticType[] = New TSemanticType[arguments.length]
-		Local targets:TSemanticType[]
 		Local candidates:TSymbol[] = RoutineCandidates(callee, scope)
 		Local explicitTypes:TSemanticType[]
 		If explicitSyntax.length Then
@@ -1707,7 +1710,18 @@ Type TExpressionBinder
 				explicitTypes[index] = ResolveType(explicitSyntax[index], scope)
 			Next
 		End If
-		If candidates.length = 1 And candidates[0].genericArity = 0 And candidates[0].parameterTypes.length = arguments.length Then targets = candidates[0].parameterTypes
+		Return BindCandidateArgumentTypes(arguments, candidates, explicitTypes, ReceiverType(callee, scope), ReceiverSubstitutions(callee, scope), scope)
+	End Method
+
+	Method BindCandidateArgumentTypes:TSemanticType[](arguments:TExpressionSyntax[], candidates:TSymbol[], explicitTypes:TSemanticType[], receiverType:TSemanticType, containingSubstitutions:TMap, scope:TScope)
+		Local result:TSemanticType[] = New TSemanticType[arguments.length]
+		Local targets:TSemanticType[]
+		If candidates.length = 1 And candidates[0].genericArity = 0 And candidates[0].parameterTypes.length = arguments.length Then
+			Local declaringReceiver:TSemanticType = MemberDeclaringType(receiverType, candidates[0])
+			Local substitutions:TMap = containingSubstitutions
+			If declaringReceiver Then substitutions = TypeSubstitutions(declaringReceiver)
+			targets = SubstituteTypes(candidates[0].parameterTypes, substitutions)
+		End If
 		' Bind ordinary arguments first so they can narrow the overload set used to
 		' contextually type any Function literal arguments. A Function literal has
 		' no standalone type, but a unique callable parameter among several overloads
@@ -1723,16 +1737,14 @@ Type TExpressionBinder
 			If Not literal Then Continue
 			Local target:TSemanticType
 			If targets And index < targets.length Then target = targets[index]
-			If Not target Then target = OverloadFunctionLiteralTarget(callee, candidates, arguments, result, explicitTypes, index, literal, scope)
+			If Not target Then target = OverloadFunctionLiteralTarget(candidates, arguments, result, explicitTypes, index, literal, receiverType, containingSubstitutions, scope)
 			result[index] = BindContextualExpression(literal, scope, target)
 		Next
 		Return result
 	End Method
 
-	Method OverloadFunctionLiteralTarget:TSemanticType(callee:TExpressionSyntax, candidates:TSymbol[], arguments:TExpressionSyntax[], argumentTypes:TSemanticType[], explicitTypes:TSemanticType[], literalIndex:Int, literal:TFunctionLiteralExpressionSyntax, scope:TScope)
+	Method OverloadFunctionLiteralTarget:TSemanticType(candidates:TSymbol[], arguments:TExpressionSyntax[], argumentTypes:TSemanticType[], explicitTypes:TSemanticType[], literalIndex:Int, literal:TFunctionLiteralExpressionSyntax, receiverType:TSemanticType, containingSubstitutions:TMap, scope:TScope)
 		Local target:TSemanticType
-		Local receiverType:TSemanticType = ReceiverType(callee, scope)
-		Local containingSubstitutions:TMap = ReceiverSubstitutions(callee, scope)
 		For Local routine:TSymbol = EachIn candidates
 			If Not ArgumentSlotsSatisfied(routine, arguments) Then Continue
 			Local substitutions:TMap = containingSubstitutions
@@ -2240,6 +2252,7 @@ Type TExpressionBinder
 				Continue
 			End If
 			Local bound:TBoundExpression = model.BoundExpression(arguments[index])
+			If Not bound Then Continue
 			If resolved And index < resolved.parameterTypes.length Then
 				Local isVar:Int = resolved.routine And index < resolved.routine.parameters.length And resolved.routine.parameters[index].passingMode = PARAMETER_PASS_VAR
 				If isVar Then
@@ -2505,7 +2518,11 @@ Type TExpressionBinder
 	End Method
 
 	Method ResolveConstructor:TResolvedCall(creation:TNewExpressionSyntax, createdType:TNamedSemanticType, argumentTypes:TSemanticType[], scope:TScope)
-		If Not creation Or Not createdType Or Not createdType.symbol Or Not createdType.symbol.memberScope Then Return Null
+		If Not creation Or Not createdType Or Not createdType.symbol Then Return Null
+		If Not createdType.symbol.memberScope Then
+			If Not argumentTypes.length Then BindExpressions(creation.arguments, scope)
+			Return Null
+		End If
 		Local constructors:TSymbol[] = FilterRoutines(createdType.symbol.memberScope.LookupLocal("New"))
 		If creation.arguments.length Then constructors = RoutineMemberSymbols(createdType, "New")
 		Local hasExplicitDefault:Int
@@ -2530,7 +2547,11 @@ Type TExpressionBinder
 			AddDiagnostic("BMX3317", TLanguageMessages.BindingDefaultConstructorInaccessible(createdType.DisplayName(), blockedVisibility), creation.createdType.span)
 			Return Null
 		End If
-		Return ResolveCandidates(creation, creation, createdType.DisplayName() + ".New", creation.arguments, argumentTypes, New TTypeReferenceSyntax[0], Null, accessible, TypeSubstitutions(createdType), createdType, scope)
+		Local substitutions:TMap = TypeSubstitutions(createdType)
+		If Not argumentTypes.length And creation.arguments.length Then
+			argumentTypes = BindCandidateArgumentTypes(creation.arguments, accessible, Null, createdType, substitutions, scope)
+		End If
+		Return ResolveCandidates(creation, creation, createdType.DisplayName() + ".New", creation.arguments, argumentTypes, New TTypeReferenceSyntax[0], Null, accessible, substitutions, createdType, scope)
 	End Method
 
 	Method ConstructorAccessible:Int(constructor:TSymbol, owner:TSymbol, scope:TScope)
