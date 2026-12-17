@@ -72,6 +72,7 @@ Type TCompilerGenericTemplateOutput
 	Field artifactReference:String
 	Field content:String
 	Field isPublished:Int
+	Field isPrivateTypeDependency:Int
 End Type
 
 Type TCompilerGenericApplicationPlan
@@ -161,6 +162,16 @@ Type TCompilerGenericApplicationPlanner
 			planner.plan.publishMilliseconds = MilliSecs() - started
 			started = MilliSecs()
 			planner.IndexTemplateArtifacts(analysis.model.globalScope)
+			If analysis.snapshot Then
+				For Local dependency:TInterfaceDependency = EachIn analysis.snapshot.interfaces
+					For Local record:TInterfaceRecord = EachIn dependency.interfaceFile.genericDependencies
+						Local artifact:TGenericTemplateArtifact = record.genericTemplateArtifact
+						If artifact And artifact.identity And artifact.languageLinkageRevision.ToLower() = COMPILER_GENERIC_LANGUAGE_LINKAGE_REVISION.ToLower() Then
+							planner.artifactsByReference.Insert(ArtifactReferenceKey(artifact.identity.moduleName, artifact.identity.qualifiedName, artifact.identity.signatureKey), artifact)
+						End If
+					Next
+				Next
+			End If
 			planner.plan.indexMilliseconds = MilliSecs() - started
 			started = MilliSecs()
 			planner.IndexSourceSyntaxNodes()
@@ -287,6 +298,7 @@ Type TCompilerGenericApplicationPlanner
 			output.artifactReference = GENERIC_SPECIALIZATION_OUTPUT_DIRECTORY + "/templates/" + artifact.EffectiveContentRevision() + ".bmxgt"
 			output.content = content
 			output.isPublished = symbol.visibility = VISIBILITY_PUBLIC And analysis.model.moduleName.length > 0
+			output.isPrivateTypeDependency = Not output.isPublished And artifact.identity.declarationKind = GENERIC_DECLARATION_TYPE And symbol.visibility <> VISIBILITY_PUBLIC And analysis.model.moduleName.length > 0
 			plan.templateOutputs :+ [output]
 		Next
 		For Local child:TScope = EachIn scope.children
@@ -659,6 +671,7 @@ Type TCompilerGenericApplicationPlanner
 	Method SpecializationOwnsType:Int(node:TGenericSpecializationNode, symbol:TSymbol)
 		If Not node Or Not node.artifact Or Not node.artifact.identity Or Not symbol Then Return False
 		If node.artifact.identity.declarationKind = GENERIC_DECLARATION_ROUTINE Then Return False
+		If symbol.genericTemplateArtifact Then Return node.artifact.identity.StableName() = symbol.genericTemplateArtifact.identity.StableName()
 		If node.artifact.identity.qualifiedName.ToLower() <> symbol.QualifiedName().ToLower() Then Return False
 		If node.artifact.identity.moduleName.length And symbol.originModule.length And node.artifact.identity.moduleName.ToLower() <> symbol.originModule.ToLower() Then Return False
 		Return True

@@ -25,6 +25,7 @@ Type TInterfaceFileCloner
 			result.imports[index] = CloneImport(source.imports[index])
 		Next
 		result.declarations = CloneRecords(source.declarations)
+		result.genericDependencies = CloneRecords(source.genericDependencies)
 		result.diagnostics = New TInterfaceDiagnostic[source.diagnostics.length]
 		For Local index:Int = 0 Until source.diagnostics.length
 			result.diagnostics[index] = CloneDiagnostic(source.diagnostics[index])

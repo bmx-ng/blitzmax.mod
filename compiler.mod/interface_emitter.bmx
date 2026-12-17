@@ -199,9 +199,12 @@ Type TCompilerInterfaceEmitter
 
 	Method SourceDeclarationText:String(dependency:TInterfaceDependency)
 		Local file:TInterfaceFile = dependency.interfaceFile
-		If Not file Or Not file.declarations.length Then Return ""
+		If Not file Then Return ""
 		Local lines:String[] = file.sourceText.Split("~n")
 		Local result:TStringBuilder = New TStringBuilder(file.sourceText.length)
+		For Local dependencyRecord:TInterfaceRecord = EachIn file.genericDependencies
+			result.Append(RebaseGenericTemplateLine(lines[dependencyRecord.line - 1], dependency.path)).Append("~n")
+		Next
 		For Local declarationIndex:Int = 0 Until file.declarations.length
 			Local first:Int = file.declarations[declarationIndex].line - 1
 			Local finish:Int = lines.length
@@ -211,6 +214,7 @@ Type TCompilerInterfaceEmitter
 				Return ""
 			End If
 			For Local lineIndex:Int = first Until finish
+				If TInterfaceFileParser.StartsWithAsciiIgnoreCase(lines[lineIndex].Trim(), "'@generic-dependency ") Then Continue
 				result.Append(RebaseGenericTemplateLine(lines[lineIndex], dependency.path)).Append("~n")
 			Next
 		Next
@@ -219,7 +223,7 @@ Type TCompilerInterfaceEmitter
 
 	Method RebaseGenericTemplateLine:String(line:String, sourceInterfacePath:String)
 		Local trimmed:String = line.Trim()
-		If Not TInterfaceFileParser.StartsWithAsciiIgnoreCase(trimmed, "'@generic-template ") Then Return line
+		If Not TInterfaceFileParser.StartsWithAsciiIgnoreCase(trimmed, "'@generic-template ") And Not TInterfaceFileParser.StartsWithAsciiIgnoreCase(trimmed, "'@generic-dependency ") Then Return line
 		Local quotePositions:Int[] = New Int[0]
 		For Local index:Int = 0 Until line.length
 			If line[index] = Asc("~q") Then quotePositions :+ [index]
@@ -456,8 +460,13 @@ Type TCompilerInterfaceEmitter
 		If Not genericPlan Then Return ""
 		Local result:String
 		For Local output:TCompilerGenericTemplateOutput = EachIn genericPlan.templateOutputs
-			If Not output Or Not output.isPublished Or Not output.artifact Or Not output.artifact.identity Then Continue
+			If Not output Or Not output.artifact Or Not output.artifact.identity Then Continue
 			Local artifact:TGenericTemplateArtifact = output.artifact
+			If output.isPrivateTypeDependency Then
+				result :+ "'@generic-dependency " + artifact.formatVersion + "," + Quoted(artifact.identity.StableName()) + "," + Quoted(artifact.EffectiveContentRevision()) + "," + Quoted(output.artifactReference) + "," + Quoted(artifact.languageLinkageRevision) + "~n"
+				Continue
+			End If
+			If Not output.isPublished Then Continue
 			Local declarationName:String = artifact.identity.qualifiedName
 			Local dot:Int = declarationName.FindLast(".")
 			If dot >= 0 Then declarationName = declarationName[dot + 1..]

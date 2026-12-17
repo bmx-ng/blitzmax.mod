@@ -152,6 +152,7 @@ Type TInterfaceFile
 	Field documentationSource:String
 	Field imports:TInterfaceImport[] = New TInterfaceImport[0]
 	Field declarations:TInterfaceRecord[] = New TInterfaceRecord[0]
+	Field genericDependencies:TInterfaceRecord[] = New TInterfaceRecord[0]
 	Field diagnostics:TInterfaceDiagnostic[] = New TInterfaceDiagnostic[0]
 
 	Method AddImport(value:TInterfaceImport)

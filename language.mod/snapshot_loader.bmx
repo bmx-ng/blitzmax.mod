@@ -324,6 +324,7 @@ Type TCompilationSnapshotBuilder
 			End If
 		Next
 		LoadGenericTemplates(dependency, dependency.interfaceFile.declarations, resolved.path)
+		LoadGenericTemplates(dependency, dependency.interfaceFile.genericDependencies, resolved.path)
 
 		For Local item:TInterfaceImport = EachIn dependency.interfaceFile.imports
 			If item.isFileImport And Not item.name.ToLower().EndsWith(".bmx") Then Continue
