@@ -155,7 +155,7 @@ Type TCompilerBuildOutputPlanner
 			started = MilliSecs()
 			Local coupledKeysByIdentity:TMap = New TMap
 			For Local output:TCompilerGenericTemplateOutput = EachIn genericPlan.templateOutputs
-				If Not output Or Not output.isPublished Then Continue
+				If Not output Or (Not output.isPublished And Not output.isPrivateTypeDependency) Then Continue
 				Local artifactPath:String = output.artifactReference
 				Local interfaceDirectory:String = ExtractDir(interfacePath.Replace("\", "/"))
 				If interfaceDirectory.length Then artifactPath = interfaceDirectory + "/" + artifactPath

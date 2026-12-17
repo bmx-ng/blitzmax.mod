@@ -53,6 +53,15 @@ Type TInterfaceFileParser
 		Local sourceLine:Int
 		Local sourceColumn:Int
 		ExtractSourceMetadata(text, sourcePath, sourceLine, sourceColumn)
+		If StartsWithAsciiIgnoreCase(text, "'@generic-dependency ") Then
+			Local dependency:TInterfaceRecord = New TInterfaceRecord
+			dependency.line = line
+			If ParseGenericTemplateFields(dependency, text[21..], line) Then
+				dependency.name = dependency.genericTemplateIdentity
+				result.genericDependencies :+ [dependency]
+			End If
+			Return
+		End If
 		If StartsWithAsciiIgnoreCase(text, "'@generic-template ") Then
 			ParseGenericTemplateReference(text, line)
 			Return
@@ -145,16 +154,21 @@ Type TInterfaceFileParser
 			AddDiagnostic("BMXI110", TLanguageMessages.InterfaceGenericTemplateRequiresDeclaration(), line)
 			Return
 		End If
-		Local parts:String[] = SplitQuoted(text[19..], ",")
+		ParseGenericTemplateFields(lastDeclaration, text[19..], line)
+	End Method
+
+	Method ParseGenericTemplateFields:Int(record:TInterfaceRecord, payload:String, line:Int)
+		Local parts:String[] = SplitQuoted(payload, ",")
 		If parts.length <> 5 Then
 			AddDiagnostic("BMXI111", TLanguageMessages.InterfaceGenericTemplateReferenceInvalid(), line)
-			Return
+			Return False
 		End If
-		lastDeclaration.genericTemplateFormat = Int(parts[0].Trim())
-		lastDeclaration.genericTemplateIdentity = Unquote(parts[1].Trim())
-		lastDeclaration.genericTemplateRevision = Unquote(parts[2].Trim())
-		lastDeclaration.genericTemplateReference = Unquote(parts[3].Trim())
-		lastDeclaration.genericTemplateLanguageRevision = Unquote(parts[4].Trim())
+		record.genericTemplateFormat = Int(parts[0].Trim())
+		record.genericTemplateIdentity = Unquote(parts[1].Trim())
+		record.genericTemplateRevision = Unquote(parts[2].Trim())
+		record.genericTemplateReference = Unquote(parts[3].Trim())
+		record.genericTemplateLanguageRevision = Unquote(parts[4].Trim())
+		Return True
 	End Method
 
 	Method ExtractSourceMetadata(text:String Var, path:String Var, line:Int Var, column:Int Var)

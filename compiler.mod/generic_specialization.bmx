@@ -16,7 +16,7 @@ Import "compiler_target_profile.bmx"
 Import "struct_comparison.bmx"
 
 Const GENERIC_SPECIALIZATION_MANIFEST_VERSION:Int = 1
-Const GENERIC_SPECIALIZATION_UNIT_POLICY_VERSION:Int = 118
+Const GENERIC_SPECIALIZATION_UNIT_POLICY_VERSION:Int = 119
 Const GENERIC_SPECIALIZATION_OUTPUT_DIRECTORY:String = ".generics"
 
 Const GENERIC_REQUEST_TYPE_USE:Int = 1
@@ -1396,15 +1396,19 @@ Type TCompilerGenericSpecializationLowerer
 		If Not call Or Not call.children.length Then Return
 		Local candidates:TGenericTemplateNode = call.children[0]
 		Local selected:TGenericTemplateNode
-		Local selectedCost:Int = 1000000
+		Local selectedCost:Int
 		Local ambiguous:Int
 		For Local candidate:TGenericTemplateNode = EachIn candidates.children
-			If Not candidate Or candidate.children.length <> call.children.length - 1 Then Continue
+			If Not candidate Then Continue
+			Local receiverOffset:Int = 0
+			If candidate.kind = TEMPLATE_NODE_CALL Then receiverOffset = 1
+			If candidate.children.length - receiverOffset <> call.children.length - 1 Then Continue
 			Local matches:Int = True
 			Local cost:Int
-			For Local index:Int = 0 Until candidate.children.length
+			If Not receiverOffset And candidates.identity = "member-scope" Then cost = 1000000
+			For Local index:Int = receiverOffset Until candidate.children.length
 				Local parameter:TGenericTemplateNode = candidate.children[index]
-				Local argument:TGenericTemplateNode = call.children[index + 1]
+				Local argument:TGenericTemplateNode = call.children[index - receiverOffset + 1]
 				Local conversionCost:Int = DeferredRoutineConversionCost(parameter, argument)
 				If conversionCost < 0 Then
 					matches = False
@@ -1413,7 +1417,7 @@ Type TCompilerGenericSpecializationLowerer
 				cost :+ conversionCost
 			Next
 			If Not matches Then Continue
-			If cost < selectedCost Then
+			If Not selected Or cost < selectedCost Then
 				selected = candidate
 				selectedCost = cost
 				ambiguous = False
@@ -1441,15 +1445,34 @@ Type TCompilerGenericSpecializationLowerer
 			Next
 			Return
 		End If
-		Local signature:TGenericTemplateNode = New TGenericTemplateNode
-		signature.kind = TEMPLATE_NODE_BLOCK
-		signature.valueText = "ordinary-routine-signature"
-		signature.source = selected.source
-		signature.children = selected.children
-		call.children[0] = signature
 		call.referencedSymbol = selected.referencedSymbol
 		call.semanticType = selected.semanticType
 		call.valueText = selected.referencedSymbol.qualifiedName
+		If selected.kind = TEMPLATE_NODE_CALL Then
+			call.runtimeDispatchKind = selected.runtimeDispatchKind
+			call.runtimeDispatchIndex = selected.runtimeDispatchIndex
+			call.identity = selected.identity
+			call.children[0] = selected.children[0]
+			call.valueText = call.valueText[call.valueText.FindLast(".") + 1..]
+			For Local index:Int = 1 Until call.children.length
+				Local targetType:TTemplateTypeReference = selected.children[index].semanticType
+				Local argument:TGenericTemplateNode = call.children[index]
+				If targetType.CanonicalName() = argument.semanticType.CanonicalName() Then Continue
+				Local conversion:TGenericTemplateNode = New TGenericTemplateNode
+				conversion.kind = TEMPLATE_NODE_CONVERSION
+				conversion.semanticType = targetType
+				conversion.source = argument.source
+				conversion.children = [argument]
+				call.children[index] = conversion
+			Next
+		Else
+			Local signature:TGenericTemplateNode = New TGenericTemplateNode
+			signature.kind = TEMPLATE_NODE_BLOCK
+			signature.valueText = "ordinary-routine-signature"
+			signature.source = selected.source
+			signature.children = selected.children
+			call.children[0] = signature
+		End If
 	End Function
 
 	Function DeferredRoutineConversionCost:Int(parameter:TGenericTemplateNode, argument:TGenericTemplateNode)
@@ -11185,6 +11208,9 @@ Type TCompilerGenericCUnitEmitter
 					End If
 					Local receiverNode:TGenericTemplateNode = node.children[0]
 					If node.identity.StartsWith("ordinary-object-slot") Then Return EmitOrdinaryObjectSlotOperation(node, EmitExpression(receiverNode, ir, ownerMethod, diagnostics, locals), ir, diagnostics, ownerMethod, locals)
+					If node.runtimeDispatchKind = TEMPLATE_DISPATCH_ORDINARY_CLASS And receiverNode.semanticType And receiverNode.semanticType.runtimeKind = TEMPLATE_RUNTIME_CLASS Then
+						Return EmitOrdinaryClassOperation(node, EmitExpression(receiverNode, ir, ownerMethod, diagnostics, locals), ir, diagnostics, ownerMethod, locals)
+					End If
 					If receiverNode.kind = TEMPLATE_NODE_SELF And receiverNode.valueText = "self" Then
 						Local selfExpression:String = ClosureSelfExpression(ownerMethod)
 						If ir.isInterface Then
@@ -11247,9 +11273,6 @@ Type TCompilerGenericCUnitEmitter
 							result :+ ", " + EmitCallArgument(node.children[index], targetMethod.parameters[index - 1], ir, ownerMethod, diagnostics, locals)
 						Next
 						Return result + ")"
-					End If
-					If receiverNode And receiverNode.semanticType And receiverNode.semanticType.runtimeKind = TEMPLATE_RUNTIME_CLASS And node.runtimeDispatchKind = TEMPLATE_DISPATCH_ORDINARY_CLASS Then
-						Return EmitOrdinaryClassOperation(node, EmitExpression(receiverNode, ir, ownerMethod, diagnostics, locals), ir, diagnostics, ownerMethod, locals)
 					End If
 				End If
 				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3027", TBccMessages.GenericReceiverCallCanonicalReferencedSpecialization(node.valueText))]
@@ -12241,6 +12264,7 @@ Type TCompilerGenericTemplateBuilder
 		Local artifact:TGenericTemplateArtifact = New TGenericTemplateArtifact
 		artifact.identity = New TGenericTemplateIdentity
 		artifact.identity.moduleName = definingModuleIdentity
+		If symbol.visibility <> VISIBILITY_PUBLIC Then artifact.identity.moduleName = PrivateTypeTemplateModule(model)
 		artifact.identity.qualifiedName = symbol.QualifiedName()
 		artifact.identity.arity = header.genericParameters.length
 		artifact.identity.declarationKind = GENERIC_DECLARATION_TYPE
@@ -12599,6 +12623,7 @@ Type TCompilerGenericTemplateBuilder
 				artifact.containingType.kind = TEMPLATE_TYPE_NAMED
 				artifact.containingType.moduleName = owner.originModule
 				If Not artifact.containingType.moduleName.length Then artifact.containingType.moduleName = model.moduleName
+			If IsLocalPrivateGenericType(owner) Then artifact.containingType.moduleName = PrivateTypeTemplateModule(model)
 				artifact.containingType.symbolName = owner.QualifiedName()
 				artifact.containingType.arguments = New TTemplateTypeReference[artifact.containingParameters.length]
 				For Local ownerIndex:Int = 0 Until artifact.containingType.arguments.length
@@ -12912,6 +12937,7 @@ Type TCompilerGenericTemplateBuilder
 			result.kind = TEMPLATE_TYPE_NAMED
 			If named.symbol Then
 				result.moduleName = named.symbol.originModule
+				If IsLocalPrivateGenericType(named.symbol) Then result.moduleName = PrivateTypeTemplateModule(model)
 				' Prefer the generic artifact's canonical declaration owner.  Quoted
 				' source imports can otherwise acquire a second identity from their
 				' relative import path when nested closed types are reconstructed.
@@ -14449,10 +14475,6 @@ Type TCompilerGenericTemplateBuilder
 				Return result
 			End If
 			If call.resolvedCall And call.resolvedCall.isDeferred Then
-				If call.receiver Then
-					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3048", TBccMessages.GenericDeferredGenericOverloadCallsRequireOrdinaryFreeRoutine())]
-					Return Null
-				End If
 				Local result:TGenericTemplateNode = New TGenericTemplateNode
 				result.kind = TEMPLATE_NODE_CALL
 				result.valueText = "deferred-overload"
@@ -14462,13 +14484,51 @@ Type TCompilerGenericTemplateBuilder
 				candidates.kind = TEMPLATE_NODE_BLOCK
 				candidates.valueText = "deferred-routine-candidates"
 				candidates.source = result.source
+				Local callee:TExpressionSyntax = call.syntax
+				Local callSyntax:TCallExpressionSyntax = TCallExpressionSyntax(call.syntax)
+				If callSyntax Then callee = callSyntax.callee
+				Local memberCallee:TMemberAccessExpressionSyntax = TMemberAccessExpressionSyntax(callee)
+				Local explicitReceiver:TBoundExpression = call.receiver
+				If memberCallee Then explicitReceiver = model.BoundExpression(memberCallee.expression)
 				For Local routine:TSymbol = EachIn call.resolvedCall.candidates
 					If Not routine Or routine.genericArity > 0 Or OrdinaryRoutineHasUnsupportedCallingConvention(routine) Then
 						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3048", TBccMessages.GenericDeferredGenericOverloadCandidateRequiresOrdinaryValueCallAbi())]
 						Continue
 					End If
-					Local stableAbiName:String = OrdinaryRoutineAbiName(routine, model)
-					If Not stableAbiName.length Then
+					Local methodReceiver:TGenericTemplateNode
+					Local dispatchIndex:Int = -1
+					Local objectSlot:Int
+					Local routineOwner:TSymbol
+					If routine.containingScope Then routineOwner = routine.containingScope.owner
+					If TExpressionBinder.IsInstanceRoutine(routine) And routineOwner And routineOwner.kind = SYMBOL_TYPE And Not routineOwner.genericArity Then
+						Local receiverType:TSemanticType = routineOwner.declaredType
+						If explicitReceiver Then receiverType = explicitReceiver.semanticType
+						Local namedReceiver:TNamedSemanticType = TNamedSemanticType(receiverType)
+						Local superReceiver:TBoundSelfExpression = TBoundSelfExpression(explicitReceiver)
+						If Not namedReceiver Or Not namedReceiver.symbol Or namedReceiver.symbol.genericArity Or (superReceiver And superReceiver.isSuper) Then
+							diagnostics :+ [TCompilerDiagnostic.Create("BMXC3048", TBccMessages.GenericDeferredGenericOverloadCallsRequireOrdinaryFreeRoutine())]
+							Continue
+						End If
+						If explicitReceiver Then
+							methodReceiver = TemplateExpression(explicitReceiver, model, parameters, diagnostics, parameterOwner, localRoutineContext)
+						Else
+							methodReceiver = New TGenericTemplateNode
+							methodReceiver.kind = TEMPLATE_NODE_SELF
+							methodReceiver.valueText = "self"
+							methodReceiver.semanticType = TemplateType(receiverType, model, parameters, diagnostics, parameterOwner)
+							methodReceiver.source = result.source
+						End If
+						If Not methodReceiver Then Continue
+						objectSlot = OrdinaryObjectSlotKind(routine)
+						If Not objectSlot Then
+							dispatchIndex = OrdinaryClassDispatchIndex(routine, receiverType, model, diagnostics)
+							If dispatchIndex < 0 Then Continue
+						End If
+						If TNameExpressionSyntax(callee) Then candidates.identity = "member-scope"
+					End If
+					Local stableAbiName:String
+					If Not methodReceiver Then stableAbiName = OrdinaryRoutineAbiName(routine, model)
+					If Not methodReceiver And Not stableAbiName.length Then
 						diagnostics :+ [TCompilerDiagnostic.Create("BMXC3048", TBccMessages.GenericDeferredGenericOverloadCandidateStableLinkageIdentity(routine.QualifiedName()))]
 						Continue
 					End If
@@ -14476,12 +14536,22 @@ Type TCompilerGenericTemplateBuilder
 					candidate.kind = TEMPLATE_NODE_DECLARATION
 					candidate.valueText = "deferred-routine-candidate"
 					candidate.referencedSymbol = SymbolReference(routine, model)
-					candidate.referencedSymbol.overloadKey = stableAbiName
+					If methodReceiver Then
+						candidate.kind = TEMPLATE_NODE_CALL
+						If dispatchIndex >= 0 Then candidate.runtimeDispatchKind = TEMPLATE_DISPATCH_ORDINARY_CLASS
+						candidate.runtimeDispatchIndex = dispatchIndex
+						candidate.children = [methodReceiver]
+						If objectSlot Then candidate.identity = "ordinary-object-slot"
+						If explicitReceiver And Not StableSliceReceiver(explicitReceiver) Then
+							If candidate.identity.length Then candidate.identity :+ ";"
+							candidate.identity :+ "materialized-receiver:" + result.source.start
+						End If
+					Else
+						candidate.referencedSymbol.overloadKey = stableAbiName
+					End If
 					candidate.semanticType = TemplateType(routine.declaredType, model, parameters, diagnostics, parameterOwner)
 					candidate.source = result.source
 					Local routineDeclaration:TRoutineDeclarationSyntax = TRoutineDeclarationSyntax(routine.declaration)
-					Local routineOwner:TSymbol
-					If routine.containingScope Then routineOwner = routine.containingScope.owner
 					If routineDeclaration And routineDeclaration.isMethod And routineOwner And routineOwner.kind = SYMBOL_STRUCT Then
 						Local receiverNode:TGenericTemplateNode = New TGenericTemplateNode
 						receiverNode.kind = TEMPLATE_NODE_DECLARATION
@@ -15604,11 +15674,27 @@ Type TCompilerGenericTemplateBuilder
 		Return True
 	End Function
 
+	Function IsLocalPrivateGenericType:Int(symbol:TSymbol)
+		If Not symbol Or symbol.isImported Or symbol.visibility = VISIBILITY_PUBLIC Then Return False
+		Local declaration:TTypeDeclarationSyntax = TTypeDeclarationSyntax(symbol.declaration)
+		Return declaration And declaration.header And declaration.header.genericParameters.length > 0
+	End Function
+
+	Function PrivateTypeTemplateModule:String(model:TSemanticModel)
+		If model.syntaxTree And model.syntaxTree.source Then Return "source:" + model.syntaxTree.source.path.Replace(Chr(92), "/")
+		Return model.moduleName
+	End Function
+
 	Function SymbolReference:TTemplateSymbolReference(symbol:TSymbol, model:TSemanticModel)
 		If Not symbol Then Return Null
 		Local result:TTemplateSymbolReference = New TTemplateSymbolReference
 		result.moduleName = symbol.originModule
 		If Not result.moduleName.length And model Then result.moduleName = model.moduleName
+		If model And Not symbol.isImported Then
+			Local owner:TSymbol = symbol
+			If symbol.NamespaceKind() <> SYMBOL_NAMESPACE_TYPE And Not symbol.genericArity And symbol.containingScope Then owner = symbol.containingScope.owner
+			If IsLocalPrivateGenericType(owner) Then result.moduleName = PrivateTypeTemplateModule(model)
+		End If
 		result.qualifiedName = symbol.QualifiedName()
 		result.namespaceKind = symbol.NamespaceKind()
 		If symbol.genericTemplateArtifact And symbol.genericTemplateArtifact.identity Then result.overloadKey = symbol.genericTemplateArtifact.identity.signatureKey
