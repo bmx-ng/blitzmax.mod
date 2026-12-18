@@ -1,0 +1,27 @@
+name: Compiler module CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      bcc2_ref:
+        description: Companion bcc2 branch, tag, or commit
+        default: master
+        type: string
+      full:
+        description: Run the extended suite
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  compiler-checks:
+    uses: bmx-ng/bcc2/.github/workflows/compiler-ci-linux.yml@master
+    with:
+      bcc2_ref: ${{ inputs.bcc2_ref || 'master' }}
+      blitzmax_repository: ${{ github.repository }}
+      blitzmax_ref: ${{ github.sha }}
+      suite: ${{ inputs.full && 'full' || 'desktop' }}
