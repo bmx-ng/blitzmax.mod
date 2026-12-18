@@ -16,7 +16,7 @@ Import "compiler_target_profile.bmx"
 Import "struct_comparison.bmx"
 
 Const GENERIC_SPECIALIZATION_MANIFEST_VERSION:Int = 1
-Const GENERIC_SPECIALIZATION_UNIT_POLICY_VERSION:Int = 120
+Const GENERIC_SPECIALIZATION_UNIT_POLICY_VERSION:Int = 122
 Const GENERIC_SPECIALIZATION_OUTPUT_DIRECTORY:String = ".generics"
 
 Const GENERIC_REQUEST_TYPE_USE:Int = 1
@@ -1426,14 +1426,21 @@ Type TCompilerGenericSpecializationLowerer
 			End If
 		Next
 		If Not selected Or ambiguous Then
-			If Not ambiguous And call.children.length = 3 And call.children[1] And call.children[2] And call.children[1].semanticType And call.children[2].semanticType Then
-				Local leftType:TTemplateTypeReference = call.children[1].semanticType
-				Local rightType:TTemplateTypeReference = call.children[2].semanticType
-				If leftType.runtimeKind = TEMPLATE_RUNTIME_STRUCT And leftType.CanonicalName() = rightType.CanonicalName() Then
+			If Not ambiguous And (call.children.length = 2 Or call.children.length = 3) And call.children[1] And call.children[1].semanticType Then
+				Local operandType:TTemplateTypeReference = call.children[1].semanticType
+				Local matchingOperands:Int = call.children.length = 2
+				If Not matchingOperands And call.children[2] And call.children[2].semanticType Then matchingOperands = operandType.CanonicalName() = call.children[2].semanticType.CanonicalName()
+				If operandType.runtimeKind = TEMPLATE_RUNTIME_STRUCT And matchingOperands Then
 					For Local candidate:TGenericTemplateNode = EachIn candidates.children
-						If Not candidate.referencedSymbol Or Not candidate.referencedSymbol.overloadKey.ToLower().StartsWith("brl_blitz_defaultcomparator_compare") Then Continue
+						If Not candidate.referencedSymbol Then Continue
+						Local linkage:String = candidate.referencedSymbol.overloadKey.ToLower()
+						Local operation:String
+						If call.children.length = 2 And linkage.StartsWith("brl_blitz_defaultcomparator_hashcode_") Then operation = "struct-hash"
+						If call.children.length = 3 And linkage.StartsWith("brl_blitz_defaultcomparator_compare_") Then operation = "struct-compare"
+						If call.children.length = 3 And linkage.StartsWith("brl_blitz_defaultcomparator_equals_") Then operation = "="
+						If Not operation.length Then Continue
 						call.kind = TEMPLATE_NODE_OPERATOR
-						call.valueText = "struct-compare"
+						call.valueText = operation
 						call.children = call.children[1..]
 						Return
 					Next
@@ -3241,6 +3248,7 @@ Type TCompilerGenericCUnitEmitter
 		result :+ TCompilerStructComparison.Prototype(abiName, False) + ";~n"
 		result :+ TCompilerStructComparison.Prototype(abiName, False, True) + ";~n"
 		result :+ TCompilerStructComparison.Prototype(abiName, True) + ";~n"
+		result :+ TCompilerStructComparison.HashPrototype(abiName) + ";~n"
 		' Referencing specialization units allocate and slice Arrays of this
 		' Struct through helpers owned by the Struct specialization unit. Publish
 		' that support ABI alongside the retained layout and constructors so every
@@ -6313,16 +6321,23 @@ Type TCompilerGenericCUnitEmitter
 			member.isString = StringTemplateType(fieldType)
 			If fieldType.kind = TEMPLATE_TYPE_BUILTIN Then
 				Select fieldType.symbolName.ToLower()
-					Case "float", "double", "float64", "float128" member.isFloat = True
+					Case "float", "double"
+						member.isFloat = True
+						member.hashFloatBytes = True
+					Case "float64", "float128"
+						member.isFloat = True
 				End Select
 			End If
 			member.isObject = IsObjectType(fieldType) Or fieldType.runtimeKind = TEMPLATE_RUNTIME_CLASS Or fieldType.runtimeKind = TEMPLATE_RUNTIME_INTERFACE
 			member.isPointer = member.isObject Or fieldType.kind = TEMPLATE_TYPE_POINTER Or fieldType.kind = TEMPLATE_TYPE_ARRAY Or fieldType.kind = TEMPLATE_TYPE_CALLABLE Or fieldType.kind = TEMPLATE_TYPE_CLOSURE
 			members :+ [member]
 		Next
-		Local customOrder:String, customEquality:String, customInequality:String
+		Local customOrder:String, customEquality:String, customInequality:String, customHash:String
 		For Local routine:TCompilerGenericMethodIr = EachIn ir.methods
-			If routine.isStatic Or routine.parameters.length <> 1 Or Not routine.returnType Or routine.returnType.CanonicalName().ToLower() <> "int" Then Continue
+			If routine.isStatic Or routine.isTypeFunction Or Not routine.returnType Then Continue
+			Local returnName:String = routine.returnType.CanonicalName().ToLower()
+			If routine.name.ToLower() = "hashcode" And routine.visibility = VISIBILITY_PUBLIC And Not routine.parameters.length And returnName = "uint" Then customHash = routine.abiName
+			If routine.parameters.length <> 1 Or returnName <> "int" Then Continue
 			If StructAbiName(routine.parameters[0].semanticType, ir) <> ir.specialization.readableAbiName Then Continue
 			If routine.name.ToLower() = "compare" And routine.parameters[0].passingMode = PARAMETER_PASS_VAR Then customOrder = routine.abiName
 			If routine.name = "=" And routine.visibility = VISIBILITY_PUBLIC And routine.parameters[0].passingMode = PARAMETER_PASS_VALUE Then customEquality = routine.abiName
@@ -6331,7 +6346,8 @@ Type TCompilerGenericCUnitEmitter
 		Local structTag:String = ir.specialization.readableAbiName
 		Return TCompilerStructComparison.Implementation(structTag, members, False, customEquality, EmbeddedTarget(ir)) + ..
 			TCompilerStructComparison.Implementation(structTag, members, False, customInequality, EmbeddedTarget(ir), True) + ..
-			TCompilerStructComparison.Implementation(structTag, members, True, customOrder, EmbeddedTarget(ir))
+			TCompilerStructComparison.Implementation(structTag, members, True, customOrder, EmbeddedTarget(ir)) + ..
+			TCompilerStructComparison.HashImplementation(structTag, members, customEquality.length > 0, customHash, EmbeddedTarget(ir))
 	End Function
 
 	Function EmitStructImplementationUnit:String(ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var, declarationText:String = "")
@@ -10712,6 +10728,10 @@ Type TCompilerGenericCUnitEmitter
 				If node.valueText.StartsWith("$") Then Return "0x" + node.valueText[1..]
 				Return node.valueText
 			Case TEMPLATE_NODE_OPERATOR
+				If node.valueText = "struct-hash" And node.children.length = 1 Then
+					Local structTag:String = StructAbiName(node.children[0].semanticType, ir)
+					If structTag.length Then Return TCompilerStructComparison.HashName(structTag) + "(" + EmitExpression(node.children[0], ir, ownerMethod, diagnostics, locals) + ")"
+				End If
 				If node.children.length = 1 Then
 					If node.identity = "type-measure" Then
 						Local measuredCType:String = CType(node.children[0].semanticType, ir)

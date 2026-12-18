@@ -3242,6 +3242,7 @@ Type TCompilerCBackend
 			result :+ TCompilerStructComparison.Prototype(importedStruct.abiName, False) + ";~n"
 			result :+ TCompilerStructComparison.Prototype(importedStruct.abiName, False, True) + ";~n"
 			result :+ TCompilerStructComparison.Prototype(importedStruct.abiName, True) + ";~n"
+			result :+ TCompilerStructComparison.HashPrototype(importedStruct.abiName) + ";~n"
 			If EmbeddedArrayTypes() And importedStruct.elementInitializerAbiName.length Then
 				result :+ "extern void " + importedStruct.elementInitializerAbiName + "(void *bmx_value);~n"
 			End If
@@ -3305,6 +3306,7 @@ Type TCompilerCBackend
 			result :+ linkage + TCompilerStructComparison.Prototype(structTag, False) + ";~n"
 			result :+ linkage + TCompilerStructComparison.Prototype(structTag, False, True) + ";~n"
 			result :+ linkage + TCompilerStructComparison.Prototype(structTag, True) + ";~n"
+			result :+ linkage + TCompilerStructComparison.HashPrototype(structTag) + ";~n"
 			If Not irStruct.constructorFunctionIds.length And irStruct.isPublished Then result :+ "void " + StructImplicitConstructorName(irStruct) + "(struct " + StructName(irStruct.structId) + " *bmx_self);~n"
 			' An explicit zero-argument New owns the default helper ABI. Otherwise
 			' retain the language's implicit value-default helper, including when
@@ -3377,16 +3379,24 @@ Type TCompilerCBackend
 				Local cFieldType:String = CType(fieldType, irField.source)
 				Select fieldType.ToLower()
 					Case "string" member.isString = True
-					Case "float", "double", "float64", "float128" member.isFloat = True
+					Case "float", "double"
+					member.isFloat = True
+					member.hashFloatBytes = True
+				Case "float64", "float128"
+					member.isFloat = True
 				End Select
 				member.isObject = cFieldType = "BBOBJECT" Or (cFieldType.StartsWith("struct ") And cFieldType.EndsWith("_obj *"))
 				member.isPointer = member.isObject Or cFieldType.EndsWith("*") Or cFieldType = "BBARRAY"
 			End If
 			members :+ [member]
 		Next
-		Local customOrder:String, customEquality:String, customInequality:String
+		Local customOrder:String, customEquality:String, customInequality:String, customHash:String
 		For Local routine:TCompilerIrFunction = EachIn irModule.functions
-			If routine.ownerStructId <> irStruct.structId Or Not routine.isMethod Or routine.parameters.length <> 1 Or routine.returnType.ToLower() <> "int" Then Continue
+			If routine.ownerStructId <> irStruct.structId Or Not routine.isMethod Then Continue
+			If routine.name.ToLower() = "hashcode" And routine.visibility = VISIBILITY_PUBLIC And Not routine.parameters.length And routine.returnType.ToLower() = "uint" Then
+				customHash = FunctionName(routine.functionId)
+			End If
+			If routine.parameters.length <> 1 Or routine.returnType.ToLower() <> "int" Then Continue
 			If routine.parameters[0].semanticType.ToLower() <> irStruct.semanticType.ToLower() Then Continue
 			If routine.name.ToLower() = "compare" And routine.parameters[0].passingMode = PARAMETER_PASS_VAR Then customOrder = FunctionName(routine.functionId)
 			If routine.name = "=" And routine.visibility = VISIBILITY_PUBLIC And routine.parameters[0].passingMode = PARAMETER_PASS_VALUE Then customEquality = FunctionName(routine.functionId)
@@ -3396,7 +3406,8 @@ Type TCompilerCBackend
 		Local structTag:String = StructName(irStruct.structId)
 		Return linkage + TCompilerStructComparison.Implementation(structTag, members, False, customEquality, EmbeddedObjectTypes()) + ..
 			linkage + TCompilerStructComparison.Implementation(structTag, members, False, customInequality, EmbeddedObjectTypes(), True) + ..
-			linkage + TCompilerStructComparison.Implementation(structTag, members, True, customOrder, EmbeddedObjectTypes())
+			linkage + TCompilerStructComparison.Implementation(structTag, members, True, customOrder, EmbeddedObjectTypes()) + ..
+			linkage + TCompilerStructComparison.HashImplementation(structTag, members, customEquality.length > 0, customHash, EmbeddedObjectTypes())
 	End Method
 
 	Method NeedsStructDefaultHelperAlias:Int(irStruct:TCompilerIrStruct, constructor:TCompilerIrFunction)

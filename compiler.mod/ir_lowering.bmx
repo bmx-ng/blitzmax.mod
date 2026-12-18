@@ -2849,7 +2849,9 @@ Type TCompilerIrLowerer
 				Return irInterface And irInterface.abiName.ToLower() = runtimeAbiName.ToLower()
 			Case "@runtime-struct"
 				Local irStruct:TCompilerIrStruct = StructForType(candidate)
-				Return irStruct And irStruct.abiName.ToLower() = runtimeAbiName.ToLower()
+				If irStruct Then Return irStruct.abiName.ToLower() = runtimeAbiName.ToLower()
+				Local importedStruct:TCompilerIrImportedStruct = ImportedStructForType(candidate)
+				Return importedStruct And importedStruct.abiName.ToLower() = runtimeAbiName.ToLower()
 			Case "@runtime-enum"
 				Local irEnum:TCompilerIrEnum = EnumForType(candidate)
 				Return irEnum And irEnum.abiName.ToLower() = runtimeAbiName.ToLower()

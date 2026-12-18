@@ -9,6 +9,7 @@ Type TCompilerStructComparisonField
 	Field staticLength:Long
 	Field isString:Int
 	Field isFloat:Int
+	Field hashFloatBytes:Int
 	Field isPointer:Int
 	Field isObject:Int
 End Type
@@ -22,6 +23,53 @@ Type TCompilerStructComparison
 
 	Function Prototype:String(structTag:String, ordering:Int, inequality:Int = False)
 		Return "int " + HelperName(structTag, ordering, inequality) + "(struct " + structTag + " left, struct " + structTag + " right)"
+	End Function
+
+	Function HashName:String(structTag:String)
+		Return structTag + "_DefaultHashCode"
+	End Function
+
+	Function HashPrototype:String(structTag:String)
+		Return "uint32_t " + HashName(structTag) + "(struct " + structTag + " value)"
+	End Function
+
+	Function HashImplementation:String(structTag:String, members:TCompilerStructComparisonField[], customEquality:Int, customHash:String, embedded:Int)
+		Local result:String = HashPrototype(structTag) + " {~n    (void)value;~n"
+		If customEquality And customHash.length Then Return result + "    return " + customHash + "(&value);~n}~n"
+		' A custom equality operator can make any two field layouts equal.
+		If customEquality Then Return result + "    return 0;~n}~n"
+		result :+ "    uint32_t hash = 2166136261u;~n"
+		For Local member:TCompilerStructComparisonField = EachIn members
+			Local memberValue:String = "value." + member.cName
+			Local indent:String = "    "
+			If member.staticLength Then
+				result :+ "    for (size_t i = 0; i < " + member.staticLength + "; ++i) {~n"
+				memberValue :+ "[i]"
+				indent = "        "
+			End If
+			Local memberHash:String
+			If member.nestedStruct.length Then
+				memberHash = HashName(member.nestedStruct) + "(" + memberValue + ")"
+			Else If member.isString Then
+				If embedded Then memberHash = "bmx_embedded_string_hash(" + memberValue + ")" Else memberHash = "bbStringHash(" + memberValue + ")"
+			Else If member.isFloat Then
+				If member.hashFloatBytes Then
+					' Equal signed zeros must hash alike.
+					result :+ indent + "if (" + memberValue + " != 0) {~n"
+					result :+ indent + "    const unsigned char *bytes = (const unsigned char *)&" + memberValue + ";~n"
+					result :+ indent + "    for (size_t j = 0; j < sizeof(" + memberValue + "); ++j) hash = (hash ^ bytes[j]) * 16777619u;~n"
+					result :+ indent + "}~n"
+				End If
+				memberHash = "0"
+			Else
+				Local bits:String = "(uint64_t)" + memberValue
+				If member.isPointer Then bits = "(uint64_t)(uintptr_t)" + memberValue
+				memberHash = "((" + bits + ") ^ ((" + bits + ") >> 32))"
+			End If
+			result :+ indent + "hash = (hash ^ (uint32_t)(" + memberHash + ")) * 16777619u;~n"
+			If member.staticLength Then result :+ "    }~n"
+		Next
+		Return result + "    return hash;~n}~n"
 	End Function
 
 	Function Implementation:String(structTag:String, members:TCompilerStructComparisonField[], ordering:Int, customMethod:String, embedded:Int, inequality:Int = False)
