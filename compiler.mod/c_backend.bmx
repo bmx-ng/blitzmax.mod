@@ -3736,8 +3736,11 @@ Type TCompilerCBackend
 			If headerOnly Then result.Append(EmitLegacyClassSlotCompatibility(irClass))
 			If Not headerOnly Then
 				If irClass.hasStableLocalAbi Or irClass.isPublished Then
-					For Local irField:TCompilerIrClassField = EachIn irClass.fields
-						If irField.declaringClassId <> irClass.classId Or irField.isStaticArray Or irField.callableReturnType.length Or Not irField.semanticType.length Then Continue
+					' Imported base fields occupy layout slots here, but their getters
+					' belong to the source unit that actually declares them.
+					For Local index:Int = irClass.declaredFieldStart Until irClass.declaredFieldStart + irClass.declaredFieldCount
+						Local irField:TCompilerIrClassField = irClass.fields[index]
+						If irField.isStaticArray Or irField.callableReturnType.length Or Not irField.semanticType.length Then Continue
 						Local getterName:String = TCompilerAbiNamer.FieldGetterAbiName(irClass.abiName, irField.name)
 						result.Append(CFunctionDeclaration(irField.semanticType, "", New TCompilerIrParameter[0], getterName, "BBOBJECT receiver", irField.source) + " { return ((struct " + objectName + " *)receiver)->" + FieldName(irField.declaringClassId, irField.fieldId) + "; }~n")
 					Next
