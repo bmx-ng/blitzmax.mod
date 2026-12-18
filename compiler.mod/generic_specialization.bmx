@@ -16,7 +16,7 @@ Import "compiler_target_profile.bmx"
 Import "struct_comparison.bmx"
 
 Const GENERIC_SPECIALIZATION_MANIFEST_VERSION:Int = 1
-Const GENERIC_SPECIALIZATION_UNIT_POLICY_VERSION:Int = 119
+Const GENERIC_SPECIALIZATION_UNIT_POLICY_VERSION:Int = 120
 Const GENERIC_SPECIALIZATION_OUTPUT_DIRECTORY:String = ".generics"
 
 Const GENERIC_REQUEST_TYPE_USE:Int = 1
@@ -2752,9 +2752,7 @@ Type TCompilerGenericCUnitEmitter
 			If includeStddef Then result :+ "#include <stddef.h>~n"
 			Return result + "#include <stdint.h>~n#include <blitzmax/embedded_runtime.h>~nextern void brl_blitz_RuntimeError(const BMXEmbeddedString *message);~n" + DefiningModuleHeaderInclude(ir) + RuntimeArgumentHeaderIncludes(ir) + "~n"
 		End If
-		Local result:String
-		If includeStddef Then result :+ "#include <stddef.h>~n"
-		result :+ "#include <brl.mod/blitz.mod/blitz.h>~n#include <math.h>~n" + DefiningModuleHeaderInclude(ir) + RuntimeArgumentHeaderIncludes(ir) + "~n" + ClosureRuntimeDeclaration()
+		Local result:String = "#include <stddef.h>~n#include <brl.mod/blitz.mod/blitz.h>~n#include <math.h>~n" + DefiningModuleHeaderInclude(ir) + RuntimeArgumentHeaderIncludes(ir) + "~n" + ClosureRuntimeDeclaration()
 		If ir And ir.specialization And ir.specialization.debugInstrumentation And UnitUsesRawPointerElement(ir) Then
 			result :+ "static inline void *bmx_generic_debug_pointer_element(void *data, ptrdiff_t index, size_t element_size) {~n"
 			result :+ "    if (!data) brl_blitz_RuntimeError(bbStringFromCString(~qAttempt to access null pointer~q));~n"
@@ -10183,7 +10181,7 @@ Type TCompilerGenericCUnitEmitter
 	End Function
 
 	Function EmitOrdinaryClassOperation:String(operation:TGenericTemplateNode, receiver:String, ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var, ownerMethod:TCompilerGenericMethodIr = Null, locals:TMap = Null)
-		If Not operation Or operation.runtimeDispatchKind <> TEMPLATE_DISPATCH_ORDINARY_CLASS Or operation.runtimeDispatchIndex < 0 Or operation.runtimeDispatchIndex >= 40 Or Not operation.children.length Then
+		If Not operation Or operation.runtimeDispatchKind <> TEMPLATE_DISPATCH_ORDINARY_CLASS Or operation.runtimeDispatchIndex < 0 Or Not operation.children.length Then
 			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3059", TBccMessages.GenericOrdinaryObjectenumeratorOperationValidRuntimeVirtualSlotOrdinal())]
 			Return ""
 		End If
@@ -10206,13 +10204,15 @@ Type TCompilerGenericCUnitEmitter
 		Next
 		Local receiverPrefix:String
 		receiver = StabilizeCallReceiver(operation, receiver, receiverPrefix)
-		Local dispatchTable:String
+		Local dispatchSlot:String
 		If EmbeddedTarget(ir) Then
-			dispatchTable = "bmx_embedded_type_methods((void *)" + receiver + ", 0, " + (operation.runtimeDispatchIndex + 1) + ")"
+			dispatchSlot = "bmx_embedded_type_methods((void *)" + receiver + ", 0, " + (operation.runtimeDispatchIndex + 1) + ")[" + operation.runtimeDispatchIndex + "]"
 		Else
-			dispatchTable = "((BBObject *)" + receiver + ")->clas->vfns"
+			' The concrete class descriptor can have more slots than BBClass.vfns.
+			Local slotAddress:String = "(const char *)((BBObject *)" + receiver + ")->clas + offsetof(BBClass, vfns) + " + operation.runtimeDispatchIndex + " * sizeof(BBFuncPtr)"
+			dispatchSlot = "*(BBFuncPtr *)memcpy((BBFuncPtr[1]){0}, " + slotAddress + ", sizeof(BBFuncPtr))"
 		End If
-		Local result:String = "((" + CFunctionPointerDeclaration(operation.semanticType, "", signatureParameters, ir) + ")" + dispatchTable + "[" + operation.runtimeDispatchIndex + "])((" + receiverType + ")" + receiver
+		Local result:String = "((" + CFunctionPointerDeclaration(operation.semanticType, "", signatureParameters, ir) + ")(" + dispatchSlot + "))((" + receiverType + ")" + receiver
 		For Local index:Int = 1 Until operation.children.length
 			If operation.children[index].kind = TEMPLATE_NODE_CONVERSION And (operation.children[index].valueText = CONVERSION_VAR_REFERENCE Or operation.children[index].valueText = CONVERSION_POINTER_TO_VAR_REFERENCE) Then
 				Local parameter:TGenericTemplateValueParameter = New TGenericTemplateValueParameter
@@ -13119,10 +13119,6 @@ Type TCompilerGenericTemplateBuilder
 		Local entry:TCompilerOrdinaryClassSlotLayoutEntry = TCompilerOrdinaryClassSlotLayoutEntry(slotsByRoutine.ValueForKey(routine))
 		If Not entry Then
 			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3059", TBccMessages.GenericOrdinaryObjectenumeratorOperationStableInheritedDeclaredVirtualSlotOrdinal(routine.name))]
-			Return -1
-		End If
-		If entry.ordinal >= 40 Then
-			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3059", TBccMessages.GenericOrdinaryObjectenumeratorOperationExceedsRuntimeVirtualSlotAbiRange(routine.name))]
 			Return -1
 		End If
 		Return entry.ordinal
