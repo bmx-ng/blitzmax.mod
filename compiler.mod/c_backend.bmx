@@ -3390,9 +3390,13 @@ Type TCompilerCBackend
 			End If
 			members :+ [member]
 		Next
-		Local customOrder:String, customEquality:String, customInequality:String
+		Local customOrder:String, customEquality:String, customInequality:String, customHash:String
 		For Local routine:TCompilerIrFunction = EachIn irModule.functions
-			If routine.ownerStructId <> irStruct.structId Or Not routine.isMethod Or routine.parameters.length <> 1 Or routine.returnType.ToLower() <> "int" Then Continue
+			If routine.ownerStructId <> irStruct.structId Or Not routine.isMethod Then Continue
+			If routine.name.ToLower() = "hashcode" And routine.visibility = VISIBILITY_PUBLIC And Not routine.parameters.length And routine.returnType.ToLower() = "uint" Then
+				customHash = FunctionName(routine.functionId)
+			End If
+			If routine.parameters.length <> 1 Or routine.returnType.ToLower() <> "int" Then Continue
 			If routine.parameters[0].semanticType.ToLower() <> irStruct.semanticType.ToLower() Then Continue
 			If routine.name.ToLower() = "compare" And routine.parameters[0].passingMode = PARAMETER_PASS_VAR Then customOrder = FunctionName(routine.functionId)
 			If routine.name = "=" And routine.visibility = VISIBILITY_PUBLIC And routine.parameters[0].passingMode = PARAMETER_PASS_VALUE Then customEquality = FunctionName(routine.functionId)
@@ -3403,7 +3407,7 @@ Type TCompilerCBackend
 		Return linkage + TCompilerStructComparison.Implementation(structTag, members, False, customEquality, EmbeddedObjectTypes()) + ..
 			linkage + TCompilerStructComparison.Implementation(structTag, members, False, customInequality, EmbeddedObjectTypes(), True) + ..
 			linkage + TCompilerStructComparison.Implementation(structTag, members, True, customOrder, EmbeddedObjectTypes()) + ..
-			linkage + TCompilerStructComparison.HashImplementation(structTag, members, customEquality.length > 0, EmbeddedObjectTypes())
+			linkage + TCompilerStructComparison.HashImplementation(structTag, members, customEquality.length > 0, customHash, EmbeddedObjectTypes())
 	End Method
 
 	Method NeedsStructDefaultHelperAlias:Int(irStruct:TCompilerIrStruct, constructor:TCompilerIrFunction)

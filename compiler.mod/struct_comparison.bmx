@@ -33,8 +33,9 @@ Type TCompilerStructComparison
 		Return "uint32_t " + HashName(structTag) + "(struct " + structTag + " value)"
 	End Function
 
-	Function HashImplementation:String(structTag:String, members:TCompilerStructComparisonField[], customEquality:Int, embedded:Int)
+	Function HashImplementation:String(structTag:String, members:TCompilerStructComparisonField[], customEquality:Int, customHash:String, embedded:Int)
 		Local result:String = HashPrototype(structTag) + " {~n    (void)value;~n"
+		If customEquality And customHash.length Then Return result + "    return " + customHash + "(&value);~n}~n"
 		' A custom equality operator can make any two field layouts equal.
 		If customEquality Then Return result + "    return 0;~n}~n"
 		result :+ "    uint32_t hash = 2166136261u;~n"
