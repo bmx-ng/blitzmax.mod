@@ -118,6 +118,10 @@ Type TCompilerAbiNamer
 		Return Sanitize("bmx_generic_field_get_" + ownerAbiName + "_" + fieldName.ToLower())
 	End Function
 
+	Function FieldAddressAbiName:String(fieldAbiName:String)
+		Return "bmx_generic_field_addr" + fieldAbiName
+	End Function
+
 	Function ClassSlotName:String(symbol:TSymbol)
 		If Not symbol Then Return ""
 		Local prefix:String = "f_"
