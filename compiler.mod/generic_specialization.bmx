@@ -16,7 +16,7 @@ Import "compiler_target_profile.bmx"
 Import "struct_comparison.bmx"
 
 Const GENERIC_SPECIALIZATION_MANIFEST_VERSION:Int = 1
-Const GENERIC_SPECIALIZATION_UNIT_POLICY_VERSION:Int = 123
+Const GENERIC_SPECIALIZATION_UNIT_POLICY_VERSION:Int = 124
 Const GENERIC_SPECIALIZATION_OUTPUT_DIRECTORY:String = ".generics"
 
 Const GENERIC_REQUEST_TYPE_USE:Int = 1
@@ -3512,6 +3512,13 @@ Type TCompilerGenericCUnitEmitter
 	Function EmitReferencedCallDeclarations:String(node:TGenericTemplateNode, ir:TCompilerGenericSpecializationIr, emitted:TMap, diagnostics:TCompilerDiagnostic[] Var)
 		If Not node Then Return ""
 		Local result:String
+		If node.kind = TEMPLATE_NODE_MEMBER And node.identity = "ordinary-field-address" And Not EmbeddedTarget(ir) Then
+			Local accessor:String = TCompilerAbiNamer.FieldAddressAbiName(node.referencedSymbol.overloadKey)
+			If Not emitted.Contains(accessor) Then
+				result :+ "extern void *" + accessor + "(BBOBJECT receiver);~n"
+				emitted.Insert(accessor, node)
+			End If
+		End If
 		If node.kind = TEMPLATE_NODE_MEMBER And node.identity = "ordinary-field-getter" Then
 			If Not node.referencedSymbol Or Not node.referencedSymbol.overloadKey.length Or Not node.semanticType Or node.children.length <> 1 Then
 				diagnostics :+ [TCompilerDiagnostic.Create("BMXC3075", TBccMessages.GenericOrdinaryFieldGetterRetainedLinkageResultType())]
@@ -6581,13 +6588,11 @@ Type TCompilerGenericCUnitEmitter
 			If TemplateDebugTypeTag(irField.semanticType, ir).length Then declarationCount :+ 1
 		Next
 		For Local constructor:TCompilerGenericMethodIr = EachIn ir.constructors
-			If Not ReflectionRoutineDiscoverable(constructor.parameters, Null, ir) Then Continue
 			If ReflectionCallableSupported(constructor.parameters, Null, ir) Then result :+ EmitTypeConstructorReflectionWrapper(ir, constructor)
 			declarationCount :+ 1
 		Next
 		For Local irMethod:TCompilerGenericMethodIr = EachIn ir.methods
 			If irMethod.declaringSpecialization <> ir.specialization Then Continue
-			If Not ReflectionRoutineDiscoverable(irMethod.parameters, irMethod.returnType, ir) Then Continue
 			If ReflectionCallableSupported(irMethod.parameters, irMethod.returnType, ir) Then result :+ EmitTypeMethodReflectionWrapper(ir, irMethod)
 			declarationCount :+ 1
 		Next
@@ -6616,14 +6621,12 @@ Type TCompilerGenericCUnitEmitter
 			result :+ "        { BBDEBUGDECL_FIELD, " + CQuoted(irField.name) + ", " + CQuoted(ReflectedTemplateMemberType(fieldTag, irField.visibility, irField.metadata)) + ", .field_offset = offsetof(struct " + abiName + "_obj, " + irField.abiName + "), .reflection_wrapper = 0 },~n"
 		Next
 		For Local constructor:TCompilerGenericMethodIr = EachIn ir.constructors
-			If Not ReflectionRoutineDiscoverable(constructor.parameters, Null, ir) Then Continue
 			Local wrapperName:String = "0"
 			If ReflectionCallableSupported(constructor.parameters, Null, ir) Then wrapperName = TypeConstructorReflectionWrapperName(constructor)
 			result :+ "        { BBDEBUGDECL_TYPEMETHOD, " + CQuoted("New") + ", " + CQuoted(ReflectedTemplateMemberType(ReflectedTemplateRoutineType(constructor.parameters, Null, ir), constructor.visibility, constructor.metadata)) + ", .func_ptr = (BBFuncPtr)&" + constructor.abiName + "_init, .reflection_wrapper = " + wrapperName + " },~n"
 		Next
 		For Local irMethod:TCompilerGenericMethodIr = EachIn ir.methods
 			If irMethod.declaringSpecialization <> ir.specialization Then Continue
-			If Not ReflectionRoutineDiscoverable(irMethod.parameters, irMethod.returnType, ir) Then Continue
 			Local wrapperName:String = "0"
 			If ReflectionCallableSupported(irMethod.parameters, irMethod.returnType, ir) Then wrapperName = TypeMethodReflectionWrapperName(irMethod)
 			Local declarationKind:String = "BBDEBUGDECL_TYPEMETHOD"
@@ -6695,7 +6698,6 @@ Type TCompilerGenericCUnitEmitter
 			If TemplateDebugTypeTag(irField.semanticType, ir).length Then declarationCount :+ 1
 		Next
 		For Local constructor:TCompilerGenericMethodIr = EachIn ir.constructors
-			If Not ReflectionRoutineDiscoverable(constructor.parameters, Null, ir) Then Continue
 			If ReflectionCallableSupported(constructor.parameters, Null, ir) Then result :+ EmitStructConstructorReflectionWrapper(ir, constructor)
 			declarationCount :+ 1
 		Next
@@ -6704,7 +6706,6 @@ Type TCompilerGenericCUnitEmitter
 			declarationCount :+ 1
 		End If
 		For Local irMethod:TCompilerGenericMethodIr = EachIn ir.methods
-			If Not ReflectionRoutineDiscoverable(irMethod.parameters, irMethod.returnType, ir) Then Continue
 			If ReflectionCallableSupported(irMethod.parameters, irMethod.returnType, ir) Then result :+ EmitStructMethodReflectionWrapper(ir, irMethod)
 			declarationCount :+ 1
 		Next
@@ -6725,7 +6726,6 @@ Type TCompilerGenericCUnitEmitter
 			result :+ "        { BBDEBUGDECL_FIELD, " + CQuoted(irField.name) + ", " + CQuoted(ReflectedTemplateMemberType(fieldTag, irField.visibility, irField.metadata)) + ", .field_offset = offsetof(struct " + abiName + ", " + irField.abiName + "), .reflection_wrapper = 0 },~n"
 		Next
 		For Local constructor:TCompilerGenericMethodIr = EachIn ir.constructors
-			If Not ReflectionRoutineDiscoverable(constructor.parameters, Null, ir) Then Continue
 			Local constructorWrapperName:String = "0"
 			If ReflectionCallableSupported(constructor.parameters, Null, ir) Then constructorWrapperName = StructConstructorReflectionWrapperName(ir, constructor)
 			result :+ "        { BBDEBUGDECL_TYPEMETHOD, ~qNew~q, " + CQuoted(ReflectedTemplateMemberType(ReflectedTemplateRoutineType(constructor.parameters, Null, ir), constructor.visibility, constructor.metadata)) + ", .func_ptr = (BBFuncPtr)&" + constructor.abiName + ", .reflection_wrapper = " + constructorWrapperName + " },~n"
@@ -6734,7 +6734,6 @@ Type TCompilerGenericCUnitEmitter
 			result :+ "        { BBDEBUGDECL_TYPEMETHOD, ~qNew~q, ~q()~q, .func_ptr = (BBFuncPtr)&" + abiName + "_New, .reflection_wrapper = " + StructConstructorReflectionWrapperName(ir, Null) + " },~n"
 		End If
 		For Local irMethod:TCompilerGenericMethodIr = EachIn ir.methods
-			If Not ReflectionRoutineDiscoverable(irMethod.parameters, irMethod.returnType, ir) Then Continue
 			Local methodWrapperName:String = "0"
 			If ReflectionCallableSupported(irMethod.parameters, irMethod.returnType, ir) Then methodWrapperName = StructMethodReflectionWrapperName(irMethod)
 			Local declarationKind:String = "BBDEBUGDECL_TYPEMETHOD"
@@ -6868,7 +6867,6 @@ Type TCompilerGenericCUnitEmitter
 	End Function
 
 	Function ReflectionCallableSupported:Int(parameters:TGenericTemplateValueParameter[], returnType:TTemplateTypeReference, ir:TCompilerGenericSpecializationIr)
-		If Not ReflectionRoutineDiscoverable(parameters, returnType, ir) Then Return False
 		If returnType And returnType.kind = TEMPLATE_TYPE_CALLABLE And Not TCompilerGenericSpecializationLowerer.SupportedCallableType(returnType, ir) Then Return False
 		If returnType And Not VoidType(returnType) And Not TemplateDebugTypeTag(returnType, ir).length Then Return False
 		For Local parameter:TGenericTemplateValueParameter = EachIn parameters
@@ -6879,26 +6877,6 @@ Type TCompilerGenericCUnitEmitter
 			If Not TemplateDebugTypeTag(parameter.semanticType, ir).length Then Return False
 		Next
 		Return True
-	End Function
-
-	Function ReflectionRoutineDiscoverable:Int(parameters:TGenericTemplateValueParameter[], returnType:TTemplateTypeReference, ir:TCompilerGenericSpecializationIr)
-		If returnType And Not VoidType(returnType) And ReflectionTagHasGenericSeparator(TemplateDebugTypeTag(returnType, ir)) Then Return False
-		For Local parameter:TGenericTemplateValueParameter = EachIn parameters
-			If ReflectionTagHasGenericSeparator(TemplateDebugTypeTag(parameter.semanticType, ir)) Then Return False
-		Next
-		Return True
-	End Function
-
-	Function ReflectionTagHasGenericSeparator:Int(tag:String)
-		Local depth:Int
-		For Local index:Int = 0 Until tag.length
-			Select tag[index]
-				Case Asc("<") depth :+ 1
-				Case Asc(">") If depth Then depth :- 1
-				Case Asc(",") If depth Then Return True
-			End Select
-		Next
-		Return False
 	End Function
 
 	Function StructMethodReflectionWrapperName:String(irMethod:TCompilerGenericMethodIr)
@@ -10476,6 +10454,11 @@ Type TCompilerGenericCUnitEmitter
 				If node.children.length = 1 Then
 					Local memberReceiver:TGenericTemplateNode = node.children[0]
 					Local receiverExpression:String = EmitExpression(memberReceiver, ir, ownerMethod, diagnostics, locals)
+					If node.identity = "ordinary-field-address" And Not EmbeddedTarget(ir) Then
+						Local accessor:String = TCompilerAbiNamer.FieldAddressAbiName(node.referencedSymbol.overloadKey)
+						Local fieldPointerType:String = CValueDeclaration(node.semanticType, "", ir, PARAMETER_PASS_VAR)
+						Return "(*(" + fieldPointerType + ")" + accessor + "((BBOBJECT)" + DebugManagedValue(receiverExpression, memberReceiver.semanticType, ir) + "))"
+					End If
 					Local receiverNode:TGenericSpecializationNode = TCompilerGenericSpecializationLowerer.ReferencedSpecialization(memberReceiver.semanticType, ir)
 					Local receiverFieldName:String
 					Local receiverIsStruct:Int
@@ -10492,7 +10475,11 @@ Type TCompilerGenericCUnitEmitter
 						End If
 					Else If memberReceiver.semanticType And memberReceiver.semanticType.runtimeAbiName.length Then
 						receiverIsStruct = memberReceiver.semanticType.runtimeKind = TEMPLATE_RUNTIME_STRUCT
-						receiverFieldName = TCompilerAbiNamer.FieldName(memberReceiver.semanticType.runtimeAbiName, node.valueText)
+						If node.identity = "ordinary-field-address" Or node.identity = "ordinary-field-member" Then
+							receiverFieldName = node.referencedSymbol.overloadKey
+						Else
+							receiverFieldName = TCompilerAbiNamer.FieldName(memberReceiver.semanticType.runtimeAbiName, node.valueText)
+						End If
 					End If
 					If receiverFieldName.length Then
 						If receiverIsStruct Then Return "(" + receiverExpression + ")." + receiverFieldName
@@ -14987,7 +14974,23 @@ Type TCompilerGenericTemplateBuilder
 			result.semanticType = TemplateType(expression.semanticType, model, parameters, diagnostics, parameterOwner)
 			result.source = SourceLocation(expression.syntax, model)
 			Local receiver:TGenericTemplateNode = TemplateExpression(memberExpression.receiver, model, parameters, diagnostics, parameterOwner, localRoutineContext)
-			If receiver Then result.children = [receiver]
+			If receiver Then
+				result.children = [receiver]
+				If result.referencedSymbol And receiver.semanticType And receiver.semanticType.runtimeKind = TEMPLATE_RUNTIME_CLASS And receiver.semanticType.runtimeAbiName.length Then
+					Local fieldSymbol:TSymbol = memberExpression.access.member
+					Local declaringOwner:TSymbol
+					If fieldSymbol.containingScope Then declaringOwner = fieldSymbol.containingScope.owner
+					If declaringOwner And declaringOwner.kind = SYMBOL_TYPE And Not declaringOwner.genericArity And (declaringOwner.isImported Or Not declaringOwner.isExternal) Then
+						Local ownerAbi:String = TCompilerDirectMethodAbi.OwnerAbiName(model, declaringOwner)
+						Local fieldAbi:String = ContainingFieldLinkageName(declaringOwner, fieldSymbol, model, ownerAbi)
+						If fieldAbi.length Then
+							result.identity = "ordinary-field-member"
+							result.referencedSymbol.overloadKey = fieldAbi
+							If Not declaringOwner.isImported And result.semanticType And result.semanticType.kind <> TEMPLATE_TYPE_STATIC_ARRAY And result.semanticType.kind <> TEMPLATE_TYPE_CALLABLE Then result.identity = "ordinary-field-address"
+						End If
+					End If
+				End If
+			End If
 			Return result
 		End If
 		Local indexExpression:TBoundIndexExpression = TBoundIndexExpression(expression)

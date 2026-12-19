@@ -3741,8 +3741,11 @@ Type TCompilerCBackend
 					For Local index:Int = irClass.declaredFieldStart Until irClass.declaredFieldStart + irClass.declaredFieldCount
 						Local irField:TCompilerIrClassField = irClass.fields[index]
 						If irField.isStaticArray Or irField.callableReturnType.length Or Not irField.semanticType.length Then Continue
+					Local fieldAbiName:String = FieldName(irField.declaringClassId, irField.fieldId)
 						Local getterName:String = TCompilerAbiNamer.FieldGetterAbiName(irClass.abiName, irField.name)
-						result.Append(CFunctionDeclaration(irField.semanticType, "", New TCompilerIrParameter[0], getterName, "BBOBJECT receiver", irField.source) + " { return ((struct " + objectName + " *)receiver)->" + FieldName(irField.declaringClassId, irField.fieldId) + "; }~n")
+					result.Append(CFunctionDeclaration(irField.semanticType, "", New TCompilerIrParameter[0], getterName, "BBOBJECT receiver", irField.source) + " { return ((struct " + objectName + " *)receiver)->" + fieldAbiName + "; }~n")
+					' A specialization can access the field as an lvalue without importing this layout.
+					result.Append("void *" + TCompilerAbiNamer.FieldAddressAbiName(fieldAbiName) + "(BBOBJECT receiver) { return &((struct " + objectName + " *)receiver)->" + fieldAbiName + "; }~n")
 					Next
 				End If
 				result.Append(EmitClassInterfaceTables(irClass))
