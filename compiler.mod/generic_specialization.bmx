@@ -16,7 +16,7 @@ Import "compiler_target_profile.bmx"
 Import "struct_comparison.bmx"
 
 Const GENERIC_SPECIALIZATION_MANIFEST_VERSION:Int = 1
-Const GENERIC_SPECIALIZATION_UNIT_POLICY_VERSION:Int = 122
+Const GENERIC_SPECIALIZATION_UNIT_POLICY_VERSION:Int = 123
 Const GENERIC_SPECIALIZATION_OUTPUT_DIRECTORY:String = ".generics"
 
 Const GENERIC_REQUEST_TYPE_USE:Int = 1
@@ -10793,10 +10793,12 @@ Type TCompilerGenericCUnitEmitter
 						If logicalTruthOperands Then Return "(" + EmitConditionExpression(node.children[0], ir, ownerMethod, diagnostics, locals) + " " + binaryOperator + " " + EmitConditionExpression(node.children[1], ir, ownerMethod, diagnostics, locals) + ")"
 						Local leftExpression:String = EmitExpression(node.children[0], ir, ownerMethod, diagnostics, locals)
 						Local rightExpression:String = EmitExpression(node.children[1], ir, ownerMethod, diagnostics, locals)
-						If IsNullType(node.children[0].semanticType) And ManagedReferenceType(node.children[1].semanticType, ir) Then leftExpression = NullValueForType(node.children[1].semanticType, ir)
-						If IsNullType(node.children[1].semanticType) And ManagedReferenceType(node.children[0].semanticType, ir) Then rightExpression = NullValueForType(node.children[0].semanticType, ir)
-						Local leftString:Int = node.children[0].semanticType.kind = TEMPLATE_TYPE_BUILTIN And node.children[0].semanticType.symbolName.ToLower() = "string"
-						Local rightString:Int = node.children[1].semanticType.kind = TEMPLATE_TYPE_BUILTIN And node.children[1].semanticType.symbolName.ToLower() = "string"
+						Local leftType:TTemplateTypeReference = node.children[0].semanticType
+						Local rightType:TTemplateTypeReference = node.children[1].semanticType
+						If IsNullType(leftType) And ManagedReferenceType(rightType, ir) Then leftExpression = NullValueForType(rightType, ir)
+						If IsNullType(rightType) And ManagedReferenceType(leftType, ir) Then rightExpression = NullValueForType(leftType, ir)
+						Local leftString:Int = StringTemplateType(leftType)
+						Local rightString:Int = StringTemplateType(rightType)
 						If leftString Or rightString Then
 							If EmbeddedTarget(ir) Then
 								If node.valueText = "=" Then Return "(bmx_embedded_string_equals(" + leftExpression + ", " + rightExpression + ") != 0)"
@@ -10806,6 +10808,12 @@ Type TCompilerGenericCUnitEmitter
 							If node.valueText = "=" Then Return "(bbStringEquals(" + leftExpression + ", " + rightExpression + ") == 1)"
 							If node.valueText = "<>" Then Return "(bbStringEquals(" + leftExpression + ", " + rightExpression + ") != 1)"
 							Return "(bbStringCompare(" + leftExpression + ", " + rightExpression + ") " + binaryOperator + " 0)"
+						End If
+						If node.valueText = "=" Or node.valueText = "<>" Then
+							If ManagedReferenceType(leftType, ir) And ManagedReferenceType(rightType, ir) And CType(leftType, ir) <> CType(rightType, ir) Then
+								' Interface and class references can point to the same object with different C types.
+								Return "((void *)(" + leftExpression + ") " + binaryOperator + " (void *)(" + rightExpression + "))"
+							End If
 						End If
 						Return "(" + leftExpression + " " + binaryOperator + " " + rightExpression + ")"
 					End If
