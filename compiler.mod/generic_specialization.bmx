@@ -15745,10 +15745,10 @@ Type TCompilerGenericTemplateBuilder
 		Return source.path.ToLower() + ":" + source.start
 	End Function
 
-	Function SourceLocation:TTemplateSourceLocation(syntax:TSyntaxNode, model:TSemanticModel)
+	Function SourceLocation:TTemplateSourceLocation(syntax:TSyntaxNode, model:TSemanticModel, document:TSourceDocumentModel = Null)
 		If Not syntax Then Return Null
 		Local result:TTemplateSourceLocation = New TTemplateSourceLocation
-		Local document:TSourceDocumentModel = SourceDocumentForSyntax(syntax, model)
+		If Not document Then document = SourceDocumentForSyntax(syntax, model)
 		If document Then
 			result.path = document.path
 		Else If model And model.syntaxTree And model.syntaxTree.source Then
