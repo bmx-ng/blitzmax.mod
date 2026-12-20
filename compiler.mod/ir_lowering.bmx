@@ -9398,6 +9398,8 @@ Type TCompilerIrLowerer
 		nextFunctionId :+ 1
 		adapter.name = "$bound_method_" + bound.routine.name + "_" + adapter.functionId
 		adapter.debugName = adapter.name
+		' The closure carries the adapter's address. Other units never name it.
+		adapter.hasInternalLinkage = True
 		adapter.returnType = TypeName(callableType.returnType)
 		adapter.source = source
 		' The adapter is hidden from source-level stepping, but debug builds must

@@ -2390,7 +2390,7 @@ Type TCompilerCBackend
 		result.Append(EmitExternalPrototypes(irModule, True))
 		result.Append(EmitPublishedGlobals(irModule))
 		For Local routine:TCompilerIrFunction = EachIn irModule.functions
-			If routine.isGlobalEntry Then Continue
+			If routine.isGlobalEntry Or routine.hasInternalLinkage Then Continue
 			Local publishPrototype:Int = routine.visibility = VISIBILITY_PUBLIC
 			If routine.ownerClassId.length Then
 				Local ownerClass:TCompilerIrClass = ClassById(routine.ownerClassId)
@@ -4937,12 +4937,14 @@ Type TCompilerCBackend
 			parameters :+ CParameterDeclaration(parameter, LocalName(parameter.symbolId, parameter.name), routine.source)
 		Next
 		If Not parameters.length Then parameters = "void"
-		Return CFunctionDeclaration(routine.returnType, routine.callableReturnType, routine.callableReturnParameters, FunctionName(routine.functionId), parameters, routine.source, routine.callingConvention, routine.callableReturnCallingConvention)
+		Local linkage:String
+		If routine.hasInternalLinkage Then linkage = "static "
+		Return linkage + CFunctionDeclaration(routine.returnType, routine.callableReturnType, routine.callableReturnParameters, FunctionName(routine.functionId), parameters, routine.source, routine.callingConvention, routine.callableReturnCallingConvention)
 	End Method
 
 	Method LegacyRoutineAliasName:String(routine:TCompilerIrFunction)
 		If Not routine Or routine.isGlobalEntry Or routine.ownerClassId.length Or routine.ownerStructId.length Or routine.ownerInterfaceId.length Or routine.lifecycleKind Or routine.callableReturnType.length Then Return ""
-		If routine.suppressLegacyAlias Then Return ""
+		If routine.suppressLegacyAlias Or routine.hasInternalLinkage Then Return ""
 		Local canonical:String = FunctionName(routine.functionId)
 		If routine.legacyAliasName.length And routine.legacyAliasName <> canonical Then Return routine.legacyAliasName
 		Local marker:String = "_" + TCompilerAbiNamer.RoutineSourceName(routine.name)

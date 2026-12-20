@@ -912,6 +912,7 @@ Type TCompilerIrFunction Extends TCompilerIrNode
 	Field debugName:String
 	Field abiName:String
 	Field implementationAbiName:String
+	Field hasInternalLinkage:Int
 	' Production-compatible unsuffixed linkage is scoped to the physical source
 	' unit even though overload resolution and publication are module-wide.
 	Field legacyAliasName:String
