@@ -5,7 +5,7 @@ SuperStrict
 
 Import BRL.Map
 
-Const GENERIC_TEMPLATE_FORMAT_VERSION:Int = 35
+Const GENERIC_TEMPLATE_FORMAT_VERSION:Int = 36
 Const GENERIC_TEMPLATE_MIN_READ_VERSION:Int = 1
 
 Const GENERIC_DECLARATION_TYPE:Int = 1
@@ -327,6 +327,7 @@ Type TGenericTemplateMember
 	' backend-specific declaration.
 	Field linkageName:String
 	Field visibility:Int
+	Field isReadOnly:Int
 	Field metadata:TGenericTemplateMetadataEntry[] = New TGenericTemplateMetadataEntry[0]
 	Field semanticType:TTemplateTypeReference
 	Field parameters:TGenericTemplateValueParameter[] = New TGenericTemplateValueParameter[0]

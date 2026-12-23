@@ -16,7 +16,7 @@ Import "compiler_target_profile.bmx"
 Import "struct_comparison.bmx"
 
 Const GENERIC_SPECIALIZATION_MANIFEST_VERSION:Int = 1
-Const GENERIC_SPECIALIZATION_UNIT_POLICY_VERSION:Int = 124
+Const GENERIC_SPECIALIZATION_UNIT_POLICY_VERSION:Int = 125
 Const GENERIC_SPECIALIZATION_OUTPUT_DIRECTORY:String = ".generics"
 
 Const GENERIC_REQUEST_TYPE_USE:Int = 1
@@ -867,6 +867,7 @@ Type TCompilerGenericFieldIr
 	Field name:String
 	Field abiName:String
 	Field visibility:Int
+	Field isReadOnly:Int
 	Field metadata:TGenericTemplateMetadataEntry[] = New TGenericTemplateMetadataEntry[0]
 	Field isThreadedGlobal:Int
 	Field semanticType:TTemplateTypeReference
@@ -1842,6 +1843,7 @@ Type TCompilerGenericSpecializationLowerer
 						irField.abiName = TCompilerAbiNamer.Sanitize("_" + memberNode.readableAbiName.ToLower() + "_" + member.name.ToLower())
 					End If
 					irField.visibility = member.visibility
+					irField.isReadOnly = member.isReadOnly
 					irField.metadata = member.metadata
 					irField.isThreadedGlobal = member.identity.StartsWith("threaded-static:")
 					irField.semanticType = TTemplateTypeSubstitution.Apply(member.semanticType, memberNode.key.typeArguments)
@@ -6618,7 +6620,7 @@ Type TCompilerGenericCUnitEmitter
 			Local irField:TCompilerGenericFieldIr = ir.fields[ir.declaredFieldStart + fieldIndex]
 			Local fieldTag:String = TemplateDebugTypeTag(irField.semanticType, ir)
 			If Not fieldTag.length Then Continue
-			result :+ "        { BBDEBUGDECL_FIELD, " + CQuoted(irField.name) + ", " + CQuoted(ReflectedTemplateMemberType(fieldTag, irField.visibility, irField.metadata)) + ", .field_offset = offsetof(struct " + abiName + "_obj, " + irField.abiName + "), .reflection_wrapper = 0 },~n"
+			result :+ "        { BBDEBUGDECL_FIELD, " + CQuoted(irField.name) + ", " + CQuoted(ReflectedTemplateMemberType(fieldTag, irField.visibility, irField.metadata, irField.isReadOnly)) + ", .field_offset = offsetof(struct " + abiName + "_obj, " + irField.abiName + "), .reflection_wrapper = 0 },~n"
 		Next
 		For Local constructor:TCompilerGenericMethodIr = EachIn ir.constructors
 			Local wrapperName:String = "0"
@@ -6723,7 +6725,7 @@ Type TCompilerGenericCUnitEmitter
 		For Local irField:TCompilerGenericFieldIr = EachIn ir.fields
 			Local fieldTag:String = TemplateDebugTypeTag(irField.semanticType, ir)
 			If Not fieldTag.length Then Continue
-			result :+ "        { BBDEBUGDECL_FIELD, " + CQuoted(irField.name) + ", " + CQuoted(ReflectedTemplateMemberType(fieldTag, irField.visibility, irField.metadata)) + ", .field_offset = offsetof(struct " + abiName + ", " + irField.abiName + "), .reflection_wrapper = 0 },~n"
+			result :+ "        { BBDEBUGDECL_FIELD, " + CQuoted(irField.name) + ", " + CQuoted(ReflectedTemplateMemberType(fieldTag, irField.visibility, irField.metadata, irField.isReadOnly)) + ", .field_offset = offsetof(struct " + abiName + ", " + irField.abiName + "), .reflection_wrapper = 0 },~n"
 		Next
 		For Local constructor:TCompilerGenericMethodIr = EachIn ir.constructors
 			Local constructorWrapperName:String = "0"
@@ -6900,9 +6902,12 @@ Type TCompilerGenericCUnitEmitter
 		Return result
 	End Function
 
-	Function ReflectedTemplateMemberType:String(typeTag:String, visibility:Int, metadata:TGenericTemplateMetadataEntry[] = Null)
-		If visibility = VISIBILITY_PRIVATE Then typeTag :+ "'P"
-		If visibility = VISIBILITY_PROTECTED Then typeTag :+ "'Q"
+	Function ReflectedTemplateMemberType:String(typeTag:String, visibility:Int, metadata:TGenericTemplateMetadataEntry[] = Null, isReadOnly:Int = False)
+		Local modifiers:String
+		If visibility = VISIBILITY_PRIVATE Then modifiers :+ "P"
+		If visibility = VISIBILITY_PROTECTED Then modifiers :+ "Q"
+		If isReadOnly Then modifiers :+ "R"
+		If modifiers.length Then typeTag :+ "'" + modifiers
 		Return AppendTemplateMetadata(typeTag, metadata)
 	End Function
 
@@ -12360,6 +12365,7 @@ Type TCompilerGenericTemplateBuilder
 					templateField.identity = "field:" + member.name.ToLower()
 					templateField.name = member.name
 					templateField.visibility = member.visibility
+					templateField.isReadOnly = member.isReadOnly
 					templateField.metadata = TemplateMetadata(member, model)
 					templateField.semanticType = TemplateType(member.declaredType, model, parameterSymbols, diagnostics)
 					templateField.source = SourceLocation(member.declaration, model)

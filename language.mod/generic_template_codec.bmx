@@ -344,6 +344,7 @@ Type TGenericTemplateRecordWriter
 			If documentVersion >= 30 Then IntValue(member.isTypeFunction)
 			If documentVersion >= 15 Then StringValue(member.linkageName)
 			IntValue(member.visibility)
+			If documentVersion >= 36 Then IntValue(member.isReadOnly <> 0)
 			If documentVersion >= 26 Then WriteMetadata("member-metadata", member.metadata)
 			WriteOptionalType(member.semanticType, 0)
 			Line("value-parameters " + member.parameters.length)
@@ -1025,6 +1026,7 @@ Type TGenericTemplateRecordReader
 			End If
 			If documentVersion >= 15 Then member.linkageName = ReadString()
 			member.visibility = ReadInt()
+			If documentVersion >= 36 Then member.isReadOnly = ReadInt() <> 0
 			If documentVersion >= 26 Then member.metadata = ReadMetadata("member-metadata")
 			member.semanticType = ReadOptionalType(0)
 			Local valueParameterCount:Int = ReadCount("value-parameters")
