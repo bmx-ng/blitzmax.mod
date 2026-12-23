@@ -3058,7 +3058,7 @@ Type TCompilerCBackend
 				If Not CanReflectStructField(irField) Then Continue
 				Local fieldWrapperName:String = "0"
 				If irField.callableReturnType.length Then fieldWrapperName = StructFieldReflectionWrapperName(irStruct, irField)
-				result.Append("        { BBDEBUGDECL_FIELD, " + CQuoted(irField.name) + ", " + CQuoted(ReflectedMemberType(StructFieldDebugTypeTag(irField), irField.visibility, irField.metadata)) + ", .field_offset = offsetof(struct " + StructName(irStruct.structId) + ", " + StructFieldName(irStruct.structId, irField.fieldId) + "), .reflection_wrapper = " + fieldWrapperName + " },~n")
+				result.Append("        { BBDEBUGDECL_FIELD, " + CQuoted(irField.name) + ", " + CQuoted(ReflectedMemberType(StructFieldDebugTypeTag(irField), irField.visibility, irField.metadata, irField.isReadOnly)) + ", .field_offset = offsetof(struct " + StructName(irStruct.structId) + ", " + StructFieldName(irStruct.structId, irField.fieldId) + "), .reflection_wrapper = " + fieldWrapperName + " },~n")
 			Next
 			For Local routine:TCompilerIrFunction = EachIn irModule.functions
 				If Not ReflectedStructRoutine(irStruct, routine) Then Continue
@@ -3812,7 +3812,7 @@ Type TCompilerCBackend
 					If Not CanReflectClassField(debugField) Then Continue
 					Local fieldWrapperName:String = "0"
 					If debugField.callableReturnType.length Then fieldWrapperName = ClassFieldReflectionWrapperName(irClass, debugField)
-					result.Append("        { BBDEBUGDECL_FIELD, " + CQuoted(debugField.name) + ", " + CQuoted(ReflectedMemberType(ClassFieldDebugTypeTag(debugField), debugField.visibility, debugField.metadata)) + ", .field_offset = offsetof(struct " + objectName + ", " + FieldName(debugField.declaringClassId, debugField.fieldId) + "), .reflection_wrapper = " + fieldWrapperName + " },~n")
+					result.Append("        { BBDEBUGDECL_FIELD, " + CQuoted(debugField.name) + ", " + CQuoted(ReflectedMemberType(ClassFieldDebugTypeTag(debugField), debugField.visibility, debugField.metadata, debugField.isReadOnly)) + ", .field_offset = offsetof(struct " + objectName + ", " + FieldName(debugField.declaringClassId, debugField.fieldId) + "), .reflection_wrapper = " + fieldWrapperName + " },~n")
 				Next
 				For Local routine:TCompilerIrFunction = EachIn currentModule.functions
 					If Not ReflectedClassRoutine(irClass, routine) Then Continue
@@ -4108,13 +4108,12 @@ Type TCompilerCBackend
 		Return DebugTypeTag(routine.returnType)
 	End Method
 
-	Method ReflectedMemberType:String(typeTag:String, visibility:Int, metadata:TCompilerIrMetadataEntry[])
-		Select visibility
-			Case VISIBILITY_PRIVATE
-				typeTag :+ "'P"
-			Case VISIBILITY_PROTECTED
-				typeTag :+ "'Q"
-		End Select
+	Method ReflectedMemberType:String(typeTag:String, visibility:Int, metadata:TCompilerIrMetadataEntry[], isReadOnly:Int = False)
+		Local modifiers:String
+		If visibility = VISIBILITY_PRIVATE Then modifiers :+ "P"
+		If visibility = VISIBILITY_PROTECTED Then modifiers :+ "Q"
+		If isReadOnly Then modifiers :+ "R"
+		If modifiers.length Then typeTag :+ "'" + modifiers
 		If metadata.length Then
 			typeTag :+ "{"
 			For Local index:Int = 0 Until metadata.length

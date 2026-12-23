@@ -11748,10 +11748,8 @@ Type TCompilerIrLowerer
 					End If
 					ImportedField(member, member.declaration)
 				Else If member And member.kind = SYMBOL_ROUTINE Then
-					' Private Type functions are not part of the consumer-facing
-					' class or vtable ABI. Import them lazily only if a legal use
-					' site ever reaches one.
-					If member.visibility = VISIBILITY_PRIVATE And member.interfaceRecord And member.interfaceRecord.kind = INTERFACE_RECORD_TYPE_FUNCTION Then Continue
+					' Visibility restricts calls in the binder. Even a private Type
+					' function occupies a slot in the producer's class descriptor.
 					EnsureImportedClassRoutineSlot(symbol, importedClass, member)
 				End If
 			Next
