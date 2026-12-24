@@ -41,6 +41,9 @@ AssertEqual("Type 'Box' expects one type argument, but 2 were supplied.", TLangu
 AssertEqual("Type 'Box' expects 3 type arguments, but 2 were supplied.", TLanguageMessages.TypeExpectedTypeArguments("Box", 3, 2).Render(englishContext), "English other plural")
 AssertEqual("Der Typ 'Box' erwartet ein Typargument, aber 2 wurden angegeben.", TLanguageMessages.TypeExpectedTypeArguments("Box", 1, 2).Render(germanContext), "German one plural")
 
+Local frenchContext:TLocaleContext = New TLocaleContext("fr")
+AssertEqual("Type 'Box' expects 0 type arguments, but 2 were supplied.", TLanguageMessages.TypeExpectedTypeArguments("Box", 0, 2).Render(frenchContext), "English plural rules without a French catalogue")
+
 ' Newly migrated entries deliberately remain untranslated in the German
 ' catalogue and therefore fall back to their generated English source.
 Local sourceModeDiagnostic:TDiagnostic = FindDiagnostic(TBlitzMaxParser.ParseText("SuperStrict extra~n", "source-mode.bmx"), "BMX2325")
@@ -203,7 +206,7 @@ Local includedSourceDiagnostic:TSnapshotDiagnostic = TSnapshotDiagnostic.Create(
 AssertEqual("Included source 'shared.bmx' could not be found.", includedSourceDiagnostic.MessageFor(germanContext), "included source placeholder fallback")
 If includedSourceDiagnostic.localisedMessage.id <> LANGUAGE_MSG_SNAPSHOT_INCLUDED_SOURCE_NOT_FOUND Then Throw "Unexpected included source message ID"
 
-AssertEqual("Generic template artifact 'box.gtmpl' for 'TBox' is invalid. BMXGT100 malformed header", TLanguageMessages.SnapshotGenericTemplateArtifactInvalid("box.gtmpl", "TBox", " BMXGT100 malformed header").Render(germanContext), "generic template detail fallback")
+AssertEqual("Cannot use generic template 'box.gtmpl' for 'TBox'. BMXGT100 malformed header", TLanguageMessages.SnapshotGenericTemplateArtifactInvalid("box.gtmpl", "TBox", " BMXGT100 malformed header").Render(germanContext), "generic template detail fallback")
 
 AssertEqual("Function 'Run' is being used as a value rather than called.~nAdd parentheses to call it: Run()", TLanguageMessages.BindingRoutineUsedAsValue("Function", "Run", "Run").Render(germanContext), "multiline binding fallback")
 AssertEqual("Generic type 'TBox' expects 2 type argument(s), but 1 were supplied.", TLanguageMessages.BindingGenericTypeArgumentCountMismatch("TBox", 2, 1).Render(germanContext), "generic count fallback")
