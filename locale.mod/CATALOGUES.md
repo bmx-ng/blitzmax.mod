@@ -84,8 +84,10 @@ placeholders = [{ name = "typeName", type = "string" }, { name = "expected", typ
 ```
 
 `other` is required. The runtime selects `zero`, `one`, `two`, `few`, `many`,
-or `other` using the active locale and falls back to `other` when a selected
-slot is absent.
+or `other` using the locale of the catalogue that supplied the message.
+If no translation is available, the embedded English forms use English plural
+rules. If the selected slot is absent, the runtime uses `other` from the
+same set of forms.
 
 ## Source calls
 

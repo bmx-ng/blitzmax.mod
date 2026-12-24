@@ -10,12 +10,18 @@ Import BlitzMax.Locale
 If AppArgs.length <> 2 Then Throw "Expected the compiled bcc.bmxcat path"
 
 Local germanContext:TLocaleContext = New TLocaleContext("de-de")
-germanContext.LoadCatalogue(AppArgs[1])
+Local partial:TLocaleCatalogue = germanContext.LoadCatalogue(AppArgs[1])
 
 Local missing:TCompilerResult = TBlitzMaxCompiler.CompileFile("missing-localisation-test-source.bmx")
 If missing.diagnostics.length <> 1 Then Throw "Expected one missing-source diagnostic"
 AssertEqual("Die Quelldatei wurde nicht gefunden", missing.diagnostics[0].MessageFor(germanContext), "translated source diagnostic")
 AssertIdentity(missing.diagnostics[0], BCC_MSG_SOURCE_FILE_NOT_FOUND, "source diagnostic")
+
+' Keep only the source diagnostic translated so the fallback checks remain
+' independent of how many entries have been translated in the real catalogue.
+For Local id:Int = 1 Until partial.present.length
+	If id <> BCC_MSG_SOURCE_FILE_NOT_FOUND Then partial.present[id] = False
+Next
 
 Local emissionDiagnostics:TCompilerDiagnostic[]
 TBlitzMaxCompiler.EmitC(Null, emissionDiagnostics)

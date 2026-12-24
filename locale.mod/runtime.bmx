@@ -250,16 +250,25 @@ Type TLocaleContext
 		Local templateText:String = message.defaultText
 		Local chain:TLocaleCatalogueChain = TLocaleCatalogueChain(catalogues.ValueForKey(message.domain.ToLower()))
 		Local compiled:TCompiledMessage
+		Local sourceCatalogue:TLocaleCatalogue
 		If chain Then
 			For Local catalogue:TLocaleCatalogue = EachIn chain.values
 				compiled = catalogue.Message(message.id)
-				If compiled Then Exit
+				If compiled Then
+					sourceCatalogue = catalogue
+					Exit
+				End If
 			Next
 		End If
 		If message.IsPlural() Then
-			Local category:Int = PluralCategory(message)
-			templateText = PluralText(message.defaultForms, category)
-			If compiled And compiled.plural Then templateText = PluralText(compiled.forms, category)
+			' The plural rule belongs to the selected text, including embedded English.
+			Local forms:String[] = message.defaultForms
+			Local sourceLocale:String = "en"
+			If compiled And compiled.plural Then
+				forms = compiled.forms
+				sourceLocale = NormalizeLocale(sourceCatalogue.locale)
+			End If
+			templateText = PluralText(forms, PluralCategoryForLocale(message, sourceLocale))
 		Else If compiled And Not compiled.plural Then
 			templateText = compiled.text
 		End If
@@ -267,6 +276,10 @@ Type TLocaleContext
 	End Method
 
 	Method PluralCategory:Int(message:TLocalisedMessage)
+		Return PluralCategoryForLocale(message, locale)
+	End Method
+
+	Function PluralCategoryForLocale:Int(message:TLocalisedMessage, language:String)
 		Local value:Long
 		For Local argument:TMessageArg = EachIn message.arguments
 			If argument And argument.name = message.pluralArgument And argument.kind = MESSAGE_ARG_INTEGER Then
@@ -274,7 +287,6 @@ Type TLocaleContext
 				Exit
 			End If
 		Next
-		Local language:String = locale
 		Local separator:Int = language.Find("-")
 		If separator >= 0 Then language = language[..separator]
 		If value < 0 Then value = -value
@@ -311,7 +323,7 @@ Type TLocaleContext
 				If value = 1 Then Return PLURAL_ONE
 		End Select
 		Return PLURAL_OTHER
-	End Method
+	End Function
 
 	Function NormalizeLocale:String(value:String)
 		Local result:String = value.Trim().ToLower().Replace("_", "-")
