@@ -6,6 +6,7 @@ SuperStrict
 Import BRL.FileSystem
 Import BRL.MaxUtil
 Import BRL.Stream
+Import BRL.TextStream
 Import BlitzMax.Language
 Import "compiler_options.bmx"
 
@@ -188,13 +189,9 @@ Type TCompilerFileSnapshotResolver Extends TSnapshotResolver
 	End Method
 End Type
 
-' Compact interfaces are written through SaveText's byte-materialized format.
-' Reading them as UTF-8 can collapse a perfectly valid sequence of source
-' code units (notably Chr(239)+Chr(187)+Chr(191)) into one Unicode character.
+' Decode marked Unicode interfaces, but never guess UTF-8 for legacy byte strings.
 Function CompilerLoadMaterializedText:String(path:String)
-	Local bytes:Byte[] = LoadByteArray(path)
-	If Not bytes Then Return ""
-	Return String.FromBytes(bytes, bytes.length)
+	Return LoadText(path, False)
 End Function
 
 Function CompilerModuleInterfacePath:String(sdkPath:String, moduleName:String, mung:String)
