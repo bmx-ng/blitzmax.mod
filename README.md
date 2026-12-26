@@ -61,6 +61,24 @@ BlitzMax.LSP      -> BlitzMax.Language
 
 Compiler-only planning and code generation do not enter the LSP module.
 
+## Localisation
+
+Start with the [runtime example](locale.mod/README.md) and the
+[English and German sample catalogues](localesource.mod/README.md).
+The modules work in console and graphical applications. Choose the
+formatters and authoring tools you need.
+
+| Task | Modules |
+| --- | --- |
+| Load catalogues and render messages | [Locale](locale.mod/README.md) |
+| Format values for a region | [LocaleNumbers](localenumbers.mod/README.md), [LocaleDates](localedates.mod/README.md), [LocaleRelativeTime](localerelativetime.mod/README.md) |
+| Find strings and build catalogues | [LocaleExtract](localeextract.mod/README.md), [LocaleSource](localesource.mod/README.md) |
+| Reuse translations and check wording | [LocaleMemory](localememory.mod/README.md), [LocaleGlossary](localeglossary.mod/README.md), [LocaleQuality](localequality.mod/README.md) |
+| Exchange data with other tools | [LocaleGettext](localegettext.mod/README.md), [LocaleXLIFF](localexliff.mod/README.md), [LocaleTMX](localetmx.mod/README.md) |
+
+See the [catalogue guide](locale.mod/CATALOGUES.md) for the file format,
+permanent IDs and the `bmxlocale` command line.
+
 ## Installation
 
 Clone this repository as `blitzmax.mod` beneath the `mod` directory of a
