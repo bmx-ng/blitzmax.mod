@@ -54,6 +54,7 @@ Type TCompilerGenericConfiguration
 	Field pointerWidth:Int
 	Field buildMode:String
 	Field applicationIdentity:String
+	Field applicationCacheTag:String
 	Field applicationType:String
 	Field frameworkModule:String
 	Field debugInstrumentation:Int
@@ -86,6 +87,7 @@ Type TCompilerGenericConfiguration
 		result :+ "|ptr=" + pointerWidth
 		result :+ "|mode=" + buildMode.ToLower()
 		result :+ "|application-identity=" + applicationIdentity.ToLower()
+		If applicationCacheTag.length Then result :+ "|application-cache-tag=" + applicationCacheTag
 		result :+ "|application=" + applicationType.ToLower()
 		result :+ "|framework=" + frameworkModule.ToLower()
 		result :+ "|debug=" + debugInstrumentation
@@ -2815,6 +2817,7 @@ Type TCompilerGenericCUnitEmitter
 		Local sourceDirectory:String = ExtractDir(normalized)
 		If sourceDirectory.length Then sourceDirectory :+ "/"
 		Local mung:String = configuration.buildMode.ToLower() + "." + configuration.targetPlatform.ToLower() + "." + configuration.targetArchitecture.ToLower()
+		If configuration.applicationCacheTag.length Then mung = configuration.applicationCacheTag + "." + mung
 		Return "#include <" + sourceDirectory + ".bmx/" + StripDir(normalized) + "." + mung + ".h>~n"
 	End Function
 

@@ -330,7 +330,7 @@ Type TCompilationSnapshotBuilder
 			If item.isFileImport And Not item.name.ToLower().EndsWith(".bmx") Then Continue
 			Local importingPath:String = InterfaceSourcePath(resolved.path)
 			If item.originPath.length Then importingPath = item.originPath
-			Local imported:TSnapshotText = resolver.ResolveInterface(importingPath, item.name, item.isFileImport, False)
+			Local imported:TSnapshotText = resolver.ResolveInterfaceDependency(resolved.path, importingPath, item.name, item.isFileImport)
 			If Not imported Then
 				AddDiagnostic("BMX4003", TLanguageMessages.SnapshotCompilerInterfaceUnavailable(item.name), resolved.path)
 				Continue

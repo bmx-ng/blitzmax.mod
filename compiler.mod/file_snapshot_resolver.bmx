@@ -140,10 +140,25 @@ Type TCompilerFileSnapshotResolver Extends TSnapshotResolver
 	End Method
 
 	Method ResolveInterface:TSnapshotText(importingPath:String, target:String, isFileImport:Int, isFramework:Int)
+		Return ResolveImport(importingPath, target, isFileImport, options.applicationCacheTag)
+	End Method
+
+	Method ResolveInterfaceDependency:TSnapshotText(interfacePath:String, importingPath:String, target:String, isFileImport:Int) Override
+		' A named module's own quoted dependencies retain their module filenames.
+		Local tag:String = options.applicationCacheTag
+		If tag.length And Not interfacePath.ToLower().EndsWith(".bmx." + tag + "." + options.InterfaceMung() + ".i") Then tag = ""
+		Return ResolveImport(importingPath, target, isFileImport, tag)
+	End Method
+
+	Method ResolveImport:TSnapshotText(importingPath:String, target:String, isFileImport:Int, tag:String)
 		Local path:String
 		If isFileImport Then
 			path = CompilerResolveRelativePath(importingPath, target)
-			If path.ToLower().EndsWith(".bmx") Then path = CompilerLocalSourceInterfacePath(path, options.InterfaceMung())
+			If path.ToLower().EndsWith(".bmx") Then
+				Local mung:String = options.InterfaceMung()
+				If tag.length Then mung = tag + "." + mung
+				path = CompilerLocalSourceInterfacePath(path, mung)
+			End If
 		Else
 			path = CompilerModuleInterfacePath(options.sdkPath, target, options.InterfaceMung())
 		End If
