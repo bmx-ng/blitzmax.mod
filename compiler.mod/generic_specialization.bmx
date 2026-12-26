@@ -843,15 +843,12 @@ Type TCompilerStableDigest
 	End Function
 
 	Function Sha256MaterializedText:String(value:String)
-		' Compiler outputs are written by SaveText's default LATIN1 path. Hash
-		' those exact bytes rather than Digest(String), which hashes UTF-8 and
-		' diverges as soon as an emitted interface contains a non-ASCII byte.
-		Local bytes:Byte[] = New Byte[value.length]
-		For Local index:Int = 0 Until value.length
-			bytes[index] = Byte(value[index])
-		Next
+		' Match SaveString(..., True), including any embedded zero bytes.
+		Local length:Size_T
+		Local bytes:Byte Ptr = value.ToUTF8String(length)
 		Local digest:TSHA256 = New TSHA256
-		If bytes.length Then digest.Update(bytes, bytes.length)
+		If length Then digest.Update(bytes, Int(length))
+		MemFree(bytes)
 		Local result:Byte[] = New Byte[digest.OutBytes()]
 		digest.Finish(result)
 		Local hex:String = "0123456789abcdef"

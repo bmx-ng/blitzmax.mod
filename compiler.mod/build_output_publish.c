@@ -38,13 +38,15 @@ BBString * bmx_compiler_temporary_output_path(BBString * publishedPath) {
 }
 
 int bmx_compiler_atomic_replace(BBString * temporaryPath, BBString * publishedPath) {
-	char * temporary = (char *)bbStringToUTF8String(temporaryPath);
-	char * published = (char *)bbStringToUTF8String(publishedPath);
 	int result;
 #ifdef _WIN32
-	result = MoveFileExA(temporary, published,
+	BBChar * temporary = bbStringToWString(temporaryPath);
+	BBChar * published = bbStringToWString(publishedPath);
+	result = MoveFileExW((const WCHAR *)temporary, (const WCHAR *)published,
 		MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
 #else
+	char * temporary = (char *)bbStringToUTF8String(temporaryPath);
+	char * published = (char *)bbStringToUTF8String(publishedPath);
 	result = rename(temporary, published) == 0;
 #endif
 	bbMemFree(temporary);

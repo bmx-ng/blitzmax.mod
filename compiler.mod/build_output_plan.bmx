@@ -5,6 +5,7 @@ SuperStrict
 
 Import BRL.Base64
 Import BRL.FileSystem
+Import BRL.Stream
 Import BlitzMax.Language
 Import "bcc_messages.generated.bmx"
 Import "compiler_diagnostic.bmx"
@@ -306,6 +307,16 @@ Type TCompilerBuildOutputPlanner
 		Local file:TCompilerBuildOutputFile = New TCompilerBuildOutputFile
 		file.role = role
 		file.relativePath = relativePath.Replace("\", "/")
+		' Unmarked compact interfaces have historically stored one byte per character.
+		' Mark non-ASCII interfaces so readers can distinguish UTF-8 from those files.
+		If role = "interface" Then
+			For Local i:Int = 0 Until content.Length
+				If content[i] > 127 Then
+					content = Chr($feff) + content
+					Exit
+				End If
+			Next
+		End If
 		file.content = content
 		file.contentDigest = TCompilerStableDigest.Sha256MaterializedText(content)
 		Return file
@@ -471,13 +482,13 @@ Type TCompilerBuildOutputMaterializer
 			Return
 		End If
 		Local fullPath:String = rootPath.Replace("\", "/") + "/" + relativePath
-		If FileType(fullPath) = FILETYPE_FILE And LoadText(fullPath) = content Then
+		If FileType(fullPath) = FILETYPE_FILE And LoadString(fullPath, True) = content Then
 			result.reusedPaths :+ [relativePath]
 			Return
 		End If
 		If referenceRootPath.length Then
 			Local referencePath:String = referenceRootPath.Replace("\", "/") + "/" + relativePath
-			If FileType(referencePath) = FILETYPE_FILE And LoadText(referencePath) = content Then
+			If FileType(referencePath) = FILETYPE_FILE And LoadString(referencePath, True) = content Then
 				result.reusedPaths :+ [relativePath]
 				Return
 			End If
@@ -489,10 +500,14 @@ Type TCompilerBuildOutputMaterializer
 		End If
 		Local temporaryPath:String = bmx_compiler_temporary_output_path(fullPath)
 		DeleteFile temporaryPath
-		If Not SaveText(content, temporaryPath) Then
+		' Write the same UTF-8 bytes used for the manifest digest.
+		Try
+			SaveString(content, temporaryPath, True)
+		Catch ex:TStreamWriteException
+			DeleteFile temporaryPath
 			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3071", TBccMessages.BuildMaterializationOutputWriteFailed(fullPath))]
 			Return
-		End If
+		End Try
 		If Not bmx_compiler_atomic_replace(temporaryPath, fullPath) Then
 			DeleteFile temporaryPath
 			diagnostics :+ [TCompilerDiagnostic.Create("BMXC3072", TBccMessages.BuildMaterializationOutputPublishFailed(fullPath))]
