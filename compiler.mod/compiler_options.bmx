@@ -27,6 +27,7 @@ Type TCompilerOptions
 	Field applicationBuild:Int
 	Field applicationSourceUnit:Int
 	Field applicationIdentity:String
+	Field applicationCacheTag:String
 	' Stable path of this quoted source relative to its module or application
 	' source root. bmk supplies this for path-owned secondary units so runtime
 	' identities remain relocatable and same-basename nested sources cannot
@@ -68,6 +69,16 @@ Type TCompilerOptions
 		result.RefreshConditionalSymbols()
 		Return result
 	End Function
+
+	' Optional for callers that publish quoted imports with traditional names.
+	Method SetApplicationCacheTag:Int(tag:String)
+		If tag.length <> 12 Then Return False
+		For Local i:Int = 0 Until tag.length
+			If "0123456789abcdef".Find(tag[i..i+1]) < 0 Then Return False
+		Next
+		applicationCacheTag = tag
+		Return True
+	End Method
 
 	Rem
 	bbdoc: Returns the build-mode, platform, and architecture suffix used by module interfaces.

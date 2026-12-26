@@ -74,6 +74,11 @@ Type TSnapshotResolver Abstract
 	returns: The resolved interface, or #Null if it could not be resolved.
 	End Rem
 	Method ResolveInterface:TSnapshotText(importingPath:String, target:String, isFileImport:Int, isFramework:Int) Abstract
+	' Preserve the owning interface separately from the original import location.
+	Method ResolveInterfaceDependency:TSnapshotText(interfacePath:String, importingPath:String, target:String, isFileImport:Int)
+		Return ResolveInterface(importingPath, target, isFileImport, False)
+	End Method
+
 	Rem
 	bbdoc: Resolves the core runtime interface for a target platform.
 	param: The target platform name.

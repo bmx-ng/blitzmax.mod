@@ -1900,6 +1900,7 @@ Type TCompilerGenericApplicationPlanner
 			result.targetArchitecture = options.targetArchitecture
 			result.buildMode = options.buildMode
 			result.applicationIdentity = options.applicationIdentity
+			result.applicationCacheTag = options.applicationCacheTag
 			result.applicationType = options.applicationType
 			result.frameworkModule = options.frameworkModule
 			result.debugInstrumentation = options.debugInstrumentation
