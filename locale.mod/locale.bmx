@@ -4,13 +4,22 @@
 SuperStrict
 
 Rem
-bbdoc: Localised messages for the BlitzMax toolchain.
-about: Provides the small runtime used by bcc, bmk, bls, and BlitzMax.Language.
-Canonical TOML catalogues are compiled to .bmxcat files before distribution.
+bbdoc: Load compiled translation catalogues and render messages with named arguments.
+about: Use #TLocale for an application-wide language or create a #TLocaleContext for each
+independent language. Generated bindings supply stable IDs and English fallback text. Import
+BlitzMax.LocaleNumbers, BlitzMax.LocaleDates or BlitzMax.LocaleRelativeTime only when you need their
+regional formatters.
 End Rem
 Module BlitzMax.Locale
 
-ModuleInfo "Version: 0.5.1"
+ModuleInfo "Version: 0.12.0"
+ModuleInfo "History: Support inline string selectors with named variants in ordinary and plural messages."
+ModuleInfo "History: Support ordinal catalogue messages and generated bindings."
+ModuleInfo "History: Generate CLDR cardinal and ordinal rules with regional and exact decimal selection."
+ModuleInfo "History: Support signed integer offsets with optional LocaleRelativeTime formatting."
+ModuleInfo "History: Move regional rendering and CLDR tables into optional LocaleNumbers and LocaleDates modules."
+ModuleInfo "History: Add localised Gregorian dates, clocks and SDateTime placeholders."
+ModuleInfo "History: Add regional number, currency and percentage formatting with exact decimal arguments."
 ModuleInfo "History: Generate and verify release catalogues while keeping compiled files out of module sources."
 ModuleInfo "History: Install .bmxcat catalogues centrally and load only requested domains."
 ModuleInfo "History: Exclude localisation wrappers and quoted marker words from extraction reports."
