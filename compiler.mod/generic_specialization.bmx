@@ -3315,6 +3315,7 @@ Type TCompilerGenericCUnitEmitter
 		Local result:String
 		Local interfaceIr:TCompilerGenericSpecializationIr = TCompilerGenericSpecializationLowerer.Lower(node, diagnostics)
 		If interfaceIr Then
+			result :+ InterfaceClassForwardDeclarations(interfaceIr)
 			Local emittedStructs:TMap = New TMap
 			Local visitingStructs:TMap = New TMap
 			For Local referenced:TGenericSpecializationNode = EachIn interfaceIr.referencedSpecializations
@@ -3377,7 +3378,7 @@ Type TCompilerGenericCUnitEmitter
 		If EmbeddedTarget(ir) Then Return EmitEmbeddedInterfaceDeclarations(ir, diagnostics)
 		Local abiName:String = ir.specialization.readableAbiName
 		Local declarationGuard:String = TCompilerGenericCUnitEmitter.DeclarationGuard("interface", abiName + "_methods")
-		Local result:String
+		Local result:String = InterfaceClassForwardDeclarations(ir)
 		' Interface method tables and inline call helpers use Struct results and
 		' parameters by value. C99 requires those generic Struct layouts to be
 		' complete before the function-pointer declarations, not merely forward
@@ -3440,12 +3441,12 @@ Type TCompilerGenericCUnitEmitter
 		Return EmitEmbeddedInterfaceDeclarations(interfaceIr, diagnostics)
 	End Function
 
-	Function EmbeddedOrdinaryClassForwardDeclarations:String(value:TTemplateTypeReference, emitted:TMap)
+	Function OrdinaryClassForwardDeclarations:String(value:TTemplateTypeReference, emitted:TMap)
 		If Not value Then Return ""
 		Local result:String
-		If value.elementType Then result :+ EmbeddedOrdinaryClassForwardDeclarations(value.elementType, emitted)
+		If value.elementType Then result :+ OrdinaryClassForwardDeclarations(value.elementType, emitted)
 		For Local argument:TTemplateTypeReference = EachIn value.arguments
-			result :+ EmbeddedOrdinaryClassForwardDeclarations(argument, emitted)
+			result :+ OrdinaryClassForwardDeclarations(argument, emitted)
 		Next
 		If value.kind <> TEMPLATE_TYPE_NAMED Or value.runtimeKind <> TEMPLATE_RUNTIME_CLASS Or Not value.runtimeAbiName.length Then Return result
 		Local key:String = value.runtimeAbiName.ToLower()
@@ -3454,20 +3455,28 @@ Type TCompilerGenericCUnitEmitter
 		Return result + "struct " + value.runtimeAbiName + "_obj;~n"
 	End Function
 
-	Function EmitEmbeddedInterfaceDeclarations:String(ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
-		Local abiName:String = ir.specialization.readableAbiName
-		Local guard:String = DeclarationGuard("pico_interface", abiName + "_methods")
+	' A struct tag first introduced inside a C parameter list is scoped to
+	' that prototype. Declare class tags before the table and call helpers
+	' so both signatures refer to the same types.
+	Function InterfaceClassForwardDeclarations:String(ir:TCompilerGenericSpecializationIr)
 		Local result:String
 		Local emittedOrdinaryClasses:TMap = New TMap
 		For Local genericMethod:TCompilerGenericMethodIr = EachIn ir.methods
-			result :+ EmbeddedOrdinaryClassForwardDeclarations(genericMethod.returnType, emittedOrdinaryClasses)
+			result :+ OrdinaryClassForwardDeclarations(genericMethod.returnType, emittedOrdinaryClasses)
 			For Local parameter:TGenericTemplateValueParameter = EachIn genericMethod.parameters
-				result :+ EmbeddedOrdinaryClassForwardDeclarations(parameter.semanticType, emittedOrdinaryClasses)
+				result :+ OrdinaryClassForwardDeclarations(parameter.semanticType, emittedOrdinaryClasses)
 			Next
 		Next
 		For Local referencedClass:TGenericSpecializationNode = EachIn ir.referencedSpecializations
 			If referencedClass.artifact.typeDeclarationKind = GENERIC_TYPE_DECLARATION_CLASS Then result :+ "struct " + referencedClass.readableAbiName + "_obj;~n"
 		Next
+		Return result
+	End Function
+
+	Function EmitEmbeddedInterfaceDeclarations:String(ir:TCompilerGenericSpecializationIr, diagnostics:TCompilerDiagnostic[] Var)
+		Local abiName:String = ir.specialization.readableAbiName
+		Local guard:String = DeclarationGuard("pico_interface", abiName + "_methods")
+		Local result:String = InterfaceClassForwardDeclarations(ir)
 		Local emittedStructs:TMap = New TMap
 		Local visitingStructs:TMap = New TMap
 		For Local referencedStruct:TGenericSpecializationNode = EachIn ir.referencedSpecializations
