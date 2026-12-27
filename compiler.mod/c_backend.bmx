@@ -3957,7 +3957,7 @@ Type TCompilerCBackend
 			If returnTag = "?" Then Return "?"
 			result :+ returnTag
 		End If
-		If callingConvention.ToLower() = "stdcall" Then result :+ "W"
+		If callingConvention.ToLower() = "stdcall" Then result :+ "!W"
 		Return result
 	End Method
 
@@ -4098,7 +4098,13 @@ Type TCompilerCBackend
 		Next
 		result :+ ")"
 		If routine.returnType.ToLower() <> "void" Then result :+ RoutineReturnDebugTypeTag(routine)
-		If routine.callingConvention.ToLower() = "stdcall" Then result :+ "W"
+		If routine.callingConvention.ToLower() = "stdcall" Then
+			result :+ "!W"
+		Else If result.EndsWith("!W") Then
+			' A cdecl factory returning a stdcall callback must distinguish the
+			' callback's suffix from the factory's own calling convention.
+			result :+ "!C"
+		End If
 		Return result
 	End Method
 
