@@ -12731,6 +12731,8 @@ Type TCompilerGenericTemplateBuilder
 			For Local edge:TInheritanceEdge = EachIn inheritance.baseEdges
 				If Not edge Or edge.isImplicit Then Continue
 				Local baseType:TSemanticType = TGenericRoutineInference.Substitute(edge.semanticType, substitutions)
+				' Imported interfaces spell out the implicit Object root, which adds no fields.
+				If IsBuiltinSemanticType(baseType, "object") Then Continue
 				AppendContainingFields(baseType, model, parameters, diagnostics, parameterOwner, definingModuleIdentity, languageLinkageRevision, fields, visited, depth + 1)
 			Next
 		End If
