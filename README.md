@@ -25,6 +25,30 @@ interface and build-artifact emission, and the native C backend.
 Import BlitzMax.Compiler
 ```
 
+#### Compiler source guide
+
+The public module import stays the same. Within `compiler.mod`, start with
+`compiler_api.bmx` for the compilation pipeline.
+
+- **Generic specialization** — `generic_specialization.bmx` imports the template
+  builder and C emitter. The builder records semantic information in
+  `generic_template_builder.bmx`. The specialization registry and intermediate
+  representation live in `generic_specialization_model.bmx`, and
+  `generic_specialization_lowering.bmx` constructs the specialized routines.
+  `generic_c_unit.bmx` assembles each C unit using the other `generic_c_*.bmx`
+  files. For example, look in `generic_c_expressions.bmx` for call emission.
+- **IR lowering** — `ir_lowering.bmx` coordinates the passes and lowers statements.
+  Its base types provide expression lowering (`ir_expression_lowering.bmx`),
+  layout and routine declarations (`ir_layout_lowering.bmx`), and shared state
+  and imported symbol resolution (`ir_lowering_context.bmx`).
+- **C backend** — `c_backend.bmx` assembles modules and headers.
+  `c_function_emitter.bmx` handles function bodies and statements, and
+  `c_expression_emitter.bmx` handles expressions, C types and names.
+
+The lowerer and backend each keep one instance throughout their passes. When
+adding a helper, put it in the layer that needs it or a shared base layer.
+Base layers must not import their subclasses.
+
 ### BlitzMax.Format
 
 Formats BlitzMax source with parser-aware rules. It accepts source text and a
