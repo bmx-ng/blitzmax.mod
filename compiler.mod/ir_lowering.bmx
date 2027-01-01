@@ -2273,6 +2273,8 @@ Type TCompilerIrLowerer
 		Next
 		If declaration.header.extendsTypes.length Then
 			Local baseType:TSemanticType = ExplicitBaseType(symbol)
+			' Object is the runtime root and has no separate class layout to import.
+			If IsBuiltinObjectType(baseType) Then Return True
 			Local namedBase:TNamedSemanticType = TNamedSemanticType(baseType)
 			Local baseSymbol:TSymbol
 			If namedBase Then baseSymbol = namedBase.symbol

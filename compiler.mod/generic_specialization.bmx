@@ -10267,7 +10267,13 @@ Type TCompilerGenericCUnitEmitter
 			End Select
 			If slotName.length Then
 				Local descriptor:String = "((BBObject *)" + receiver + ")->clas"
-				If isSuper Then descriptor = "((BBClass *)&" + receiverNode.semanticType.runtimeAbiName + ")"
+				If isSuper Then
+					If IsObjectType(receiverNode.semanticType) Then
+						descriptor = "(&bbObjectClass)"
+					Else
+						descriptor = "((BBClass *)&" + receiverNode.semanticType.runtimeAbiName + ")"
+					End If
+				End If
 				result = descriptor + "->" + slotName + "((BBOBJECT)" + receiver
 			End If
 		End If
@@ -12339,12 +12345,15 @@ Type TCompilerGenericTemplateBuilder
 
 		Local additionalInterfaceStart:Int
 		If header.extendsTypes.length Then
-			artifact.baseType = New TGenericTemplateInheritanceReference
 			Local baseType:TSemanticType = model.TypeOf(header.extendsTypes[0])
-			artifact.baseType.semanticType = TemplateType(baseType, model, parameterSymbols, diagnostics)
-			artifact.baseType.source = SourceLocation(header.extendsTypes[0], model)
-			PopulateRuntimeInterfaceReference(artifact.baseType, baseType, model, diagnostics)
-			If symbol.kind = SYMBOL_INTERFACE Then additionalInterfaceStart = 1
+			' An explicit Object root needs no base specialization, just like an omitted base.
+			If symbol.kind <> SYMBOL_TYPE Or Not IsBuiltinSemanticType(baseType, "object") Then
+				artifact.baseType = New TGenericTemplateInheritanceReference
+				artifact.baseType.semanticType = TemplateType(baseType, model, parameterSymbols, diagnostics)
+				artifact.baseType.source = SourceLocation(header.extendsTypes[0], model)
+				PopulateRuntimeInterfaceReference(artifact.baseType, baseType, model, diagnostics)
+				If symbol.kind = SYMBOL_INTERFACE Then additionalInterfaceStart = 1
+			End If
 		End If
 		Local interfaceCount:Int = header.implementedTypes.length
 		If symbol.kind = SYMBOL_INTERFACE Then interfaceCount = header.extendsTypes.length - additionalInterfaceStart
