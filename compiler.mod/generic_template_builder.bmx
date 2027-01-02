@@ -1096,6 +1096,16 @@ Type TCompilerGenericTemplateBuilder
 		Return result
 	End Function
 
+	' Preserve constructed bounds such as IReadable<V> for generic dispatch.
+	' Only an ordinary declaring type has a fixed slot layout at template time.
+	Function ConstrainedDispatchOwner:TNamedSemanticType(receiver:TSemanticType, routine:TSymbol, model:TSemanticModel)
+		If Not TTypeParameterSemanticType(receiver) Then Return Null
+		Local owner:TNamedSemanticType = TNamedSemanticType(TExpressionBinder.Create(model).MemberDeclaringType(receiver, routine))
+		If Not owner Or Not owner.symbol Or owner.typeArguments.length Or owner.symbol.genericArity Then Return Null
+		If owner.symbol.kind = SYMBOL_TYPE Or owner.symbol.kind = SYMBOL_INTERFACE Then Return owner
+		Return Null
+	End Function
+
 	Function OrdinaryClassDispatchIndex:Int(routine:TSymbol, receiverType:TSemanticType, model:TSemanticModel, diagnostics:TCompilerDiagnostic[] Var)
 		Local receiver:TNamedSemanticType = TNamedSemanticType(receiverType)
 		If Not routine Or Not receiver Or Not receiver.symbol Or receiver.symbol.kind <> SYMBOL_TYPE Or Not receiver.symbol.memberScope Then
@@ -2488,7 +2498,10 @@ Type TCompilerGenericTemplateBuilder
 					If routine.containingScope Then routineOwner = routine.containingScope.owner
 					If TExpressionBinder.IsInstanceRoutine(routine) And routineOwner And routineOwner.kind = SYMBOL_TYPE And Not routineOwner.genericArity Then
 						Local receiverType:TSemanticType = routineOwner.declaredType
-						If explicitReceiver Then receiverType = explicitReceiver.semanticType
+						If explicitReceiver Then
+							receiverType = explicitReceiver.semanticType
+							If TTypeParameterSemanticType(receiverType) Then receiverType = ConstrainedDispatchOwner(receiverType, routine, model)
+						End If
 						Local namedReceiver:TNamedSemanticType = TNamedSemanticType(receiverType)
 						Local superReceiver:TBoundSelfExpression = TBoundSelfExpression(explicitReceiver)
 						If Not namedReceiver Or Not namedReceiver.symbol Or namedReceiver.symbol.genericArity Or (superReceiver And superReceiver.isSuper) Then
@@ -2740,6 +2753,20 @@ Type TCompilerGenericTemplateBuilder
 				Return result
 			End If
 			Local ordinaryReceiver:TNamedSemanticType = TNamedSemanticType(call.receiver.semanticType)
+			' A constraint supplies the declaring slot before T is specialized. Upcast
+			' only the call receiver so New T and the returned value retain their type.
+			If result.children[0] And TTypeParameterSemanticType(call.receiver.semanticType) Then
+				ordinaryReceiver = ConstrainedDispatchOwner(call.receiver.semanticType, call.resolvedCall.routine, model)
+				If ordinaryReceiver Then
+					Local upcast:TGenericTemplateNode = New TGenericTemplateNode
+					upcast.kind = TEMPLATE_NODE_CONVERSION
+					upcast.valueText = CONVERSION_REFERENCE
+					upcast.semanticType = TemplateType(ordinaryReceiver, model, parameters, diagnostics, parameterOwner)
+					upcast.source = result.children[0].source
+					upcast.children = [result.children[0]]
+					result.children[0] = upcast
+				End If
+			End If
 			If result.children[0] And result.children[0].semanticType And result.children[0].semanticType.runtimeKind = TEMPLATE_RUNTIME_STRUCT And result.children[0].semanticType.runtimeAbiName.length And ordinaryReceiver And ordinaryReceiver.symbol And Not ordinaryReceiver.symbol.genericArity Then
 				Local stableStructAbiName:String = OrdinaryStructRoutineAbiName(call.resolvedCall.routine, model)
 				If Not stableStructAbiName.length Then
@@ -2784,12 +2811,16 @@ Type TCompilerGenericTemplateBuilder
 				Else
 					result.identity = "ordinary-interface-call"
 					result.referencedSymbol.overloadKey = result.children[0].semanticType.runtimeAbiName
-					result.runtimeDispatchIndex = OrdinaryInterfaceDispatchIndex(call.resolvedCall.routine, call.receiver.semanticType, model, diagnostics)
+					result.runtimeDispatchIndex = OrdinaryInterfaceDispatchIndex(call.resolvedCall.routine, ordinaryReceiver, model, diagnostics)
 					If result.runtimeDispatchIndex >= 0 Then result.runtimeDispatchKind = TEMPLATE_DISPATCH_ORDINARY_CLASS
 				End If
 			End If
 			Local slotReceiver:TGenericTemplateNode = result.children[0]
 			Local hasObjectSlots:Int = IsBuiltinSemanticType(call.receiver.semanticType, "object")
+			If TTypeParameterSemanticType(call.receiver.semanticType) And call.resolvedCall.routine.containingScope Then
+				Local objectBuiltin:TBuiltinSemanticType = model.BuiltinType("Object")
+				hasObjectSlots = objectBuiltin And objectBuiltin.runtimeSymbol And call.resolvedCall.routine.containingScope.owner = objectBuiltin.runtimeSymbol
+			End If
 			If slotReceiver And slotReceiver.semanticType And slotReceiver.semanticType.runtimeKind = TEMPLATE_RUNTIME_CLASS Then
 				hasObjectSlots = slotReceiver.semanticType.runtimeAbiName.length Or slotReceiver.kind <> TEMPLATE_NODE_SELF Or slotReceiver.valueText <> "super"
 			End If
@@ -2803,7 +2834,7 @@ Type TCompilerGenericTemplateBuilder
 				If Not ordinaryValueAbi Then
 					diagnostics :+ [TCompilerDiagnostic.Create("BMXC3059", TBccMessages.GenericOrdinaryTypeOperationCalledGenericTemplateUnsupportedParameterMode(result.valueText))]
 				Else
-					result.runtimeDispatchIndex = OrdinaryClassDispatchIndex(call.resolvedCall.routine, call.receiver.semanticType, model, diagnostics)
+					result.runtimeDispatchIndex = OrdinaryClassDispatchIndex(call.resolvedCall.routine, ordinaryReceiver, model, diagnostics)
 					If result.runtimeDispatchIndex >= 0 Then result.runtimeDispatchKind = TEMPLATE_DISPATCH_ORDINARY_CLASS
 				End If
 			End If
